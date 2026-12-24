@@ -22,7 +22,7 @@ export class RulesGame {
     this.names = new Names(Object.fromEntries(ids.map(i => [i, deckOf(i)])), this.lookup, () => this.refresh()); live.add(this);
     const engine = this.engine = new Engine({ ...where, dir: join(process.env.RULES_DIR || tmpdir(), `warhearth-${process.pid}-${rid()}`), memory: heapFor(ids.length) }); engine.onExit = () => { if (!this.closed) { this.close(); this.room.end('The rules engine stopped, so this game can’t go on.'); } };
     try {
-      await engine.start(); if (this.closed) throw new Error('The table closed.'); this.table = new RulesTable(engine, ids.map(id => ({ id, name: s.players[id].name, ai: s.players[id].bot, deck: deckOf(id) })), (id, m, seat) => this.hear(id, m, seat));
+      const t = Date.now(); await engine.start(); this.up = Date.now() - t; if (this.closed) throw new Error('The table closed.'); this.table = new RulesTable(engine, ids.map(id => ({ id, name: s.players[id].name, ai: s.players[id].bot, deck: deckOf(id) })), (id, m, seat) => this.hear(id, m, seat));
       this.pids = Object.fromEntries(this.table.players.map(p => [p.name, p.id])); await this.table.start();
     } catch (e) { this.close(); throw e; }
     this.began = true; s.startedAt = Date.now(); for (const seat of this.table.seats.values()) { Object.assign(seat, { log: seat.log || [], castFrom: seat.castFrom || {}, auto: seat.auto ?? true }); this.setAuto(seat); } this.order = this.table.host.mirror.list(this.table.host.mirror.game.Players).map(p => this.pids[p.LobbyPlayerName]); s.order = [...this.order]; this.refresh();

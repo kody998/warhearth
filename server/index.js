@@ -10,7 +10,7 @@ import QRCode from 'qrcode';
 import { initCards, ship, resolveCards, tokensFor, search, prints, allNames, art } from './cards.js';
 import { importUrl, archidekt, discover } from './imports.js';
 import { bundled, FEATURED, initPrecons, precon, preconList } from './precons.js';
-import { initRooms, createRoom, getRoom, onSocket } from './rooms.js';
+import { initRooms, createRoom, getRoom, onSocket, machine, lastStart } from './rooms.js';
 import { rulesReady } from './rules/game.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PORT = Number(process.env.PORT) || 3000, DATA = process.env.DATA_DIR || join(ROOT, 'data');
@@ -45,7 +45,7 @@ async function buildDeck(lines, meta) {
   return { ...meta, cards, tokens: Object.values(first), missing };
 }
 const api = {
-  'GET /api/health': async () => ({ ok: true, rules }),
+  'GET /api/health': async () => ({ ok: true, rules, machine: machine(), lastStart }),
   'GET /api/info': async () => ({ lan: lanUrl(), url: publicUrl, rules }),
   'GET /api/names': async () => ({ names: await allNames() }),
   'GET /api/search': async q => search(String(q.get('q') || '').slice(0, 300), Math.max(1, +q.get('page') || 1), ['edhrec', 'name', 'cmc', 'usd', 'released'].includes(q.get('order')) ? q.get('order') : 'edhrec'),
