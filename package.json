@@ -1,0 +1,28 @@
+{
+  "name": "warhearth",
+  "version": "1.0.0",
+  "description": "A six-seat online Commander table for phone and Mac",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "online": "node server/online.js",
+    "vendor": "node server/vendor.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/grenze-gotisch": "^5.3.1",
+    "@fontsource/grenze": "^5.3.1",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "tesseract.js": "^7.0.0",
+    "three": "^0.186.1"
+  }
+}

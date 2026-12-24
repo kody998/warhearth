@@ -1,0 +1,5 @@
+/node_modules
+/data
+/rules/java
+__pycache__
+.DS_Store

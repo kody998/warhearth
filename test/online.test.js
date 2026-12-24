@@ -1,0 +1,58 @@
+// Six real network players at one table, against a real server.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import WebSocket from 'ws';
+import { STARTERS } from './starters.js';
+const PORT = 20000 + Math.floor(Math.random() * 20000), base = `http://localhost:${PORT}`; let dir, server, code; const P = [];
+class Player {
+  constructor(name) { this.name = name; this.defs = {}; this.errors = []; this.events = []; }
+  open(token = this.token) { this.token = token; this.raw = []; this.ws = new WebSocket(`ws://localhost:${PORT}/ws`); this.ws.on('open', () => this.ws.send(JSON.stringify({ t: 'join', code, token, name: this.name }))); this.ws.on('message', d => { const m = JSON.parse(d); if (m.t === 'joined') { this.token = m.token; this.pid = m.pid; } if (m.t === 'error') this.errors.push(m.message); if (m.t === 'state') { Object.assign(this.defs, m.defs); this.view = m.view; this.events.push(...(m.events || [])); this.raw.push(String(d)); } }); return this.until(() => this.view || this.errors.length); }
+  act(a) { this.ws.send(JSON.stringify({ t: 'act', act: a })); }
+  async until(f, ms = 4000) { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`${this.name} timed out: ${f}`); await new Promise(r => setTimeout(r, 10)); } }
+}
+before(async () => { dir = await mkdtemp(join(tmpdir(), 'wh-')); Object.assign(process.env, { PORT: String(PORT), DATA_DIR: dir, QUIET: '1', RULES_HOME: join(dir, 'none') }); // free-form play; rules.test.js covers the rules engine
+  ({ server } = await import('../server/index.js')); await new Promise(r => (server.listening ? r() : server.once('listening', r))); code = (await (await fetch(base + '/api/rooms', { method: 'POST' })).json()).code; });
+after(async () => { P.forEach(p => p.ws?.terminate()); server.close(); server.closeAllConnections?.(); await rm(dir, { recursive: true, force: true }); setTimeout(() => process.exit(), 50).unref(); });
+
+test('six people sit down and a seventh is turned away', async () => {
+  for (const n of ['Ana', 'Bo', 'Cy', 'Dee', 'Eli', 'Fay']) { const p = new Player(n); P.push(p); await p.open(); } await P[0].until(() => P[0].view.order.length === 6);
+  const late = new Player('Gus'); await late.open(); assert.match(late.errors[0], /full|six/i); late.ws.close();
+  P.forEach((p, i) => { p.act({ a: 'setDeck', deck: STARTERS[i % 3] }); p.act({ a: 'ready', v: true }); }); await P[0].until(() => P[0].view.order.every(i => P[0].view.players[i].ready));
+  P[1].act({ a: 'start' }); await P[1].until(() => P[1].errors.length); assert.match(P[1].errors.pop(), /host/i);
+  P[0].act({ a: 'start' }); await Promise.all(P.map(p => p.until(() => p.view.status === 'playing')));
+});
+test('nobody is sent what is in another hand or library', async () => {
+  for (const p of P) { const v = p.view; for (const c of Object.values(v.cards)) if (c.zone === 'library' || (c.zone === 'hand' && c.owner !== p.pid)) assert.ok(c.hidden && !c.def, `${p.name} can see a ${c.zone} card`); for (const o of v.order) if (o !== p.pid) for (const i of v.players[o].zones.hand) assert.ok(!v.cards[i] || v.cards[i].hidden); assert.equal(typeof v.players[p.pid].zones.library, 'number'); }
+  P.forEach(p => p.act({ a: 'keep', bottom: [] })); await Promise.all(P.map(p => p.until(() => p.view.turn.n === 1)));
+});
+test('a card played by one is seen by all six, and only the owner may play from a hand', async () => {
+  const a = P.find(p => p.pid === P[0].view.turn.active), b = P.find(p => p !== a), i = a.view.players[a.pid].zones.hand[0];
+  b.errors.length = 0; b.act({ a: 'cast', iid: i }); await b.until(() => b.errors.length);
+  a.act({ a: 'cast', iid: i, force: true }); await Promise.all(P.map(p => p.until(() => p.view.stack.includes(i)))); const name = a.defs[a.view.cards[i].def].name; for (const p of P) assert.equal(p.defs[p.view.cards[i].def].name, name);
+  b.act({ a: 'hold', iid: i }); await a.until(() => a.view.cards[i].cast.holds.includes(b.pid)); b.act({ a: 'hold', iid: i }); a.act({ a: 'resolve', iid: i }); await a.until(() => !a.view.stack.includes(i));
+  for (let n = 0; n < 9 && a.view.stack.length; n++) { const top = a.view.stack.at(-1); a.act({ a: 'resolve', iid: top }); await a.until(() => !a.view.stack.includes(top)); } // the card may trigger something as it arrives
+  await Promise.all(P.map(p => p.until(() => !p.view.stack.length)));
+});
+test('private moves never reveal the card in what others receive', async () => {
+  const [a, b] = P, i = a.view.players[a.pid].zones.hand.at(-1), d = a.view.cards[i].def; b.raw = []; b.events = []; a.act({ a: 'move', iids: [i], to: 'library', pos: 'bottom', how: 'tuck' }); await b.until(() => b.events.length); const e = b.events.find(e => e.e === 'move'); assert.ok(e); assert.equal(e.type || '', '', 'the type of a hidden card was sent'); assert.ok(!JSON.stringify(b.view.log.at(-1)).includes(a.defs[d].name), 'the log named a hidden card'); a.act({ a: 'undo' });
+});
+test('dropping out and coming back keeps your seat, hand and life', async () => {
+  const p = P[3]; await p.until(() => p.view.players[p.pid].zones.hand.length); const hand = [...p.view.players[p.pid].zones.hand], pid = p.pid, left = p.view.players[pid].life - 7; p.act({ a: 'life', d: -7 }); await P[0].until(() => P[0].view.players[pid].life === left); p.ws.terminate(); await P[0].until(() => !P[0].view.players[pid].connected);
+  p.view = null; p.defs = {}; await p.open(); assert.equal(p.pid, pid); assert.deepEqual(p.view.players[pid].zones.hand, hand); assert.equal(p.view.players[pid].life, left); for (const i of hand) assert.ok(p.defs[p.view.cards[i].def], 'card details are sent again'); await P[0].until(() => P[0].view.players[pid].connected);
+});
+test('a refused move says why, a take-back is announced to all six, and can be put back', async () => {
+  const a = P.find(p => p.pid === P[0].view.turn.active), other = P.find(p => p !== a), life = a.view.players[a.pid].life; other.errors.length = 0; other.act({ a: 'nextTurn' }); await other.until(() => other.errors.length); assert.match(other.errors[0], /turn/i);
+  for (const p of P) p.events = []; a.act({ a: 'life', d: -3 }); await a.until(() => a.view.players[a.pid].life === life - 3 && a.view.back?.pid === a.pid); a.act({ a: 'undo' }); await Promise.all(P.map(p => p.until(() => p.view.players[a.pid].life === life && p.events.some(e => e.e === 'undo' && e.pid === a.pid)))); for (const p of P) assert.ok(p.view.log.some(l => l.kind === 'undo' && l.pid === a.pid), 'everyone reads it in the log');
+  a.act({ a: 'redo' }); await Promise.all(P.map(p => p.until(() => p.view.players[a.pid].life === life - 3)));
+});
+test('attack, damage, commander damage and elimination reach everyone', async () => {
+  const p = P[2], foe = P[4], full = p.view.players[foe.pid].life; for (const x of P) x.events = []; p.act({ a: 'token', n: 3, def: { id: 'tkx', name: 'Ox', token: true, faces: [{ name: 'Ox', type: 'Token Creature', p: '4', t: '4', text: '' }] } }); await p.until(() => p.view.players[p.pid].zones.battlefield.length >= 3); const ox = p.view.players[p.pid].zones.battlefield.slice(-3); p.act({ a: 'attack', list: ox.map(iid => ({ iid, target: foe.pid })), force: true }); p.act({ a: 'combatDamage', force: true }); await P[5].until(() => P[5].view.players[foe.pid].life === full - 12);
+  foe.act({ a: 'concede' }); await Promise.all(P.map(x => x.until(() => x.view.players[foe.pid].out))); for (const x of P) assert.ok(x.events.some(e => e.e === 'out'));
+});
+test('bad input and strange requests do not break the table', async () => {
+  const p = P[1]; for (const a of [null, 5, {}, { a: '__proto__' }, { a: 'constructor' }, { a: 'move', iids: 'x', to: 'nowhere' }, { a: 'life', d: 'NaN' }, { a: 'counter', iids: [{}], kind: { x: 1 } }, { a: 'setDeck', deck: { cards: 'no' } }]) p.act(a); p.ws.send('not json'); p.act({ a: 'chat', text: 'still here' }); await P[0].until(() => P[0].view.log.some(l => /still here/.test(JSON.stringify(l))));
+  assert.equal((await fetch(base + '/..%2f..%2fpackage.json')).status, 404); assert.equal((await fetch(base + '/uploads/..%2frooms')).status, 404);
+});
