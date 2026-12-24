@@ -1,0 +1,88 @@
+// Online rooms: each one owns a game state, its connected sockets and any practice bots.
+import { mkdir, readFile, writeFile, readdir, unlink, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createState, addPlayer, removePlayer, act, view, uid, log } from '../shared/engine.js';
+import { botMove } from '../shared/bot.js';
+import { MEMORY } from './rules/engine.js';
+import { RulesGame, rulesOn } from './rules/game.js';
+import { unknownCards } from './rules/table.js';
+import { resolveCards, search } from './cards.js';
+const rooms = new Map(), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let dir;
+// Each rules game is a program of its own, so the memory at hand sets how many can run side by side.
+const TABLES = Number(process.env.RULES_TABLES) || Math.min(8, Math.max(1, Math.floor((MEMORY - 600) / 900))); let running = 0;
+const BOTS = ['Bramble', 'Old Tallow', 'Pim', 'Sorrel', 'Gant'];
+export async function initRooms(dataDir) {
+  dir = join(dataDir, 'rooms'); await mkdir(dir, { recursive: true });
+  for (const f of await readdir(dir)) if (Date.now() - (await stat(join(dir, f))).mtimeMs > 3 * 864e5) await unlink(join(dir, f)).catch(() => {});
+  setInterval(() => { for (const [k, r] of rooms) { if (r.socks.size) continue; if (r.rules && Date.now() - r.at > 9e5 * 3) r.end('Everyone left, so the game was closed.'); if (Date.now() - r.at > 6 * 36e5) { clearInterval(r.timer); rooms.delete(k); } } }, 3e5).unref();
+}
+// What's wrong with a deck, in words a player can act on.
+export function friendly(p) {
+  p = String(p || '').trim(); let m; if ((m = /color identity:\s*([\s\S]+)/.exec(p))) { const l = m[1].split('\n').map(x => x.trim()).filter(Boolean); return `${l.slice(0, 4).join(', ')}${l.length > 4 ? ` and ${l.length - 4} more` : ''} ${l.length > 1 ? 'don’t' : 'doesn’t'} match the commander’s colors.`; }
+  if (/at least \d+ cards|at most \d+ cards|exactly \d+ cards/.test(p)) return 'the deck needs exactly 100 cards, counting the commander.'; if ((m = /more than (\d+) copies of the card (.+)/.exec(p))) return `only ${m[1] === '1' ? 'one copy' : m[1] + ' copies'} of ${m[2]} allowed.`; return p[0]?.toLowerCase() === p[0] ? 'the deck ' + p : p;
+}
+class Room {
+  constructor(code, s, tokens = {}) { Object.assign(this, { code, s, tokens, socks: new Map(), hist: [], mem: {}, at: Date.now(), seq: 0 }); this.timer = setInterval(() => this.bots(), 1100); this.timer.unref(); }
+  save() { this.at = Date.now(); if (this.saving) return; this.saving = setTimeout(() => { this.saving = null; writeFile(join(dir, this.code + '.json'), JSON.stringify({ s: this.s, tokens: this.tokens, rules: !!this.rules })).catch(() => {}); }, 2000); this.saving.unref(); }
+  send(events = []) {
+    if (this.rules && this.s.status !== 'lobby') { for (const pid of new Set(this.socks.values())) this.push(pid, []); return this.save(); }
+    for (const [ws, pid] of this.socks) { const { view: v, need } = view(this.s, pid); v.canRule = rulesOn(); this.post(ws, v, need, this.s.defs, events); }
+    this.save();
+  }
+  // A rules game keeps a view per seat. Each phone is sent only what changed since its last one.
+  push(pid, events) {
+    const seat = this.rules?.table?.seats.get(pid); if (!seat?.view) return; const v = seat.view; for (const id of v.order) if (this.s.players[id]) v.players[id].connected = this.s.players[id].connected; this.at = Date.now();
+    for (const [ws, id] of this.socks) if (id === pid) {
+      const had = ws.had, first = had?.game !== this.rules, now = new Map(), cards = {}; for (const [i, c] of Object.entries(v.cards)) { const j = JSON.stringify(c); now.set(i, j); if (first || had.cards.get(i) !== j) cards[i] = c; }
+      const gone = first ? [] : [...had.cards.keys()].filter(i => !now.has(i)), from = first ? 0 : had.log; ws.had = { game: this.rules, cards: now, log: v.log.at(-1)?.i || from }; this.post(ws, { ...v, cards, log: v.log.filter(l => l.i > from) }, seat.need, this.rules.names.defs, events, first ? undefined : { gone });
+    }
+  }
+  post(ws, view, need, all, events, delta) { const defs = {}; for (const id of need) if (!ws.known.has(id) && all[id]) { defs[id] = all[id]; ws.known.add(id); } if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'state', view, defs, events, delta })); }
+  tell(pid, message, kind) { for (const [ws, id] of this.socks) if (id === pid && ws.readyState === 1) ws.send(JSON.stringify({ t: 'note', message, kind })); }
+  // Hands the table to the rules engine.
+  async rule(pid) {
+    const s = this.s, fail = m => { s.starting = false; s.problems = [].concat(m); this.send(); };
+    if (s.host !== pid) return 'Only the host can start the game.'; if (s.starting) return; if (s.order.length < 2) return 'Commander needs at least two players. Add a practice opponent, or invite someone.'; if (s.order.some(i => !s.players[i].deck)) return 'Everyone needs a deck first.'; if (running >= TABLES) return 'This server is already running as many games as it can. Try again when one finishes.';
+    s.starting = true; s.problems = []; this.send(); const lost = []; for (const id of s.order) for (const n of await unknownCards(s.players[id].deck)) lost.push(`${s.players[id].name}: the rules engine doesn’t have “${n}” yet. Swap it, or turn off “Enforce the rules”.`); if (lost.length) return void fail(lost.slice(0, 8));
+    running++; const g = this.rules = new RulesGame(this, { find: resolveCards, search }), done = () => { if (!g.counted) { g.counted = true; running--; } }, close = g.close.bind(g); g.close = () => { close(); done(); };
+    try { await g.start(); if (this.rules !== g) return; s.starting = false; s.status = 'playing'; this.send(); } catch (e) { g.close(); if (this.rules === g) this.rules = null; if (!e.decks) console.error('rules:', e.message, e.notes || '', g.engine?.tail.slice(-4).join(' | ') || ''); fail(e.decks ? e.decks.map(d => `${d.name}: ${friendly(d.problem)}`) : 'The rules engine couldn’t start. Try again, or turn off “Enforce the rules”.'); }
+  }
+  end(reason) { const g = this.rules; this.rules = null; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
+  act(pid, a) {
+    if (a?.a === 'addBot') { if (this.s.host !== pid || this.s.status !== 'lobby') return 'Only the host can add practice opponents.'; const id = 'b' + uid(6), used = Object.values(this.s.players).map(p => p.name), r = addPlayer(this.s, id, { name: BOTS.find(b => !used.includes(b)) || 'Bot', bot: true }); if (r.error) return r.error; act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat } }); this.s.players[id].ready = true; this.send(); return; }
+    if (a?.a === 'start' && this.s.settings.rules !== false && rulesOn() && this.s.status === 'lobby') { this.rule(pid).then(e => e && this.tell(pid, e, 'bad')); return; }
+    if (this.s.starting && a?.a !== 'chat') return 'The game is starting.'; if (this.rules && this.s.status !== 'lobby') { if (a?.a === 'toLobby') { if (this.s.host !== pid) return 'Only the host can do that.'; this.s.status = 'ended'; act(this.s, pid, a); return this.end(); } if (a?.a === 'profile') { act(this.s, pid, a); this.rules.refresh(); return; } return this.rules.act(pid, a || {}); }
+    if (['setDeck', 'settings', 'kick'].includes(a?.a)) this.s.problems = []; const r = act(this.s, pid, a, this.hist); if (r.error) return r.soft ? r : r.error;
+    if (a.a === 'start') this.hist.length = 0;
+    this.after(r.events); this.send(r.events);
+  }
+  after(events) { for (const e of [...events]) if (e.e === 'danger' && this.s.players[e.pid]?.bot && !this.s.players[e.pid].out) events.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
+  bots() { // practice opponents only move while someone is watching
+    if (this.rules || !this.socks.size || this.s.status !== 'playing') return;
+    for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events); this.send(r.events); return; }
+  }
+}
+export function createRoom() { let code; do code = Array.from({ length: 5 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); while (rooms.has(code)); const r = new Room(code, createState(code)); rooms.set(code, r); return r; }
+export async function getRoom(code) {
+  code = String(code || '').toUpperCase(); if (!/^[A-Z2-9]{5}$/.test(code)) return null; if (rooms.has(code)) return rooms.get(code);
+  try { const j = JSON.parse(await readFile(join(dir, code + '.json'), 'utf8')); if (rooms.has(code)) return rooms.get(code); for (const p of Object.values(j.s.players)) p.connected = p.bot; if (j.rules || j.s.starting) { j.s.starting = false; if (j.s.status !== 'lobby') { j.s.status = 'ended'; act(j.s, j.s.host, { a: 'toLobby' }); j.s.problems = ['The game server restarted, so that game couldn’t be finished. Everyone’s decks are still here.']; } } const r = new Room(code, j.s, j.tokens); rooms.set(code, r); return r; } catch { return null; }
+}
+export async function onSocket(ws) {
+  ws.known = new Set(); ws.alive = true; let room = null, pid = null, budget = 60; const refill = setInterval(() => { budget = Math.min(60, budget + 12); }, 1000);
+  const err = (m, fatal) => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'error', message: m, fatal }));
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', async raw => {
+    let m; try { m = JSON.parse(raw); } catch { return; } if (--budget < 0) return err('Slow down a little.');
+    if (m.t === 'join' && !room) {
+      const r = await getRoom(m.code); if (!r) return err('No table has that code. Check it with whoever invited you.', true);
+      const token = typeof m.token === 'string' && /^[a-z0-9]{16,40}$/.test(m.token) ? m.token : uid(24); let id = r.tokens[token];
+      if (id && r.s.players[id]) { r.s.players[id].connected = true; log(r.s, 'is back', id); }
+      else { id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...m.profile, a: 'profile' }); }
+      if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); return r.send();
+    }
+    if (m.t === 'act' && room) { const e = room.act(pid, m.act); if (e?.soft) ws.send(JSON.stringify({ t: 'error', message: e.error, soft: true, act: e.a })); else if (e) err(e); }
+    if (m.t === 'leave' && room) { if (room.rules && room.s.status === 'playing') room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); room.send(); room = null; }
+  });
+  ws.on('close', () => { clearInterval(refill); if (!room) return; room.socks.delete(ws); if (![...room.socks.values()].includes(pid) && room.s.players[pid]) { room.s.players[pid].connected = false; room.send(); } });
+  ws.on('error', () => {});
+}

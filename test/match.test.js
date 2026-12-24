@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildIndex, match } from '../shared/match.js';
+const ix = buildIndex(['Sol Ring', 'Lightning Bolt', 'Emeritus of Conflict // Lightning Bolt', 'Cyclonic Rift', 'Rift', 'Delver of Secrets // Insectile Aberration', 'Atraxa, Praetors\' Voice', 'Forest', 'Solemn Simulacrum', 'Lim-Dûl\'s Vault']);
+const best = t => match(ix, t)[0]?.name;
+test('a front name beats the same name on another card’s second half', () => assert.equal(best('Lightning Bolt'), 'Lightning Bolt'));
+test('a longer true name beats a shorter name inside it, even misread', () => { assert.equal(best('Cyclonic Rift'), 'Cyclonic Rift'); assert.equal(best('Cyclomc Rift'), 'Cyclonic Rift'); });
+test('stray mana symbols at the end are ignored', () => { assert.equal(best('Sol Ring O'), 'Sol Ring'); assert.equal(best('- Atraxa Praetors Voice w U B'), 'Atraxa, Praetors\' Voice'); });
+test('back faces and accents still match', () => { assert.equal(best('Insectile Aberration'), 'Delver of Secrets // Insectile Aberration'); assert.equal(best('Lim Duls Vault'), 'Lim-Dûl\'s Vault'); });
+test('noise matches nothing confidently', () => assert.ok((match(ix, 'zzq xv')[0]?.score || 0) < .55));

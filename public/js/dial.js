@@ -1,0 +1,44 @@
+// The life counter in the middle of the table: one panel per player, facing their seat, with numbers upright for whoever is looking.
+import * as THREE from 'three';
+import { matUrl, loadImg } from './art.js';
+import { iconPath } from './ui.js';
+const S = 1024, H = S / 2, HEAD = '"Grenze", "Grenze Gotisch", Georgia, serif';
+export class Dial {
+  constructor(stage) {
+    this.s = stage; this.g = new THREE.Group(); this.c = document.createElement('canvas'); this.c.width = this.c.height = S; this.bg = document.createElement('canvas'); this.bg.width = this.bg.height = S; this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const iron = new THREE.MeshStandardMaterial({ color: '#1b1714', metalness: .5, roughness: .42, emissive: '#0c0806' }), gold = new THREE.MeshStandardMaterial({ color: '#c9963f', metalness: .4, roughness: .3, emissive: '#5a3a10', emissiveIntensity: .9 });
+    const lathe = (pts, m) => new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 96), m); this.body = lathe([[0, 0], [1.16, 0], [1.2, .02], [1.2, .05], [1.15, .1], [1.03, .115], [1.02, .1], [0, .1]], iron); this.rim = lathe([[1.0, .098], [1.012, .118], [1.034, .124], [1.05, .114], [1.056, .1]], gold); this.rim2 = lathe([[1.185, .03], [1.21, .045], [1.205, .062], [1.18, .066]], gold);
+    this.face = new THREE.Mesh(new THREE.CircleGeometry(1.0, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.tex, fog: false })); this.face.position.y = .106; this.face.userData.dial = true; this.body.userData.dial = true;
+    // Embers glow around it, and take the color of the spell being cast.
+    this.halo = new THREE.Mesh(new THREE.RingGeometry(1.16, 1.62, 96, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: stage.time, uC: stage.flameC, uP: stage.flameP }, vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 vP;uniform float uT,uP;uniform vec3 uC;float h(float n){return fract(sin(n)*43758.5453);}void main(){float r=length(vP.xz),a=atan(vP.z,vP.x);float k=smoothstep(1.62,1.18,r);float f=0.;for(int i=0;i<3;i++){float q=float(i)+1.;f+=.5+.5*sin(a*(5.+q*4.)+uT*(.5+q*.3)*(i==1?-1.:1.));}f/=3.;gl_FragColor=vec4(uC*(k*k*(.5+f*.9))*uP*1.1,1.);}' })); this.halo.position.y = .012; this.halo.renderOrder = 1;
+    this.g.add(this.body, this.rim, this.rim2, this.face, this.halo); this.life = {}; this.flash = {}; stage.scene.add(this.g); document.fonts?.load('700 60px Grenze').then(() => { this.sig = null; if (this.v) this.update(this.v); });
+  }
+  size(R) { if (this.R === R) return; this.R = R; this.g.scale.set(R, R * .82, R); }
+  wedge(g, i, n, gap = 5) { const a = this.at(i, n), w = Math.PI / n, r0 = H * .235, r1 = H * .985, d0 = gap / r0, d1 = gap / r1; g.beginPath(); g.arc(H, H, r1, a - w + d1, a + w - d1); g.arc(H, H, r0, a + w - d0, a - w + d0, true); g.closePath(); }
+  at(i, n) { return Math.PI / 2 + i * 2 * Math.PI / n; }
+  // Painted panels change rarely, so they are kept on their own canvas.
+  back(v, ids) {
+    const sig = JSON.stringify(ids.map(i => [i, v.players[i].mat, v.players[i].color, v.players[i].out])); if (this.bgSig === sig) return; this.bgSig = sig; const n = ids.length, g = this.bg.getContext('2d');
+    const paint = pics => { g.clearRect(0, 0, S, S); g.fillStyle = '#0a0807'; g.fillRect(0, 0, S, S); ids.forEach((id, i) => { const p = v.players[id], a = this.at(i, n), cx = H + Math.cos(a) * H * .62, cy = H + Math.sin(a) * H * .62, im = pics[i]; g.save(); this.wedge(g, i, n); g.clip(); if (im) { const k = Math.max((n < 3 ? 1100 : 760) / im.width, 620 / im.height); if (p.out) g.filter = 'grayscale(1) brightness(.45)'; g.drawImage(im, cx - im.width * k / 2, cy - im.height * k / 2, im.width * k, im.height * k); g.filter = 'none'; } if (!p.out) { g.globalCompositeOperation = 'multiply'; g.fillStyle = p.color; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'source-over'; g.globalAlpha = .34; g.fillStyle = p.color; g.fillRect(0, 0, S, S); g.globalAlpha = 1; } const sh = g.createRadialGradient(cx, cy, 20, cx, cy, H * .7); sh.addColorStop(0, 'rgba(0,0,0,.5)'); sh.addColorStop(.6, 'rgba(0,0,0,.18)'); sh.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = sh; g.fillRect(0, 0, S, S); g.restore(); }); };
+    paint([]); Promise.all(ids.map(i => loadImg(matUrl(v.players[i].mat, true)).catch(() => null))).then(pics => { if (this.bgSig !== sig) return; paint(pics); this.draw(); });
+  }
+  update(v) {
+    this.v = v; if (v.status === 'lobby') return; const i0 = Math.max(0, v.order.indexOf(v.me)), ids = this.ids = [...v.order.slice(i0), ...v.order.slice(0, i0)]; this.back(v, ids); let moved = false;
+    for (const id of ids) { const p = v.players[id], was = this.life[id]; if (was != null && was !== p.life && v.turn.n) { const f = this.flash[id] ||= { d: 0 }; f.d = (f.until > this.s.t ? f.d : 0) + p.life - was; f.at = this.s.t; f.until = this.s.t + 1.8; moved = true; } this.life[id] = p.life; }
+    const sig = JSON.stringify([ids.map(i => { const p = v.players[i]; return [p.name, p.life, p.poison, p.energy, p.cmdDmg, p.out, p.connected]; }), v.turn.active, v.turn.n, v.day, v.monarch, v.initiative, this.bgSig]); if (sig === this.sig && !moved) return; this.sig = sig; this.draw(); if (moved && !this.running) { this.running = true; let k = 0; this.s.anim(1.85, () => { if (k++ % 3 === 0) this.draw(); }).then(() => { this.running = false; this.draw(); }); }
+  }
+  draw() {
+    const v = this.v, ids = this.ids, n = ids.length, g = this.c.getContext('2d'), t = this.s.t; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S); g.drawImage(this.bg, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; const big = { 1: 330, 2: 300, 3: 232, 4: 214, 5: 172, 6: 150 }[n] || 150;
+    ids.forEach((id, i) => {
+      const p = v.players[id], a = this.at(i, n), r = H * (n > 4 ? .66 : .62), x = H + Math.cos(a) * r, y = H + Math.sin(a) * r * (n < 3 ? .94 : 1), on = v.turn.active === id && !p.out, f = this.flash[id], k = f && t < f.until ? 1 - (t - f.at) / 1.8 : 0;
+      g.save(); if (on) { this.wedge(g, i, n, 8); g.strokeStyle = '#ffd98a'; g.lineWidth = 9; g.shadowColor = '#ffb347'; g.shadowBlur = 26; g.stroke(); g.shadowBlur = 0; } if (k > 0) { this.wedge(g, i, n); g.fillStyle = f.d < 0 ? `rgba(255,40,20,${k * .5})` : `rgba(130,255,140,${k * .38})`; g.fill(); } g.restore();
+      // Stretched upright, so it reads true from a chair instead of from above.
+      g.save(); g.translate(x, y); g.scale(1, 1.22); g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 16; g.fillStyle = p.out ? '#8d8580' : '#fffaf0'; if (p.out) { g.font = `700 ${big * .42}px ${HEAD}`; g.fillText('Out', 0, 0); } else { const s = big * (1 + k * k * .22) * (String(p.life).length > 2 ? .78 : 1); g.font = `700 ${s}px ${HEAD}`; g.lineWidth = s * .05; g.strokeStyle = 'rgba(10,6,4,.8)'; g.strokeText(p.life, 0, 0); g.fillText(p.life, 0, 0); }
+      const nm = Math.max(26, big * .19); g.font = `600 ${nm}px ${HEAD}`; let name = p.name; while (name.length > 3 && g.measureText(name).width > S * (n > 4 ? .27 : .36)) name = name.slice(0, -1); if (name !== p.name) name += '…'; g.fillText(name, 0, -big * .47 - nm * .35);
+      const bits = [['sword', Math.max(0, ...Object.values(p.cmdDmg || {}))], ['skull', p.poison], ['bolt', p.energy]].filter(b => b[1] > 0); if (v.monarch === id) bits.unshift(['crown', '']); if (bits.length && !p.out) { const w = nm * 2.1, x0 = -(bits.length - 1) * w / 2; bits.forEach(([ic, q], j) => { g.save(); g.translate(x0 + j * w - nm * .9, big * .47); g.scale(nm / 26, nm / 26); g.strokeStyle = '#fffaf0'; g.lineWidth = 2.4; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(iconPath(ic))); g.restore(); g.fillText(q, x0 + j * w + nm * .5, big * .47 + nm * .48); }); }
+      if (k > 0 && f.d) { g.globalAlpha = Math.min(1, k * 2); g.font = `700 ${big * .42}px ${HEAD}`; g.fillStyle = f.d < 0 ? '#ff8d70' : '#a5f0a0'; g.fillText((f.d > 0 ? '+' : '−') + Math.abs(f.d), big * .78, -big * .2 - (1 - k) * 34); } g.restore();
+    });
+    g.save(); g.translate(H, H); const q = g.createRadialGradient(0, -20, 6, 0, 0, H * .23); q.addColorStop(0, '#3a2a1c'); q.addColorStop(1, '#0d0a08'); g.fillStyle = q; g.beginPath(); g.arc(0, 0, H * .222, 0, 7); g.fill(); g.strokeStyle = '#d8a751'; g.lineWidth = 6; g.stroke(); g.scale(1, 1.2); g.fillStyle = '#e8c98c'; g.font = `600 34px ${HEAD}`; g.fillText(v.day ? (v.day === 'night' ? 'Night' : 'Day') : 'Turn', 0, -42); g.fillStyle = '#fff4dc'; g.font = `700 92px ${HEAD}`; g.fillText(v.turn.n || '–', 0, 22); g.restore(); this.tex.needsUpdate = true;
+  }
+  dispose() { this.tex.dispose(); this.g.removeFromParent(); }
+}

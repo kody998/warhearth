@@ -1,0 +1,8 @@
+# Hosting on Render: New > Blueprint > choose this repository.
+# The rules engine needs 2 GB of memory, which on Render means the paid Standard plan.
+services:
+  - type: web
+    name: warhearth
+    runtime: docker
+    plan: standard
+    healthCheckPath: /api/health

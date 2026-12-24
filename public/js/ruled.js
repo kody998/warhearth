@@ -1,0 +1,188 @@
+// The table while the rules engine is in charge. It shows what you may do, asks the questions the cards ask,
+// and sends back your choices. Everything else about the table is the same as Game.
+import { h, $, btn, ibtn, toast, sheet, ask, cost, icon, rich } from './ui.js';
+import { Game, STEPS as PARTS } from './hud.js';
+import { cardImg, backImg } from './art.js';
+import { prefs, savePrefs } from './store.js';
+import * as audio from './audio.js';
+import { soundPanel } from './sound.js';
+import { whyNot } from '../shared/rules.js';
+const coarse = () => matchMedia('(pointer:coarse)').matches, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+// The engine's wording, tidied: "1 card(s)" becomes "1 card", and a phase name on a line of its own goes, since the turn box shows it.
+export const tidy = t => String(t || '').replace(/^(?:Cleanup|Upkeep|Draw|Main|Combat|End)[\w ,]* (?:Phase|Step)\s*\n+/i, '').replace(/\b(\d+|an?|one) ((?:more |other |target )?[\w'’-]+)\(s\)/gi, (_, n, w) => `${n} ${w}${/^(1|an?|one)$/i.test(n) ? '' : 's'}`).replace(/\(s\)/g, 's').replace(/ - /g, ': ').replace(/\.\.\./g, '…');
+const LABEL = { OK: 'Done', Auto: 'Pay', Yes: 'Yes', No: 'No' }, STEPS = [['UPKEEP', 'Upkeep'], ['DRAW', 'Draw'], ['MAIN1', 'First main'], ['COMBAT_BEGIN', 'Combat begins'], ['COMBAT_DECLARE_ATTACKERS', 'Attackers'], ['COMBAT_DECLARE_BLOCKERS', 'Blockers'], ['COMBAT_END', 'Combat ends'], ['MAIN2', 'Second main'], ['END_OF_TURN', 'End step']];
+
+export class RuledGame extends Game {
+  constructor(...a) { super(...a); this.root.classList.add('ruled'); }
+  get ask() { return this.view.ask || {}; }
+  get canBack() { return this.ask.kind === 'priority' && /^Undo/.test(this.ask.cancel?.label || ''); }
+  act(a) { if (a.a === 'undo') return this.canBack ? this.r({ do: 'undo' }) : this.refused('There’s nothing to take back right now. Once a card is drawn or revealed, or someone else has acted, a move stays as it is.'); super.act(a); }
+  drawBack() { this.backBtn.disabled = !this.canBack; this.backBtn.title = this.canBack ? 'Take back your last move. Everyone is told.' : 'Nothing to take back right now'; }
+  drawTodo() {}
+  defend() {}
+  mustBlock() { return false; }
+  why() { return null; }
+  r(o) { this.net.act({ a: 'r', n: this.ask.n, ...o }); }
+  // Buttons go quiet until the table moves on, so a double tap can't pass twice.
+  press(o) { if (this.ask.busy) return; if (this.sent === this.ask.n && performance.now() - this.sentAt < 1500) return; this.sent = this.ask.n; this.sentAt = performance.now(); audio.sfx('click'); this.select(null); this.r(o); this.turn.classList.add('sent'); clearTimeout(this.unsend); this.unsend = setTimeout(() => this.turn.classList.remove('sent'), 1500); }
+  canMove() { return false; }
+  setMode() {}
+  aim() {}
+  peek() {}
+  zoneName(z) { return { library: 'library', hand: 'hand', graveyard: 'graveyard', exile: 'exile', command: 'command zone', battlefield: 'battlefield', stack: 'stack' }[z]; }
+  update(v, ev) { const a = v.ask || {}; if (a.n !== this.sent && !a.busy) this.turn.classList.remove('sent'); this.mode = !a.request && (a.kind === 'attack' || a.kind === 'pick' && a.players?.length) ? { players: true } : null; super.update(v, ev); if (ev.some(e => e.e === 'draw-game')) this.over(null); }
+  drawAll() { super.drawAll(); this.drawAsk(); this.request(); }
+
+  // ---- what can be chosen
+  foes() { return this.view.order.filter(i => i !== this.view.me && !this.view.players[i].out); }
+  // The engine asks this one in full rulebook language, so it gets a plain version.
+  returning() { const v = this.view, m = /^(.+?): If a commander is in a graveyard or in exile/s.exec(this.ask.text || ''); if (!m) return null; const c = Object.values(v.cards).find(c => c.commander && c.owner === v.me && this.name(c) === m[1].trim()) || Object.values(v.cards).find(c => c.commander && c.owner === v.me && ['graveyard', 'exile'].includes(c.zone)); return { name: m[1].trim(), zone: c?.zone === 'exile' ? 'exile' : 'graveyard', more: (v.players[v.me].tax?.[c?.iid] || 0) * 2 }; }
+  against() { const m = /attack (.+?) or select/i.exec(this.ask.text || ''); return m?.[1]; }
+  mine(c) { return c && c.ctrl === this.view.me && c.zone === 'battlefield'; }
+  incoming() { const v = this.view; return v.combat.filter(a => a.target === v.me || v.cards[a.target]?.ctrl === v.me); }
+  wants(id) {
+    const a = this.ask, v = this.view, c = v.cards[id]; if (a.request || a.busy || !c) return false; const cr = /Creature/.test(this.type(c));
+    if (a.kind === 'attack') return this.mine(c) ? cr : c.zone === 'battlefield' && /Planeswalker|Battle/.test(this.type(c)); if (a.kind === 'block') return v.combat.some(x => x.iid === id) || this.mine(c) && cr;
+    if (a.kind === 'pay') return this.mine(c) && a.playable.includes(id) || !!a.cards?.includes(id); return a.kind === 'pick' || a.opening === 'bottom' ? a.cards.includes(id) || a.stack.includes(id) : false;
+  }
+  choose(id) { audio.sfx('click'); const v = this.view; if (v.players[id]) return this.r({ do: 'player', pid: id }); if (this.ask.stack?.includes(id)) return this.r({ do: 'stack', iid: id }); this.r({ do: 'card', iid: id }); }
+  pick(id) { const v = this.view, a = this.ask; if (v.players[id]) { if (a.kind === 'attack' ? id !== v.me && !v.players[id].out : a.players?.includes(id)) return this.choose(id); return this.playerSheet(id); } if (this.wants(id)) return this.choose(id); if (id) this.select(id); }
+  type(c) { return c?.type || super.type(c); }
+  tap(x) {
+    const id = x.iid; if (this.ask.request) this.request(true); if (x.pile && !id) return x.pile.pid === this.view.me ? this.library() : this.playerSheet(x.pile.pid); if (x.dial) return this.lifeSheet(); if (!id) { const had = this.sel; this.select(null); if (!had) this.lookAt(x.seat?.pid); return; } if (this.wants(id)) return this.choose(id);
+    const c = this.view.cards[id]; if (!c) return; if (['graveyard', 'exile'].includes(c.zone)) return this.zone(c.owner, c.zone); audio.sfx('click'); this.select(id);
+  }
+  tapHand(id) { if (this.wants(id)) return this.choose(id); if (this.sel === id && !coarse()) return this.play(id); this.select(this.sel === id ? null : id); }
+  play(id) { const a = this.ask; this.select(null); if (this.wants(id)) return this.choose(id); if (a.kind === 'priority' && a.playable.includes(id)) { this.r({ do: 'card', iid: id }); return; } this.refused(this.reason(id)); }
+  reason(id) { const c = this.view.cards[id], a = this.ask, land = /Land/.test(this.type(c)); if (a.kind !== 'priority') return a.kind === 'wait' ? 'Not yet. Someone else is choosing.' : 'Finish what you’re doing first.'; if (!this.myTurn && !/Instant/.test(this.type(c))) return 'You can’t play that on someone else’s turn.'; if (land && this.my.lands) return 'You’ve already played a land this turn.'; return this.view.stack.length ? 'You can’t play that in response.' : this.cant(c); }
+  // The engine only says no. These are the usual reasons, checked in order.
+  cant(c) { const f = this.def(c)?.faces[c.face || 0], n = this.name(c), w = whyNot({ ...this.view, defs: this.net.defs }, this.view.me, { a: 'cast', iid: c.iid }); return w || (/target/i.test(f?.text || '') && /Instant|Sorcery|Aura/.test(f?.type || '') ? `${n} needs a target, and there isn’t one it can choose.` : `${n} can’t be played right now. Check its cost, and what it needs.`); }
+  dropCard(id) { this.play(id); return false; }
+  library() { toast(`${plural(this.my.zones.library, 'card')} left in your library.`); }
+  targets() {
+    if (!this.board) return; const a = this.ask, v = this.view, hot = new Set(), can = new Set(a.request ? [] : a.playable || []); if (!a.request && (a.kind === 'pick' || a.kind === 'pay' || a.opening)) [...(a.cards || []), ...(a.stack || [])].forEach(i => hot.add(i)); if (a.kind === 'block') this.incoming().forEach(x => hot.add(x.iid)); if (a.kind === 'attack') v.combat.forEach(x => hot.add(x.iid));
+    this.board.hot = hot; this.board.usable = can; if (!this.sel) this.board.sel = new Set(a.kind === 'block' && a.attacker ? [a.attacker, ...(a.chosen || [])] : a.chosen || []);
+  }
+  drawHand() { super.drawHand(); const a = this.ask, on = !a.request; for (const [i, e] of this.handEls) { e.classList.toggle('can', on && a.kind === 'priority' && a.playable.includes(i)); e.classList.toggle('want', on && this.wants(i)); e.classList.toggle('chosen', !!a.chosen?.includes(i)); } }
+
+  // ---- the player's own corner
+  drawMe() {
+    const p = this.my, m = Object.entries(p.mana || {}), pay = this.ask.kind === 'pay', bits = [['skull', p.poison, 'poison'], ['bolt', p.energy, 'energy'], ['star', p.experience, 'experience'], ['wave', p.rad, 'rad']].filter(x => x[1]);
+    this.me.replaceChildren(h('div.lifebox.plain', { style: { '--pc': p.color } }, h('button.life', { type: 'button', 'aria-label': `Your life: ${p.life}. Open your details`, onclick: () => this.playerSheet(p.id) }, h('b', String(p.life))), h('div.mybits', ...bits.map(([i, n, l]) => h('span', { title: l }, icon(i), n)), ...m.map(([c, n]) => h('button.mana', { type: 'button', disabled: !pay, 'aria-label': `${n} ${c} mana ready to spend`, onclick: () => this.r({ do: 'mana', c }) }, cost(`{${c}}`), n)), !bits.length && !m.length && h('span.dim', plural(p.zones.hand.length, 'card') + ' in hand'))));
+  }
+  drawChips() { super.drawChips(); const v = this.view, i0 = v.order.indexOf(v.me), order = [...v.order.slice(i0), ...v.order.slice(0, i0)]; [...this.chips.children].forEach((e, i) => { const p = v.players[order[i]]; e.classList.toggle('prio', p.priority && !p.out); e.classList.toggle('target', !!this.ask.chosen?.includes(p.id) || (this.ask.kind === 'attack' && p.name === this.against())); }); }
+  playerSheet(id) {
+    const v = this.view, p = v.players[id], mine = id === v.me, line = (l, n) => h('div.ctr', h('span', l), h('b', String(n))), hurt = Object.entries(p.cmdDmg || {}).filter(([i, n]) => n && v.cards[i]), names = { graveyard: 'Graveyard', exile: 'Exile', command: 'Command zone' };
+    const s = sheet(p.name + (mine ? ' (you)' : ''), h('div.psheet', h('div.bigl', { style: { '--pc': p.color } }, h('b', String(p.life))), h('div.ctrs', line('Cards in hand', p.zones.hand.length), line('Cards in library', p.zones.library), ...[['Poison', p.poison], ['Energy', p.energy], ['Experience', p.experience], ['Rad', p.rad]].filter(x => x[1]).map(x => line(...x))), hurt.length ? h('div.ctrs', h('h3', 'Commander damage taken'), ...hurt.map(([i, n]) => line(this.name(v.cards[i]), `${n} of 21`))) : null, ...(p.zones.command.length ? [h('div.ctrs', h('h3', 'Commander tax'), ...p.zones.command.map(i => line(this.name(v.cards[i]), (p.tax[i] || 0) * 2)))] : []), ...(p.effects || []).map(e => h('div.eff', h('b', e.name), h('p', rich(e.text)))), h('div.row.wrap', !mine && btn('Look at their side', 'eye', () => { s.close(); this.board.focusSeat(id); }), ...['graveyard', 'exile', 'command'].map(z => btn(`${names[z]} (${p.zones[z].length})`, null, () => { s.close(); this.zone(id, z); }, 'quiet')), mine && !p.out ? btn('Concede', 'flag', async () => { s.close(); if (await ask('Concede this game?', { text: 'You can keep watching and chatting.', ok: 'Concede', bad: true })) this.net.act({ a: 'concede' }); }, 'quiet') : null, !mine && !p.connected && !p.bot && !p.out && v.host === v.me ? btn('Take them out of the game', 'skull', async () => { s.close(); if (await ask(`Take ${p.name} out of the game?`, { text: 'They’ve lost their connection. They can still come back and carry on if you wait.', ok: 'Take them out', bad: true })) this.net.act({ a: 'eliminate', pid: id }); }, 'quiet') : null)));
+  }
+
+  // ---- buttons: what happens next
+  buttons() {
+    const a = this.ask, v = this.view, my = this.myTurn, raw = v.turn.raw, B = (l, o, cls, i) => ({ l, o, cls, i }), ok = { do: 'ok' }, no = { do: 'cancel' }, end = { do: 'endTurn' };
+    if (a.kind === 'priority') { if (v.stack.length) return [B('Let it resolve', ok, 'go', 'check'), !my && B('Skip this turn', end)]; if (!my) return [B('Pass', ok, 'go', 'check'), B('Skip this turn', end)]; if (raw === 'MAIN2') return [B('End turn', ok, 'go', 'check')]; const cr = this.my.zones.battlefield.some(i => /Creature/.test(this.type(v.cards[i])) && !v.cards[i].tapped); return [B(raw === 'MAIN1' ? (cr ? 'Go to combat' : 'Next step') : 'Continue', ok, 'go', raw === 'MAIN1' && cr ? 'sword' : 'check'), B('End turn', end)]; }
+    if (a.kind === 'attack') { const n = v.combat.filter(x => v.cards[x.iid]?.ctrl === v.me).length; return [B(n ? `Attack with ${n}` : 'Don’t attack', ok, n ? 'go fight' : 'go', n ? 'sword' : 'check'), a.cancel?.enabled && B(a.cancel.kind === 'callBack' ? 'Clear' : 'Attack with all', no)]; }
+    if (a.kind === 'block') { const n = this.incoming().reduce((s, x) => s + x.blocks.length, 0); return [B(n ? `Block with ${n}` : 'Don’t block', ok, 'go', 'shield')]; }
+    if (a.kind === 'pay') return [B('Pay', a.ok?.enabled && ok, 'go', 'check'), a.cancel?.enabled && B('Cancel', no)]; if (a.kind === 'wait' || a.opening || !a.kind || a.kind === 'starter' || a.first) return []; const name = x => LABEL[x.label] || x.label;
+    if (this.returning()) return [B('Command zone', ok, 'go', 'crown'), B('Leave it', no)];
+    return [a.ok?.enabled && B(name(a.ok), ok, 'go', 'check'), a.cancel?.enabled && B(name(a.cancel), no)];
+  }
+  // The strip shows every step. Tapping one chooses where the game stops to ask you.
+  combat() { const r = this.view.turn.raw, i = ['COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS', 'COMBAT_FIRST_STRIKE_DAMAGE', 'COMBAT_DAMAGE', 'COMBAT_END'].indexOf(r); return i < 0 ? null : [['Begin', 'Attackers', 'Blockers', 'Damage', 'End'], [0, 1, 2, 3, 3, 4][i]]; }
+  stopAt(i) { const l = this.ask.stops?.[this.myTurn ? 'mine' : 'other'] || [], k = [null, 'UPKEEP', 'DRAW', 'MAIN1', 'COMBAT', 'MAIN2', 'END_OF_TURN'][i]; return !!k && l.some(x => (k === 'COMBAT' ? x.startsWith(k) : x === k)); }
+  stopSig() { return this.ask.stops; }
+  stepTap() { if (!this.my.out) this.stops(); }
+  drawTurn() {
+    this.drawPhases(); if (this.ask.busy && this.turn.firstChild) { clearTimeout(this.dim); this.dim = setTimeout(() => this.ask.busy && this.turn.classList.add('sent'), 250); return; } this.turn.classList.toggle('sent', !!this.ask.busy);
+    const v = this.view, t = v.turn, p = v.players[t.active], a = this.ask, bs = a.request ? [] : this.buttons().filter(Boolean), sig = JSON.stringify([t, bs.map(b => [b.l, !!b.o]), a.request?.id, this.rq?.shut, a.kind, v.order.map(i => v.players[i].priority), a.text]); if (this.turn.dataset.sig === sig || !p) return; this.turn.dataset.sig = sig;
+    const who = v.order.map(i => v.players[i]).find(q => q.priority && q.id !== v.me), m = /^Waiting for (.+?)\.\.\./.exec(a.text || ''), wait = m ? m[1] : who?.name;
+    this.turn.replaceChildren(
+      a.request ? btn('Make your choice', 'star', () => this.request(true), 'go') : bs.length ? h('div.row', ...bs.slice(0, 2).reverse().map(b => btn(b.l, b.cls ? b.i : null, () => this.press(b.o), b.cls || '', { disabled: !b.o }))) : v.status === 'playing' ? h('div.wait', { style: { '--pc': p.color } }, h('span', this.my.out ? 'You’re out. Watching the game' : ['pick', 'pay', 'attack', 'block'].includes(a.kind) ? 'Your choice' : wait ? `Waiting for ${wait}` : t.active === v.me ? 'Your turn' : `${p.name}’s turn`)) : h('span'));
+  }
+
+  // ---- the question bar above your hand
+  thumb(id, on) {
+    const v = this.view, p = v.players[id]; if (p) return h('button.pth', { type: 'button', class: on ? 'on' : '', style: { '--pc': p.color }, 'aria-pressed': String(!!on), onclick: () => this.choose(id) }, h('b', String(p.life)), h('span', id === v.me ? 'You' : p.name)); const c = v.cards[id], d = this.def(c); if (!c) return null; const owner = v.players[c.ctrl];
+    const e = h('button.cth', { type: 'button', class: on ? 'on' : '', style: { '--pc': owner?.color }, 'aria-pressed': String(!!on), 'aria-label': `${this.name(c)}, ${owner?.name || ''}`, onclick: () => { if (this.zoomEl.hidden) this.choose(id); } }, d ? cardImg(d, c.face || 0, { eager: true }) : backImg(v.players[c.owner].sleeve, 'cimg', 'Face-down card'), c.pt && h('i', c.pt.join('/')));
+    let t; e.addEventListener('pointerdown', () => { t = setTimeout(() => this.zoom(id), 420); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(k, () => { clearTimeout(t); setTimeout(() => this.zoom(null), 30); }); e.addEventListener('contextmenu', x => x.preventDefault()); return e;
+  }
+  drawAsk() {
+    if (this.ask.busy && this.askBox) return;
+    if (!this.askBox) { this.askBox = h('div.askbox', { role: 'status', 'aria-live': 'polite' }); this.mid.append(this.askBox); } const a = this.ask, v = this.view, box = this.askBox, off = () => { box.className = 'askbox'; box.dataset.sig = ''; this.root.classList.remove('asking'); };
+    if (a.request || a.opening || a.first || !['attack', 'block', 'pick', 'pay'].includes(a.kind) || v.status !== 'playing') return off(); let lead = '', main = [], strip = [], src = a.card; const parts = tidy(a.text).split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);
+    if (a.kind === 'attack') { const to = this.against(); main = [this.foes().length > 1 ? `Attacking ${to || 'them'}. Tap your creatures, or pick someone else` : `Tap the creatures that attack ${to || ''}`]; if (this.foes().length > 1) strip = this.foes().map(i => [i, v.players[i].name === to]); }
+    else if (a.kind === 'block') { const at = v.cards[a.attacker]; main = [at ? `Tap your creatures to block ${this.name(at)}` : 'Tap an attacker, then your creatures']; strip = this.incoming().map(x => [x.iid, x.iid === a.attacker]); }
+    else if (a.kind === 'pay') { const m = /Pay Mana Cost:\s*(\S.*)$/s.exec(a.text); main = ['Pay ', m ? cost(m[1].replace(/\s+/g, '')) : '', (n => n ? ` for ${n}` : '')(src && v.cards[src] ? this.name(v.cards[src]) : /^([^\n]+?) - /.exec(a.text)?.[1])]; lead = 'Tap lands yourself, or let “Pay” choose them'; }
+    else if (this.returning()) { const q = this.returning(); main = [`Return ${q.name} to the command zone?`]; lead = `${q.zone === 'exile' ? 'It was exiled.' : 'It went to your graveyard.'} From the command zone you can cast it again${q.more ? `, for ${q.more} more mana than its normal cost` : ''}.`; }
+    else { main = rich((parts.at(-1) || 'Choose').replace(/\n/g, ' ').slice(0, 600)); lead = parts.length > 1 ? parts.slice(0, -1).join(' ').slice(0, 260) : ''; const all = [...new Set([...a.players, ...a.cards, ...a.stack])]; if (!all.every(i => v.cards[i]?.zone === 'hand')) strip = all.slice(0, 80).map(i => [i, a.chosen.includes(i)]); }
+    const sig = JSON.stringify([a.kind, a.text, strip, a.chosen, strip.map(([i]) => [v.cards[i]?.pt, v.cards[i]?.def, v.players[i]?.life])]); box.className = 'askbox on'; this.root.classList.add('asking'); if (box.dataset.sig === sig) return; const at = box.querySelector('.strip')?.scrollLeft || 0; box.dataset.sig = sig; box.replaceChildren(h('div.aq', h('b', main), lead && h('span', rich(lead))), strip.length ? h('div.strip', strip.map(([i, on]) => this.thumb(i, on))) : ''); const st = box.querySelector('.strip'); if (st) st.scrollLeft = at;
+  }
+
+  // ---- questions that need a closer look
+  request(open) {
+    const q = this.ask.request; if (!q) { if (this.rq) { this.rq.done = true; this.rq.s?.close(); this.rq = null; } return; } if (this.rq?.id === q.id) { if (open && this.rq.shut) this.show(q); return; } if (this.rq) { this.rq.done = true; this.rq.s?.close(); } this.rq = { id: q.id }; this.show(q);
+  }
+  show(q) {
+    const rq = this.rq, V = this.view, say = v => { if (rq.done) return; rq.done = true; audio.sfx('click'); this.r({ do: 'reply', id: q.id, value: v }); rq.s.close(); }, msg = tidy(q.message).trim(), short = msg.length && msg.length < 58 && !/\n/.test(msg), T = d => (short ? msg : d), P = () => (msg && !short ? h('p.qm', rich(msg)) : null), foot = (...k) => { rq.foot?.remove(); rq.foot = h('footer', ...k); rq.s.el.append(rq.foot); }; rq.shut = false;
+    const make = (title, body, o) => { rq.s = sheet(title, body, { wide: true, ...o, onclose: () => { if (rq.done) return; if (q.kind === 'reveal') return say(true); rq.shut = true; this.turn.dataset.sig = ''; this.drawTurn(); } }); };
+    const defOf = o => { const c = V.cards[o.iid]; return c && !c.hidden ? [this.net.defs[c.def], c.face || 0, c] : o.def ? [this.net.defs[o.def], 0] : []; }, pic = (o, extra = []) => { const [d, f, c] = defOf(o); return [d ? cardImg(d, f, { eager: true }) : h('div.nopic', rich(o.label)), c && ['battlefield', 'graveyard', 'exile'].includes(c.zone) && c.owner !== V.me ? h('span', V.players[c.ctrl]?.name) : null, d && o.label && !o.label.startsWith(d.faces[f]?.name || '~') && !d.name.startsWith(o.label) ? h('span', o.label) : null, ...extra]; };
+    if (q.kind === 'option') { const [d, f] = defOf({ iid: q.card }); const ls = q.labels.map((l, i) => btn(l, null, () => say(i), (i === q.default ? 'go ' : '') + (q.labels.length > 2 ? 'wide' : 'big'))); return make(T('Your choice'), h('div.qopt', d && h('div.qpic', cardImg(d, f, { eager: true })), h('div', P(), h(q.labels.length > 2 ? 'div.list' : 'div.row.wrap', ls))), { wide: false }); }
+    if (q.kind === 'text') { const i = h('input', { id: 'q-text', value: q.initial || '', 'aria-label': msg || 'Answer', inputMode: q.numeric ? 'numeric' : 'text' }); make(T('Type your answer'), h('form.qf', { onsubmit: e => { e.preventDefault(); say(i.value); } }, P(), i, h('button.btn.go', { type: 'submit' }, 'Done')), { wide: false }); return void setTimeout(() => i.focus(), 80); }
+    if (q.kind === 'number') { const hi = q.max ?? 999999; let n = Math.min(hi, Math.max(q.min, q.default ?? q.min)); const i = h('input', { id: 'q-num', type: 'number', inputMode: 'numeric', value: n, min: q.min, max: hi, 'aria-label': msg || 'Number', oninput: () => { n = Math.min(hi, Math.max(q.min, parseInt(i.value, 10) || 0)); } }), set = x => { n = Math.min(hi, Math.max(q.min, x)); i.value = n; }; make(T('Choose a number'), h('form.qf', { onsubmit: e => { e.preventDefault(); say(n); } }, P(), h('div.step', ibtn('Less', 'minus', () => set(n - 1)), i, ibtn('More', 'plus', () => set(n + 1))), q.max != null && q.max > q.min ? h('p.dim', `From ${q.min} to ${q.max}`) : null, h('div.row', q.maySkip && btn('Skip', null, () => say(null), 'quiet'), q.max != null && btn('Most', null, () => set(hi)), h('button.btn.go', { type: 'submit' }, 'Done'))), { wide: false }); return; }
+    if (q.kind === 'distribute') {
+      const n = q.default ? [...q.default] : q.options.map(() => 0), body = h('div.dist'), left = () => q.amount - n.reduce((a, b) => a + b, 0), draw = () => { body.replaceChildren(...q.options.map((o, i) => { const L = q.lethal?.[i]; return h('div.dr', h('div.dp', o.pid ? h('div.pth', { style: { '--pc': V.players[o.pid]?.color } }, h('b', String(V.players[o.pid]?.life)), h('span', o.pid === V.me ? 'You' : V.players[o.pid]?.name)) : pic(o)), h('div.step', ibtn('Less', 'minus', () => { if (n[i] > (q.perMin || 0)) { n[i]--; draw(); } }), h('b', String(n[i])), ibtn('More', 'plus', () => { if (left() > 0) { n[i]++; draw(); } })), L != null && !o.pid ? h('span', { class: n[i] >= L ? 'ok' : 'dim' }, n[i] >= L ? 'Destroyed' : `${L} destroys it`) : null); })); foot(h('span', left() ? `${left()} left to assign` : 'All assigned'), q.maySkip && btn('Skip', null, () => say(null), 'quiet'), btn('Done', 'check', () => say(n), 'go', { disabled: left() !== 0 })); };
+      make(T(q.lethal ? 'Assign combat damage' : 'Divide it up'), [P(), body]); return draw();
+    }
+    if (q.kind === 'manipulate') {
+      const to = q.secondPile === 'Graveyard' ? 'grave' : 'bottom', where = {}, opts = [['top', 'Top'], [to, to === 'grave' ? 'Graveyard' : 'Bottom']], rest = q.options.map((_, i) => i).filter(i => !q.movable.includes(i)), box = h('div.scry'); let order = [...q.movable]; q.movable.forEach(i => { where[i] = 'top'; });
+      const swap = (a, b) => { [order[a], order[b]] = [order[b], order[a]]; draw(); }, draw = () => box.replaceChildren(...order.map((i, n) => h('div.sc', { class: where[i] }, pic(q.options[i])[0], h('div.seg', opts.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(where[i] === v), onclick: () => { where[i] = v; draw(); } }, l))), order.length > 1 && h('div.row', ibtn('Move earlier', 'back', () => n && swap(n, n - 1)), h('span', n + 1), ibtn('Move later', 'back', () => n < order.length - 1 && swap(n, n + 1), 'rev')))));
+      make(to === 'grave' ? 'Surveil' : 'Look at the top of your library', [P(), box]); draw(); return foot(h('span', 'Leftmost is on top.'), btn('Done', 'check', () => say([...order.filter(i => where[i] === 'top'), ...rest, ...order.filter(i => where[i] === to)]), 'go'));
+    }
+    if (q.kind === 'order') {
+      const all = q.min === q.options.length, start = q.default?.indices?.length ? q.default.indices : q.options.map((_, i) => i); let got = all ? [] : [...(q.selected || [])]; const box = h('div.cgrid'), draw = () => { box.replaceChildren(...q.options.map((o, i) => { const k = got.indexOf(i); return h('button.gc.pk', { type: 'button', class: k >= 0 ? 'on' : '', onclick: () => { k >= 0 ? got.splice(k, 1) : got.length < q.max && got.push(i); draw(); } }, pic(o), k >= 0 && h('em', k + 1)); })); const enough = all ? !got.length || got.length === q.options.length : got.length >= q.min; foot(h('span', got.length ? `${got.length} of ${all ? q.options.length : q.max} placed` : all ? 'Tap them in order, or keep this order' : 'Tap them in order'), got.length ? btn('Start over', null, () => { got = []; draw(); }, 'quiet') : null, btn(all && !got.length ? 'Keep this order' : 'Done', 'check', () => say({ indices: got.length || !all ? got : start, remember: false }), 'go', { disabled: !enough })); };
+      make(T('Put these in order'), [P(), q.top && h('p.dim', `First: ${q.top}${q.bottom ? `. Last: ${q.bottom}` : ''}`), box]); return draw();
+    }
+    // choices, costs and reveals
+    const show = q.kind === 'reveal', O = q.options || [], cards = O.some(o => defOf(o)[0]), one = q.max === 1 && !show, sel = new Set(q.selected || []), enough = () => sel.size >= q.min && sel.size <= q.max; let find = ''; const box = h(cards ? 'div.cgrid' : 'div.list');
+    const tog = i => { if (show) return; if (one) { if (!cards && (q.min === 1 || !sel.has(i))) return say([i]); const had = sel.has(i); sel.clear(); if (!had) sel.add(i); } else sel.has(i) ? sel.delete(i) : sel.size < q.max && sel.add(i); draw(); };
+    const draw = () => { box.replaceChildren(...O.map((o, i) => { if (find && !(o.label + (defOf(o)[0]?.faces.map(f => f.name + f.type).join() || '')).toLowerCase().includes(find)) return null; if (cards) return h('button.gc.pk', { type: 'button', class: sel.has(i) ? 'on' : '', 'aria-pressed': String(sel.has(i)), 'aria-label': o.label, onclick: () => tog(i) }, pic(o)); return h('button.btn.wide.opt', { type: 'button', class: sel.has(i) ? 'on' : '', style: o.pid ? { '--pc': V.players[o.pid]?.color } : {}, 'aria-pressed': String(sel.has(i)), onclick: () => tog(i) }, h('span', o.symbol ? cost(`{${o.symbol}}`) : null, o.symbol ? ' ' : null, rich(o.label))); }).filter(Boolean)); if (show) return foot(btn('Done', 'check', () => say(true), 'go')); if (one && !cards && q.min === 1) return; foot(q.min !== q.max || q.max > 1 ? h('span', q.max > 90 ? `${sel.size} chosen` : q.min === q.max ? `Choose ${q.max}` : q.min ? `Choose ${q.min} to ${q.max}` : one ? 'Choose one, or none' : `Choose up to ${q.max}`) : h('span'), btn(sel.size ? (one ? 'Choose' : `Choose ${sel.size}`) : q.min ? 'Choose' : 'None', 'check', () => say([...sel].sort((a, b) => a - b)), sel.size || q.min ? 'go' : '', { disabled: !enough() })); };
+    const from = O.length && O.every(o => o.src === O[0].src) && O[0].src || this.ask.card, src = from && !cards ? defOf({ iid: from }) : []; make(T(show ? 'Revealed' : 'Make your choice'), [P(), O.length > 20 && h('input', { id: 'q-find', type: 'search', placeholder: 'Filter by name or type', 'aria-label': 'Filter', oninput: e => { find = e.target.value.toLowerCase(); draw(); } }), src[0] ? h('div.qopt', h('div.qpic', cardImg(src[0], src[1], { eager: true })), box) : box], { wide: cards || !!src[0] }); draw();
+  }
+
+  // ---- opening hands
+  mulligan() {
+    const v = this.view, a = this.ask, p = this.my, on = v.status === 'playing' && v.turn.n === 0 && !p.out; if (!on) { this.mull?.remove(); this.mull = null; return; } const sig = JSON.stringify([p.zones.hand, a.kind, a.opening, a.first, a.chosen, a.ok?.enabled, a.text]); if (this.mull?.dataset.sig === sig) return; const old = this.mull, el = this.mull = h('div.mull', { dataset: { sig } }), hand = tap => (p.zones.hand.length ? h('div.mh', p.zones.hand.map((i, n) => h('button.gc', { type: 'button', style: { '--i': n }, class: a.chosen?.includes(i) ? 'on' : '', 'aria-label': this.name(v.cards[i]), onclick: () => (tap ? this.choose(i) : (this.zoom(i), this.zoomEl.onclick = () => this.zoom(null))) }, cardImg(this.def(v.cards[i]), 0, { eager: true })))) : null), go = (l, i, o, c = 'go big', d) => btn(l, i, () => this.press(o), c, { disabled: d });
+    if (a.first && a.kind === 'pick') el.append(h('h2', 'You won the roll'), h('p', 'Who takes the first turn?'), h('div.list.first', a.players.map(i => btn(i === v.me ? 'I’ll go first' : v.players[i].name, null, () => this.choose(i), i === v.me ? 'go big' : 'big'))));
+    else if (a.kind === 'starter') el.append(h('h2', 'You won the roll'), h('div.row.mid', go('Go first', 'check', { do: 'ok' }), go('Go second', null, { do: 'cancel' }, 'big')));
+    else if (a.opening === 'keep') el.append(h('h2', 'Your opening hand'), hand(), h('div.row.mid', go('Keep', 'check', { do: 'ok' }), a.cancel?.enabled && go(this.mulled ? 'Mulligan again' : 'Mulligan (first is free)', 'shuffle', { do: 'cancel' }, 'big')), h('p.dim', (a.text.split('\n')[0] || '').replace(/^.+?, you are/, 'You’re')));
+    else if (a.opening === 'bottom' || a.kind === 'pick') { const n = a.min || +(/\d+/.exec(a.text)?.[0] || 1); el.append(h('h2', `Put ${plural(n, 'card')} on the bottom`), hand(true), h('div.row.mid', go('Done', 'check', { do: 'ok' }, 'go big', !a.ok?.enabled))); }
+    else el.append(h('h2', 'Getting ready'), hand(), h('p', /^Waiting/.test(a.text || '') ? a.text.replace('...', '…') : 'Waiting for the others…')); old ? old.replaceWith(el) : this.root.append(el);
+  }
+
+  // ---- stack and card details
+  names(ids) { const v = this.view; return ids.map(i => v.players[i]?.name || (v.cards[i] ? this.name(v.cards[i]) : null)).filter(Boolean).join(', '); }
+  stackFoot() { return { el: null, sig: '' }; }
+  groups(c) {
+    const v = this.view, a = this.ask, can = a.kind === 'priority' && !a.request && a.playable.includes(c.iid), ty = this.type(c), out = [], b = (l, i, f, cls) => btn(l, i, f, 'act ' + (cls || '')), tax = v.players[v.me].tax?.[c.iid];
+    if (can) out.push([b(c.zone === 'battlefield' ? 'Use an ability' : /Land/.test(ty) && c.zone === 'hand' ? 'Play land' : `Cast${c.zone === 'command' && tax ? ` (+${tax * 2})` : ''}`, 'bolt', () => this.play(c.iid), 'go')]); else if (this.wants(c.iid)) out.push([b('Choose this', 'check', () => { this.select(null); this.choose(c.iid); }, 'go')]);
+    const info = []; if (c.att && v.cards[c.att]) info.push(`Attached to ${this.name(v.cards[c.att])}`); if (c.on) info.push(`Attached to ${v.players[c.on]?.name}`); const worn = Object.values(v.cards).filter(x => x.att === c.iid); if (worn.length) info.push(`Wearing ${this.names(worn.map(x => x.iid))}`); for (const [k, n] of Object.entries(c.counters || {})) info.push(plural(n, `${k} counter`)); if (c.dmg) info.push(`${c.dmg} damage this turn`); if (c.phased) info.push('Phased out'); if (c.zone === 'stack' && c.targets?.length) info.push(`Targets ${this.names(c.targets)}`); if (c.copy) info.push('A copy');
+    if (info.length) out.push([h('p.cinfo', info.join(' · '))]); const t = c.text || (c.zone !== 'battlefield' && this.def(c)?.faces[c.face || 0]?.text); if (t) out.push([h('p.ctext', rich(t))]); if (c.zone === 'hand' && !can && a.kind === 'priority') out.push([h('p.dim', this.reason(c.iid))]); return out;
+  }
+  zoneCard(i) { const c = this.view.cards[i]; if (!c) return; const d = this.def(c), s = sheet(this.name(c), h('div.one', cardImg(d, c.face || 0, { eager: true }), h('div.grp', ...this.groups(c).flat()))); s.el.addEventListener('click', e => { if (e.target.closest('.act')) s.close(); }); }
+  async danger() {}
+
+  // ---- menu and keys
+  menu() {
+    const a = this.ask, v = this.view, tog = (l, id, on, f) => h('label.tog', h('span', l), h('input', { type: 'checkbox', id, checked: on, onchange: e => f(e.target.checked) })), q = h('div.seg', ...[['', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String((prefs.quality || '') === k), onclick: e => { savePrefs({ quality: k || undefined }); if (k) this.stage.setQuality(k); [...q.children].forEach(x => x.setAttribute('aria-pressed', x === e.currentTarget)); } }, l)));
+    const s = sheet('Menu', h('div.list', soundPanel(), h('h3', 'Table'), tog('Camera follows the action', 'set-follow', prefs.follow !== false, x => savePrefs({ follow: x })), tog('Skip moments when I can’t do anything', 'set-auto', a.auto !== false, x => this.net.act({ a: 'auto', v: x })), !this.my.out && btn('When to stop and ask me', 'flag', () => { s.close(); this.stops(); }, 'wide'), h('h3', 'Graphics'), q, document.fullscreenEnabled && btn('Full screen', 'full', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); s.close(); }, 'wide'), !coarse() && btn('Keyboard shortcuts', 'star', () => { s.close(); this.help(); }, 'wide'), v.host === v.me && btn('End game and return to lobby', 'shuffle', async () => { s.close(); if (await ask('End this game for everyone?', { ok: 'End game', bad: true })) this.net.act({ a: 'toLobby' }); }, 'wide'), btn('Leave the table', 'home', async () => { s.close(); if (await ask('Leave the table?', { text: this.my.out || v.status !== 'playing' ? '' : 'You’ll concede this game.', ok: 'Leave', bad: true })) this.onleave(); }, 'wide bad')));
+  }
+  stops() {
+    const st = this.ask.stops || { mine: [], other: [] }, now = { true: new Set(st.mine), false: new Set(st.other) }, row = (mine, list) => h('div.stops', list.map(([k, l]) => h('button.btn', { type: 'button', class: now[mine].has(k) ? 'on' : '', 'aria-pressed': String(now[mine].has(k)), onclick: e => { now[mine].has(k) ? now[mine].delete(k) : now[mine].add(k); e.currentTarget.classList.toggle('on', now[mine].has(k)); e.currentTarget.setAttribute('aria-pressed', String(now[mine].has(k))); this.r({ do: 'stops', mine, phases: [...now[mine]] }); } }, l)));
+    sheet('When to stop and ask me', [h('p.dim', 'The game always stops when a spell or ability goes on the stack. Choose the other moments here.'), h('h3', 'On my turn'), row(true, STEPS), h('h3', 'On other players’ turns'), row(false, STEPS)]);
+  }
+  help() { sheet('Keyboard shortcuts', h('dl.keys', ...[['Space', 'The main button: pass, pay, attack or done'], ['Enter', 'Play the selected card'], ['Backspace', 'Cancel'], ['E', 'End turn, or skip this turn'], ['O', 'See the whole table'], ['1 – 6', 'Look at a player’s side'], ['⌘ Z', 'Take back'], ['L', 'Log and chat'], ['Right-drag', 'Turn the camera'], ['Esc', 'Close']].flatMap(([k, t]) => [h('dt', k), h('dd', t)]))); }
+  keys(e) {
+    if (!this.view || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector('.sheetwrap')) return; const k = e.key.toLowerCase(), v = this.view, bs = this.ask.request ? [] : this.buttons().filter(Boolean); if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); return this.act({ a: 'undo' }); } if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (k === 'escape') { this.select(null); this.zoom(null); } else if (k === ' ') { e.preventDefault(); if (this.ask.request) this.request(true); else if (this.ask.opening && this.ask.ok?.enabled) this.press({ do: 'ok' }); else if (bs[0]?.o) this.press(bs[0].o); } else if (k === 'enter' && this.sel && e.target.tagName !== 'BUTTON') this.play(this.sel); else if (k === 'backspace' && this.ask.cancel?.enabled && ['pick', 'pay'].includes(this.ask.kind)) this.press({ do: 'cancel' }); else if (k === 'e' && this.ask.kind === 'priority') this.press({ do: 'endTurn' });
+    else if (k === 'o') this.board.focus === 'all' ? this.board.home() : this.board.overview(); else if (k === 'l') this.toggleLog(); else if (k === '?') this.help(); else if (/^[1-6]$/.test(k) && +k <= v.order.length) this.board.focusSeat(v.order[(v.order.indexOf(v.me) + +k - 1) % v.order.length]);
+  }
+}

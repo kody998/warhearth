@@ -1,0 +1,97 @@
+import http from 'node:http';
+import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { join, extname, normalize, dirname, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { randomBytes } from 'node:crypto';
+import { networkInterfaces } from 'node:os';
+import { WebSocketServer } from 'ws';
+import QRCode from 'qrcode';
+import { initCards, ship, resolveCards, tokensFor, search, prints, allNames, art } from './cards.js';
+import { importUrl, archidekt, discover } from './imports.js';
+import { bundled, FEATURED, initPrecons, precon, preconList } from './precons.js';
+import { initRooms, createRoom, getRoom, onSocket } from './rooms.js';
+import { rulesReady } from './rules/game.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PORT = Number(process.env.PORT) || 3000, DATA = process.env.DATA_DIR || join(ROOT, 'data');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.gz': 'application/gzip', '.txt': 'text/plain; charset=utf-8' };
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cards.scryfall.io https://backs.scryfall.io https://svgs.scryfall.io; connect-src 'self' data: blob: https://cards.scryfall.io; media-src 'self' blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+const files = new Map(), buckets = new Map();
+let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
+const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
+const box = await bundled(); ship(box?.cards);
+await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]);
+setInterval(() => buckets.clear(), 60000).unref();
+
+const json = (res, code, body) => { const s = JSON.stringify(body), big = s.length > 1500 && /gzip/.test(res.req.headers['accept-encoding'] || ''), b = big ? gzipSync(s, { level: 4 }) : Buffer.from(s); res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(big && { 'Content-Encoding': 'gzip' }) }); res.end(b); };
+const body = (req, max) => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', d => { n += d.length; if (n > max) { no(Object.assign(new Error('That file is too large.'), { code: 413 })); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); req.on('error', no); });
+const readJson = async (req, max = 3e6) => { try { return JSON.parse(await body(req, max)); } catch (e) { throw e.code ? e : Object.assign(new Error('Bad request.'), { code: 400 }); } };
+const bad = (m, code = 400) => Object.assign(new Error(m), { code });
+
+export function lanUrl() { for (const l of Object.values(networkInterfaces())) for (const a of l) if (a.family === 'IPv4' && !a.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(a.address)) return `http://${a.address}:${PORT}`; return `http://localhost:${PORT}`; }
+export const setPublicUrl = u => { publicUrl = u; };
+
+// The official starter decks, loaded from the web once and then kept.
+let starting = null;
+const official = async id => { const { cards, ...d } = await precon(id); return { ...await buildDeck(cards, { name: d.name }), id: 'of-' + id, year: d.year, starter: true }; };
+const starters = () => (starting ||= (async () => { const out = []; for (const id of FEATURED) { const d = await official(id).catch(e => { console.error(id, e.message); return null; }); if (d?.cards.some(c => c.commander)) out.push(d); } if (!out.length) throw new Error('Couldn’t load the official decks. Check the internet connection.'); return out; })().finally(() => { setTimeout(() => { starting = null; }, 6e5).unref(); }).catch(e => { starting = null; throw e; }));
+async function buildDeck(lines, meta) {
+  const main = lines.filter(l => l.q > 0).slice(0, 400), defs = await resolveCards(main), missing = [], cards = [];
+  main.forEach((l, i) => { if (!defs[i]) return missing.push(l.name); const at = cards.find(c => c.def.id === defs[i].id && !!c.commander === !!l.commander); if (at) at.q += l.q; else cards.push({ q: l.q, commander: l.commander, def: defs[i] }); });
+  // Many cards point at different printings of the same token; keep one of each.
+  const all = await tokensFor(cards.map(c => c.def)), first = {}, same = {};
+  for (const t of all) { const f = t.faces[0], k = [t.name, f.p, f.t, f.text, t.colors].join('|'); same[t.id] = (first[k] ||= t).id; }
+  for (const c of cards) c.def = { ...c.def, tokens: [...new Set(c.def.tokens.map(i => same[i]).filter(Boolean))] };
+  return { ...meta, cards, tokens: Object.values(first), missing };
+}
+const api = {
+  'GET /api/health': async () => ({ ok: true, rules }),
+  'GET /api/info': async () => ({ lan: lanUrl(), url: publicUrl, rules }),
+  'GET /api/names': async () => ({ names: await allNames() }),
+  'GET /api/search': async q => search(String(q.get('q') || '').slice(0, 300), Math.max(1, +q.get('page') || 1), ['edhrec', 'name', 'cmc', 'usd', 'released'].includes(q.get('order')) ? q.get('order') : 'edhrec'),
+  'GET /api/art': async q => ({ art: await art(String(q.get('q') || 'is:commander').slice(0, 200)) }),
+  'GET /api/prints': async q => { const o = q.get('oid') || ''; if (!/^[0-9a-f-]{36}$/.test(o)) throw bad('Unknown card.'); return { prints: await prints(o) }; },
+  'POST /api/resolve': async (q, req) => { const j = await readJson(req); const lines = (Array.isArray(j.lines) ? j.lines : []).slice(0, 2000).map(l => ({ q: Math.min(99, Math.max(1, l.q | 0 || 1)), name: String(l.name || '').slice(0, 200), id: /^[0-9a-f-]{36}$/.test(l.id) ? l.id : undefined, set: /^[a-z0-9]{2,6}$/i.test(l.set) ? l.set : undefined, cn: l.cn && String(l.cn).slice(0, 10), commander: !!l.commander || undefined })); if (j.tokens === false) return { defs: await resolveCards(lines) }; return buildDeck(lines, { name: String(j.name || '').slice(0, 80) }); },
+  'GET /api/import': async q => { const d = q.get('archidekt') && /^\d+$/.test(q.get('archidekt')) ? await archidekt(q.get('archidekt')) : await importUrl(String(q.get('url') || '').slice(0, 400)); const { cards, ...meta } = d; return buildDeck(cards, meta); },
+  'GET /api/starters': async () => ({ decks: await starters() }),
+  'GET /api/precon': async q => official(String(q.get('id') || '')),
+  'GET /api/precons': async () => { const l = await preconList(), defs = await resolveCards(l.map(d => d.cmd[0])); return { decks: l.map((d, i) => ({ id: d.id, name: d.name, year: d.year, cmd: d.cmd.map(c => c.name).join(' and '), img: defs[i]?.faces[0].small, colors: defs[i]?.ci || [] })) }; },
+  'GET /api/discover': async q => discover({ commander: (q.get('commander') || '').slice(0, 120), name: (q.get('name') || '').slice(0, 80), page: Math.max(1, +q.get('page') || 1) }),
+  'POST /api/rooms': async () => ({ code: createRoom().code }),
+  'GET /api/room': async q => { const r = await getRoom(q.get('code')); if (!r) throw bad('No table has that code.', 404); return { code: r.code, status: r.s.status, seats: r.s.order.length }; },
+  'POST /api/upload': async (q, req) => {
+    const b = await body(req, 4e6), h = b.subarray(0, 12).toString('latin1'), ext = h.startsWith('\xff\xd8\xff') ? 'jpg' : h.startsWith('\x89PNG') ? 'png' : h.startsWith('RIFF') && h.slice(8) === 'WEBP' ? 'webp' : null;
+    if (!ext) throw bad('Use a JPG, PNG or WebP picture.'); const n = randomBytes(10).toString('hex') + '.' + ext; await writeFile(join(DATA, 'uploads', n), b); return { url: '/uploads/' + n };
+  },
+  // Carries decks and collection from one of your devices to another. The code is the only key, so it is long and random.
+  'POST /api/sync': async (q, req) => { const b = await body(req, 12e6); JSON.parse(b); const code = Array.from(randomBytes(12), x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join(''); await writeFile(join(DATA, 'sync', code + '.json'), b); return { code: code.replace(/(.{4})(?=.)/g, '$1-') }; },
+  'GET /api/sync': async q => { const c = (q.get('code') || '').toUpperCase().replace(/[^A-Z2-9]/g, ''); if (c.length !== 12) throw bad('That transfer code should have 12 characters.'); const f = join(DATA, 'sync', c + '.json'); try { if (Date.now() - (await stat(f)).mtimeMs > 864e5) throw 0; return JSON.parse(await readFile(f, 'utf8')); } catch { throw bad('That transfer code has expired or doesn’t exist.', 404); } },
+};
+async function handle(req, res) {
+  const u = new URL(req.url, 'http://x'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
+  if (u.pathname.startsWith('/api/')) {
+    const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0], n = (buckets.get(ip) || 0) + 1; buckets.set(ip, n); if (n > 240) return json(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
+    if (u.pathname === '/api/qr') { const t = (u.searchParams.get('text') || '').slice(0, 300); res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(await QRCode.toString(t || ' ', { type: 'svg', margin: 1, color: { dark: '#1b120c', light: '#f6ecd4' } })); }
+    const h = api[`${req.method} ${u.pathname}`]; if (!h) return json(res, 404, { error: 'Not found' });
+    try { return json(res, 200, await h(u.searchParams, req)); } catch (e) { if (!e.code && !/[.?’]$/.test(e.message)) console.error(u.pathname, e.message); return json(res, typeof e.code === 'number' ? e.code : 502, { error: /[.?]$/.test(e.message) ? e.message : 'Something went wrong. Check the connection and try again.' }); }
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
+  let p; try { p = normalize(decodeURIComponent(u.pathname)); } catch { return res.writeHead(400).end(); } if (p.endsWith(sep)) p += 'index.html';
+  const base = p.startsWith('/uploads/') ? DATA : p.startsWith('/shared/') ? ROOT : join(ROOT, 'public'), f = join(base, p);
+  if (!f.startsWith(base + sep) || p.includes('\0')) return res.writeHead(403).end();
+  try {
+    const st = await stat(f); if (!st.isFile()) throw 0; const tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, ext = extname(f), text = /\.(html|js|mjs|css|json|svg|webmanifest|glb|wasm)$/.test(ext), long = /^\/(vendor|uploads)\//.test(p);
+    const head = { 'Content-Type': TYPES[ext] || 'application/octet-stream', ...(ext === '.mp3' && { 'Accept-Ranges': 'bytes' }), ETag: tag, 'Cache-Control': long ? 'public, max-age=604800' : 'no-cache', ...(ext === '.html' && { 'Content-Security-Policy': CSP }) };
+    if (req.headers['if-none-match'] === tag) return res.writeHead(304, head).end();
+    let c = files.get(f); if (c?.tag !== tag) { const raw = await readFile(f); c = { tag, raw, gz: text && raw.length > 900 ? gzipSync(raw) : null }; if (raw.length < 12e6 && !p.startsWith('/uploads/')) files.set(f, c); }
+    // Safari only plays music from a server that can send part of a file.
+    const part = /^bytes=(\d*)-(\d*)$/.exec(ext === '.mp3' ? req.headers.range || '' : ''); if (part && (part[1] || part[2])) { const n = c.raw.length, a = part[1] ? +part[1] : Math.max(0, n - part[2]), b = Math.min(n - 1, part[1] && part[2] ? +part[2] : n - 1); if (a > b) return res.writeHead(416, { 'Content-Range': `bytes */${n}` }).end(); res.writeHead(206, { ...head, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${n}`, 'Content-Length': b - a + 1 }); return res.end(req.method === 'HEAD' ? undefined : c.raw.subarray(a, b + 1)); }
+    const gz = c.gz && /gzip/.test(req.headers['accept-encoding'] || ''); res.writeHead(200, { ...head, Vary: 'Accept-Encoding', ...(gz && { 'Content-Encoding': 'gzip' }), 'Content-Length': (gz ? c.gz : c.raw).length }); res.end(req.method === 'HEAD' ? undefined : gz ? c.gz : c.raw);
+  } catch { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found'); }
+}
+export const server = http.createServer((q, r) => handle(q, r).catch(e => { console.error(e); if (!r.headersSent) r.writeHead(500); r.end(); }));
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4e6, perMessageDeflate: { threshold: 2048 } });
+wss.on('connection', onSocket); wss.on('error', () => {});
+setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000).unref();
+server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `\n  Warhearth is already running, or something else is using port ${PORT}.\n  Open http://localhost:${PORT}, or close the other window and try again.\n` : e.message); process.exit(1); });
+server.listen(PORT, () => { if (!process.env.QUIET) starters().catch(() => {});  if (!process.env.QUIET) console.log(`\n  Warhearth is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });
