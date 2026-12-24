@@ -29,3 +29,10 @@ test('a refused deck is explained in plain words', () => {
   assert.equal(friendly('contains one or more cards that do not match the commanders color identity:\nLightning Bolt'), 'Lightning Bolt doesn’t match the commander’s colors.'); assert.match(friendly('should have at least 99 cards'), /exactly 100 cards/); assert.equal(friendly('must not contain more than 1 copies of the card Sol Ring'), 'only one copy of Sol Ring allowed.');
 });
 test('the mirror starts empty and does not claim to be ready', () => { const m = new Mirror(); assert.ok(!m.ready); });
+
+// Git and some copy tools drop empty folders, and a hosted server may not be allowed to make them again.
+test('no folder the rules engine needs is empty', async () => {
+  const { readdir } = await import('node:fs/promises'), empty = [];
+  const walk = async d => { const all = await readdir(d, { withFileTypes: true }); if (!all.length) empty.push(d); for (const e of all) if (e.isDirectory() && e.name !== 'java') await walk(`${d}/${e.name}`); };
+  await walk(new URL('../rules', import.meta.url).pathname.replace(/%20/g, ' ')); assert.deepEqual(empty, []);
+});
