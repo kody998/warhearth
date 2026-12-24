@@ -10,10 +10,10 @@ import { unknownCards } from './rules/table.js';
 import { resolveCards, search } from './cards.js';
 const rooms = new Map(), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let dir;
 // Each rules game is a program of its own, so the memory at hand sets how many can run side by side.
-const TABLES = Number(process.env.RULES_TABLES) || Math.min(8, Math.max(1, Math.floor((MEMORY - 600) / 900))); let running = 0;
+const TABLES = Number(process.env.RULES_TABLES) || Math.min(8, Math.max(1, Math.floor((MEMORY - 600) / 900))); const AWAY = Number(process.env.RULES_AWAY_MS) || 18e4; let running = 0;
 // How the latest enforced game's start went, step by step, so a slow or failing host can be understood from outside. No names in it.
 export let lastStart = null; const mb = n => Math.round(n / 2 ** 20);
-const note = (g, t, e) => { lastStart = { ok: !e, seconds: (Date.now() - t) / 1000, engine: g.up, heap: g.engine?.memory, steps: g.table?.steps, error: e?.message, notes: e?.notes, tail: e && !e.decks ? g.engine?.tail.slice(-25).map(l => l.slice(0, 300)) : undefined }; };
+const note = (g, t, e) => { lastStart = { ok: !e, seconds: (Date.now() - t) / 1000, engine: g.up, heap: g.engine?.memory, steps: g.table?.steps, error: e?.message }; };
 export const machine = () => ({ limit: Math.round(MEMORY), total: mb(totalmem()), free: mb(freemem()), node: mb(process.memoryUsage().rss), cpus: availableParallelism(), tables: TABLES, running });
 const BOTS = ['Bramble', 'Old Tallow', 'Pim', 'Sorrel', 'Gant'];
 export async function initRooms(dataDir) {
@@ -27,7 +27,7 @@ export function friendly(p) {
   if (/at least \d+ cards|at most \d+ cards|exactly \d+ cards/.test(p)) return 'the deck needs exactly 100 cards, counting the commander.'; if ((m = /more than (\d+) copies of the card (.+)/.exec(p))) return `only ${m[1] === '1' ? 'one copy' : m[1] + ' copies'} of ${m[2]} allowed.`; return p[0]?.toLowerCase() === p[0] ? 'the deck ' + p : p;
 }
 class Room {
-  constructor(code, s, tokens = {}) { Object.assign(this, { code, s, tokens, socks: new Map(), hist: [], mem: {}, at: Date.now(), seq: 0 }); this.timer = setInterval(() => this.bots(), 1100); this.timer.unref(); }
+  constructor(code, s, tokens = {}) { Object.assign(this, { code, s, tokens, socks: new Map(), left: Date.now(), hist: [], mem: {}, at: Date.now(), seq: 0 }); this.timer = setInterval(() => this.bots(), 1100); this.timer.unref(); }
   save() { this.at = Date.now(); if (this.saving) return; this.saving = setTimeout(() => { this.saving = null; writeFile(join(dir, this.code + '.json'), JSON.stringify({ s: this.s, tokens: this.tokens, rules: !!this.rules })).catch(() => {}); }, 2000); this.saving.unref(); }
   send(events = []) {
     if (this.rules && this.s.status !== 'lobby') { for (const pid of new Set(this.socks.values())) this.push(pid, []); return this.save(); }
@@ -47,10 +47,12 @@ class Room {
   // Hands the table to the rules engine.
   async rule(pid) {
     const s = this.s, fail = m => { s.starting = false; s.problems = [].concat(m); this.send(); };
-    if (s.host !== pid) return 'Only the host can start the game.'; if (s.starting) return; if (s.order.length < 2) return 'Commander needs at least two players. Add a practice opponent, or invite someone.'; if (s.order.some(i => !s.players[i].deck)) return 'Everyone needs a deck first.'; if (running >= TABLES) return 'This server is already running as many games as it can. Try again when one finishes.';
-    s.starting = true; s.problems = []; this.send(); const lost = []; for (const id of s.order) for (const n of await unknownCards(s.players[id].deck)) lost.push(`${s.players[id].name}: the rules engine doesn’t have “${n}” yet. Swap it, or turn off “Enforce the rules”.`); if (lost.length) return void fail(lost.slice(0, 8));
+    if (s.host !== pid) return 'Only the host can start the game.'; if (s.starting) return; if (s.order.length < 2) return 'Commander needs at least two players. Add a practice opponent, or invite someone.'; if (s.order.some(i => !s.players[i].deck)) return 'Everyone needs a deck first.'; // A game everyone has walked away from gives up its place when somebody else wants to play.
+    const left = running >= TABLES && [...rooms.values()].filter(r => r !== this && r.rules && !r.socks.size && Date.now() - r.left > AWAY).sort((a, b) => a.left - b.left)[0];
+    if (running >= TABLES && !left) return 'This server is already running as many enforced games as it can. Try again when one finishes, or turn off “Enforce the rules”.'; if (left) left.end('Everyone had left, so this game made room for another table.');
+    s.starting = true; s.problems = []; this.send(); if (left) await new Promise(r => setTimeout(r, 1500)); const lost = []; for (const id of s.order) for (const n of await unknownCards(s.players[id].deck)) lost.push(`${s.players[id].name}: the rules engine doesn’t have “${n}” yet. Swap it, or turn off “Enforce the rules”.`); if (lost.length) return void fail(lost.slice(0, 8));
     running++; const g = this.rules = new RulesGame(this, { find: resolveCards, search }), done = () => { if (!g.counted) { g.counted = true; running--; } }, close = g.close.bind(g); g.close = () => { close(); done(); }; const t0 = Date.now();
-    try { await g.start(); note(g, t0); if (this.rules !== g) return; s.starting = false; s.status = 'playing'; this.send(); } catch (e) { note(g, t0, e); g.close(); if (this.rules === g) this.rules = null; if (!e.decks) console.error('rules:', e.message, e.notes || '', g.engine?.tail.slice(-4).join(' | ') || ''); fail(e.decks ? e.decks.map(d => `${d.name}: ${friendly(d.problem)}`) : 'The rules engine couldn’t start. Try again, or turn off “Enforce the rules”.'); }
+    try { await g.start(); note(g, t0); if (this.rules !== g) return; s.starting = false; s.status = 'playing'; this.send(); } catch (e) { note(g, t0, e); g.close(); if (this.rules === g) this.rules = null; if (!e.decks) console.error('rules:', e.message, e.notes || '', g.engine?.tail.slice(-25).join('\n') || ''); fail(e.decks ? e.decks.map(d => `${d.name}: ${friendly(d.problem)}`) : 'The rules engine couldn’t start. Try again, or turn off “Enforce the rules”.'); }
   }
   end(reason) { const g = this.rules; this.rules = null; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
   act(pid, a) {
@@ -86,8 +88,8 @@ export async function onSocket(ws) {
       if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); return r.send();
     }
     if (m.t === 'act' && room) { const e = room.act(pid, m.act); if (e?.soft) ws.send(JSON.stringify({ t: 'error', message: e.error, soft: true, act: e.a })); else if (e) err(e); }
-    if (m.t === 'leave' && room) { if (room.rules && room.s.status === 'playing') room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); room.send(); room = null; }
+    if (m.t === 'leave' && room) { if (room.rules && room.s.status === 'playing') room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); if (!room.socks.size) room.left = Date.now(); room.send(); room = null; }
   });
-  ws.on('close', () => { clearInterval(refill); if (!room) return; room.socks.delete(ws); if (![...room.socks.values()].includes(pid) && room.s.players[pid]) { room.s.players[pid].connected = false; room.send(); } });
+  ws.on('close', () => { clearInterval(refill); if (!room) return; room.socks.delete(ws); if (!room.socks.size) room.left = Date.now(); if (![...room.socks.values()].includes(pid) && room.s.players[pid]) { room.s.players[pid].connected = false; room.send(); } });
   ws.on('error', () => {});
 }
