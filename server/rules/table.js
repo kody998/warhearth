@@ -30,7 +30,7 @@ export class RulesTable {
       this.onSeat?.(p.id, m, s);
     }); return s;
   }
-  async until(what, f, ms = 30000) { for (const end = Date.now() + ms; Date.now() < end; await nap(40)) { if (this.engine.dead) throw new Error('The rules engine stopped.'); const v = f(); if (v) return v; } throw Object.assign(new Error(`The rules engine didn’t finish: ${what}.`), { notes: [...this.seats.values()].flatMap(s => s.notes) }); }
+  async until(what, f, ms = 30000) { const t = Date.now(), step = [what, 0]; (this.steps ||= []).push(step); for (const end = t + ms; Date.now() < end; await nap(40)) { if (this.engine.dead) throw new Error('The rules engine stopped.'); const v = f(); step[1] = Date.now() - t; if (v) return v; } throw Object.assign(new Error(`The rules engine didn’t finish: ${what}.`), { notes: [...this.seats.values()].flatMap(s => s.notes) }); }
   async start({ anyway = false } = {}) {
     const people = this.players.filter(p => !p.ai), bots = this.players.filter(p => p.ai), host = this.host = this.open(people[0]);
     await this.until('connecting', () => host.hello); host.link.send('claimHost'); await this.until('hosting', () => host.hello.host);
@@ -42,12 +42,12 @@ export class RulesTable {
     const n = this.players.length; for (let i = 1; i < n; i++) host.link.send(i >= n - bots.length ? 'aiSeat' : 'openSeat', { index: i });
     await this.until('placing computer players', () => host.lobby.seats.filter(s => s.type === 'AI').length === bots.length);
     bots.forEach((b, i) => host.link.send('setSeat', { index: n - bots.length + i, name: b.name }));
-    for (const p of people.slice(1)) { const s = this.open(p); await this.until('connecting', () => s.hello); s.link.send('setName', { name: p.name }); await this.until(`seating ${p.name}`, () => s.lobby && s.lobby.mySeat >= 0 && s.hello.screen === 'setup'); }
+    for (const p of people.slice(1)) { const s = this.open(p); await this.until('connecting', () => s.hello); s.link.send('setName', { name: p.name }); await this.until('seating a player', () => s.lobby && s.lobby.mySeat >= 0 && s.hello.screen === 'setup'); }
     // Decks go in by card name; pictures stay on our side, so everyone keeps the exact printings they chose.
     const put = (s, seat, p, i) => s.link.send('importCommit', { text: deckText(p.deck, `Deck ${i + 1}`), name: `Deck ${i + 1}`, format: 'Commander', unrestricted: false, action: 'use', seat, clash: 'replace' });
     // One at a time: the engine can lose one of two decks that arrive together. A deck that doesn't show up is sent again.
     const jobs = [...people.map(p => [this.seats.get(p.id), this.seats.get(p.id).lobby.mySeat, p]), ...bots.map((b, i) => [host, n - bots.length + i, b])];
-    for (const [i, [s, seat, p]] of jobs.entries()) for (let k = 0; ; k++) { put(s, seat, p, i); try { await this.until(`reading ${p.name}’s deck`, () => host.lobby.seats[seat]?.deckSize > 0, 3000 + k * 3000); break; } catch (e) { if (k > 3 || this.engine.dead) throw e; } }
+    for (const [i, [s, seat, p]] of jobs.entries()) for (let k = 0; ; k++) { put(s, seat, p, i); try { await this.until(`reading deck ${i + 1}`, () => host.lobby.seats[seat]?.deckSize > 0, 3000 + k * 3000); break; } catch (e) { if (k > 3 || this.engine.dead) throw e; } }
     await nap(200);
     this.problems = host.lobby.seats.map(s => s.problem && { name: s.name, problem: s.problem }).filter(Boolean); if (this.problems.length && !anyway) throw Object.assign(new Error('Some decks aren’t legal in Commander.'), { decks: this.problems });
     for (const p of people) this.seats.get(p.id).link.send('ready', { ready: true });

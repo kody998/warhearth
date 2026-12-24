@@ -4,12 +4,17 @@ import { join } from 'node:path';
 import { createState, addPlayer, removePlayer, act, view, uid, log } from '../shared/engine.js';
 import { botMove } from '../shared/bot.js';
 import { MEMORY } from './rules/engine.js';
+import { totalmem, freemem, availableParallelism } from 'node:os';
 import { RulesGame, rulesOn } from './rules/game.js';
 import { unknownCards } from './rules/table.js';
 import { resolveCards, search } from './cards.js';
 const rooms = new Map(), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let dir;
 // Each rules game is a program of its own, so the memory at hand sets how many can run side by side.
 const TABLES = Number(process.env.RULES_TABLES) || Math.min(8, Math.max(1, Math.floor((MEMORY - 600) / 900))); let running = 0;
+// How the latest enforced game's start went, step by step, so a slow or failing host can be understood from outside. No names in it.
+export let lastStart = null; const mb = n => Math.round(n / 2 ** 20);
+const note = (g, t, e) => { lastStart = { ok: !e, seconds: (Date.now() - t) / 1000, engine: g.up, heap: g.engine?.memory, steps: g.table?.steps, error: e?.message, notes: e?.notes, tail: e && !e.decks ? g.engine?.tail.slice(-25).map(l => l.slice(0, 300)) : undefined }; };
+export const machine = () => ({ limit: Math.round(MEMORY), total: mb(totalmem()), free: mb(freemem()), node: mb(process.memoryUsage().rss), cpus: availableParallelism(), tables: TABLES, running });
 const BOTS = ['Bramble', 'Old Tallow', 'Pim', 'Sorrel', 'Gant'];
 export async function initRooms(dataDir) {
   dir = join(dataDir, 'rooms'); await mkdir(dir, { recursive: true });
@@ -44,8 +49,8 @@ class Room {
     const s = this.s, fail = m => { s.starting = false; s.problems = [].concat(m); this.send(); };
     if (s.host !== pid) return 'Only the host can start the game.'; if (s.starting) return; if (s.order.length < 2) return 'Commander needs at least two players. Add a practice opponent, or invite someone.'; if (s.order.some(i => !s.players[i].deck)) return 'Everyone needs a deck first.'; if (running >= TABLES) return 'This server is already running as many games as it can. Try again when one finishes.';
     s.starting = true; s.problems = []; this.send(); const lost = []; for (const id of s.order) for (const n of await unknownCards(s.players[id].deck)) lost.push(`${s.players[id].name}: the rules engine doesn’t have “${n}” yet. Swap it, or turn off “Enforce the rules”.`); if (lost.length) return void fail(lost.slice(0, 8));
-    running++; const g = this.rules = new RulesGame(this, { find: resolveCards, search }), done = () => { if (!g.counted) { g.counted = true; running--; } }, close = g.close.bind(g); g.close = () => { close(); done(); };
-    try { await g.start(); if (this.rules !== g) return; s.starting = false; s.status = 'playing'; this.send(); } catch (e) { g.close(); if (this.rules === g) this.rules = null; if (!e.decks) console.error('rules:', e.message, e.notes || '', g.engine?.tail.slice(-4).join(' | ') || ''); fail(e.decks ? e.decks.map(d => `${d.name}: ${friendly(d.problem)}`) : 'The rules engine couldn’t start. Try again, or turn off “Enforce the rules”.'); }
+    running++; const g = this.rules = new RulesGame(this, { find: resolveCards, search }), done = () => { if (!g.counted) { g.counted = true; running--; } }, close = g.close.bind(g); g.close = () => { close(); done(); }; const t0 = Date.now();
+    try { await g.start(); note(g, t0); if (this.rules !== g) return; s.starting = false; s.status = 'playing'; this.send(); } catch (e) { note(g, t0, e); g.close(); if (this.rules === g) this.rules = null; if (!e.decks) console.error('rules:', e.message, e.notes || '', g.engine?.tail.slice(-4).join(' | ') || ''); fail(e.decks ? e.decks.map(d => `${d.name}: ${friendly(d.problem)}`) : 'The rules engine couldn’t start. Try again, or turn off “Enforce the rules”.'); }
   }
   end(reason) { const g = this.rules; this.rules = null; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
   act(pid, a) {
