@@ -15,7 +15,7 @@ export async function own(def, d) { const c = { ...await collection() }, k = def
 export const customCards = async () => get('custom', []);
 export async function exportAll() { return { v: 1, decks: await decks(), collection: await collection(), custom: await customCards(), prefs: { name: P.name, mat: P.mat, sleeve: P.sleeve } }; }
 export async function importAll(j) {
-  if (!j || j.v !== 1) throw new Error('That isn’t a Warhearth backup.'); const have = await decks(), ids = new Set(have.map(d => d.id));
+  if (!j || j.v !== 1) throw new Error('That isn’t a backup from this game.'); const have = await decks(), ids = new Set(have.map(d => d.id));
   await set('decks', [...have, ...(j.decks || []).filter(d => d?.cards && !ids.has(d.id))]); const c = { ...await collection() }; for (const [k, v] of Object.entries(j.collection || {})) if (v?.def) c[k] = { q: Math.max(v.q || 1, c[k]?.q || 0), def: v.def }; await set('collection', c);
   const cu = await customCards(), cid = new Set(cu.map(x => x.id)); await set('custom', [...cu, ...(j.custom || []).filter(x => !cid.has(x.id))]); savePrefs({ ...j.prefs, ...Object.fromEntries(Object.entries(P).filter(([, v]) => v)) }); return (j.decks || []).length;
 }

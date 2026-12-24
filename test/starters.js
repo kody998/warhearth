@@ -1,4 +1,4 @@
-// The Warhearth starter set: original cards written for this game, so a table works straight away
+// The starter set: original cards written for this game, so a table works straight away
 // without importing anything. Art is painted by the client from each card's `art` key.
 const mk = (id, name, cost, type, text, p, t, art, x = {}) => {
   const colors = [...new Set((cost.match(/[WUBRG]/g) || []))];

@@ -21,6 +21,7 @@
     "@fontsource-variable/figtree": "^5.3.1",
     "@fontsource-variable/grenze-gotisch": "^5.3.1",
     "@fontsource/grenze": "^5.3.1",
+    "@fontsource/londrina-solid": "^5.3.1",
     "@tesseract.js-data/eng": "^1.0.0",
     "tesseract.js": "^7.0.0",
     "three": "^0.186.1"
