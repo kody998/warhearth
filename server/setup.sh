@@ -1,8 +1,8 @@
 # Shared by the two Play files. Gets everything the first game needs, once.
 set -o pipefail
-clear; echo; echo "  Warhearth"
+clear; echo; echo "  Shadow Wizard Money Gang"
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
-  echo; echo "  Warhearth needs Node.js, a free one-time install. Opening the download page."
+  echo; echo "  Shadow Wizard Money Gang needs Node.js, a free one-time install. Opening the download page."
   echo "  Install it, then double-click this file again."; echo; open "https://nodejs.org/en/download"; exit 1
 fi
 if [ ! -d node_modules/ws ]; then echo "  Setting up (first time only)…"; npm install --omit=dev --no-fund --no-audit || exit 1; fi

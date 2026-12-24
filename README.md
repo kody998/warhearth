@@ -1,4 +1,4 @@
-# Warhearth
+# Shadow Wizard Money Gang
 
 A 3D Commander table for up to six people, in the browser on any phone or Mac. Bring decks from the web, scan your own cards, pick a playmat, and play.
 
@@ -47,7 +47,7 @@ Decks live on each device. Use **Send to another device** on the Decks page to c
 
 ## At the table
 
-Warhearth plays by the full Commander rules. The Forge rules engine runs every game: turns and steps, priority and the stack, combat, triggers, replacement effects, commander tax, the 21 commander damage rule, color identity and the free first mulligan. A deck that isn't legal is turned away with the reason.
+Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engine runs every game: turns and steps, priority and the stack, combat, triggers, replacement effects, commander tax, the 21 commander damage rule, color identity and the free first mulligan. A deck that isn't legal is turned away with the reason.
 
 - Cards you can play right now glow gold. Tap one to read it, then press **Play** or **Cast**. On a Mac you can also drag it to the table or double-click it.
 - **Pay** picks lands for you. Tap lands yourself first if you want to choose.
@@ -60,7 +60,7 @@ Warhearth plays by the full Commander rules. The Forge rules engine runs every g
 - You sit at your own side of the table. Tap another playmat to lean over and see that board, then **Back to my seat**. The life counter in the middle opens life totals and commander damage.
 - Hold a card to read it. Drag to move around and pinch to zoom.
 - Empty seats can be filled with computer opponents.
-- Before the game, pick a playmat from 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them.
+- Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them.
 - The menu has separate volume for music and effects, and can play your own music instead.
 
 The host can turn off **Enforce the rules** in the lobby for a free-form table, where players move cards themselves, as with real cards. A referee still checks timing and mana and lists triggers, but you can overrule it. Use that for custom cards, and for the few cards the engine doesn't know, which are mostly joke cards. Every card in all 179 official decks is covered.
@@ -75,8 +75,8 @@ Each enforced game is a separate Forge process that the server starts and talks 
 
 Unofficial fan-made software, not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards. Card data and pictures come from Scryfall, official deck lists from MTGJSON, and public deck search from Archidekt. The table and its props were made for this project in Blender, along with a few stand-in cards used only when there is no internet connection.
 
-The playmats are museum paintings, cropped to shape, in the public domain or open access: The Cleveland Museum of Art, the National Gallery of Art in Washington, and The Met. The Wild Hunt of Odin by Peter Nicolai Arbo was photographed by Nasjonalmuseet and is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credits in the game list every painting and painter.
+The emblem, the wizards, the three gang playmats and the gang sleeve were drawn for this game. The other playmats are museum paintings, cropped to shape, in the public domain or open access: The Cleveland Museum of Art, the National Gallery of Art in Washington, and The Met. The Wild Hunt of Odin by Peter Nicolai Arbo was photographed by Nasjonalmuseet and is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credits in the game list every painting and painter.
 
 The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). Sound effects are mixed from CC0 recordings, including Kenney's casino and RPG sets.
 
- Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Figtree and Grenze Gotisch typefaces (OFL).
+ Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Figtree, Londrina Solid and Grenze typefaces (OFL).

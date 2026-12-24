@@ -93,5 +93,5 @@ export const server = http.createServer((q, r) => handle(q, r).catch(e => { cons
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4e6, perMessageDeflate: { threshold: 2048 } });
 wss.on('connection', onSocket); wss.on('error', () => {});
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000).unref();
-server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `\n  Warhearth is already running, or something else is using port ${PORT}.\n  Open http://localhost:${PORT}, or close the other window and try again.\n` : e.message); process.exit(1); });
-server.listen(PORT, () => { if (!process.env.QUIET) starters().catch(() => {});  if (!process.env.QUIET) console.log(`\n  Warhearth is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });
+server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `\n  Shadow Wizard Money Gang is already running, or something else is using port ${PORT}.\n  Open http://localhost:${PORT}, or close the other window and try again.\n` : e.message); process.exit(1); });
+server.listen(PORT, () => { if (!process.env.QUIET) starters().catch(() => {});  if (!process.env.QUIET) console.log(`\n  Shadow Wizard Money Gang is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });

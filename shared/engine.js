@@ -1,4 +1,4 @@
-// Warhearth game engine. Pure and isomorphic: the server runs it for online rooms and the
+// The game engine. Pure and isomorphic: the server runs it for online rooms and the
 // browser runs the same file for solo practice. It never talks to the network or the DOM.
 //
 // Every change goes through act(state, playerId, action). It mutates state and returns
@@ -12,7 +12,7 @@ export const ZONES = ['library', 'hand', 'graveyard', 'exile', 'command', 'battl
 const PRIVATE = new Set(['library', 'hand']);
 const LISTS = ['library', 'hand', 'graveyard', 'exile', 'command', 'battlefield'];
 const UNDO_DEPTH = 25;
-const COLORS = ['#e4572e', '#2e9e8f', '#f2b134', '#7f5af0', '#3f88c5', '#d65db1'];
+const COLORS = ['#a35cf0', '#2bb894', '#ffb01f', '#ef3b63', '#ff8a24', '#84dc2e'];
 
 const rnd = () => {
   const c = globalThis.crypto;
@@ -47,7 +47,7 @@ export function addPlayer(s, id, { name, bot = false } = {}) {
   const used = new Set(Object.values(s.players).map(p => p.color));
   s.players[id] = {
     id, name: str(name, 24) || 'Player', bot, connected: true, color: COLORS.find(c => !used.has(c)) || COLORS[0],
-    mat: { id: 'vesuvius' }, sleeve: 'classic', deck: null, ready: bot, keep: false, mulls: 0,
+    mat: { id: 'gang' }, sleeve: 'classic', deck: null, ready: bot, keep: false, mulls: 0,
     life: s.settings.life, poison: 0, energy: 0, experience: 0, rad: 0, cmdDmg: {}, tax: {}, out: false, peek: null, lands: 0, casts: 0, drew: 0, pool: [], todo: [],
     zones: Object.fromEntries(LISTS.map(z => [z, []])),
   };
@@ -70,7 +70,7 @@ export function removePlayer(s, id) {
 const S = (v, n) => (v == null ? undefined : str(v, n));
 const IMG = u => (typeof u === 'string' && (/^https:\/\/cards\.scryfall\.io\//.test(u) || /^\/uploads\/[a-z0-9]+\.(jpg|png|webp)$/.test(u) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{1,700000}$/.test(u)) ? u : undefined);
 // No sleeve (the original card back), a color, one of our paintings, or a card's art.
-const SLEEVE = /^(classic|#[0-9a-f]{6}|mat:[a-z]{2,20}|art:https:\/\/cards\.scryfall\.io\/art_crop\/[\w./?-]{1,200})$/i;
+const SLEEVE = /^(classic|gang|#[0-9a-f]{6}|mat:[a-z]{2,20}|art:https:\/\/cards\.scryfall\.io\/art_crop\/[\w./?-]{1,200})$/i;
 function cleanFace(f = {}) {
   return { name: S(f.name, 160) || 'Card', type: S(f.type, 160) || '', cost: S(f.cost, 80) || '', text: lines(f.text, 2400), p: S(f.p, 6), t: S(f.t, 6), loy: S(f.loy, 6), img: IMG(f.img), small: IMG(f.small), big: IMG(f.big) };
 }

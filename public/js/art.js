@@ -1,15 +1,18 @@
 // Playmats, card backs and sleeves, and the frame that custom and stand-in cards are painted in.
 import { MATS } from '../shared/mats.js';
 export { MATS };
-const PREVIEW = !!globalThis.WARHEARTH_PREVIEW, HOME_MAT = 'vesuvius', isMat = id => MATS.some(m => m.id === id);
+const PREVIEW = !!globalThis.WARHEARTH_PREVIEW, HOME_MAT = 'gang', isMat = id => MATS.some(m => m.id === id);
 export const matUrl = (m, small) => m?.url || `assets/mats/${small && !PREVIEW ? 's/' : ''}${isMat(m?.id) ? m.id : HOME_MAT}.jpg`;
 // Who made the picture on a mat: a museum painting, or a Magic card's art with its artist.
-export const matCredit = m => { if (m?.url) return m.by ? `${m.name ? m.name + ', ' : ''}art by ${m.by}` : ''; const x = MATS.find(k => k.id === m?.id); return x ? `${x.name}, ${x.by}, ${x.year}. ${x.home}` : ''; };
-export const freshMat = used => (MATS.find(m => !used.includes(m.id) && !['wildhunt', 'hell', 'temptation'].includes(m.id)) || MATS[1]).id;
+export const matCredit = m => { if (m?.url) return m.by ? `${m.name ? m.name + ', ' : ''}art by ${m.by}` : ''; const x = MATS.find(k => k.id === m?.id); return x ? `${x.name}, ${x.by}${x.year ? `, ${x.year}. ${x.home}` : ''}` : ''; };
+// Every seat has its own wizard, picked by the player's color.
+const WIZ = { '#a35cf0': 'purple', '#2bb894': 'teal', '#ffb01f': 'gold', '#ef3b63': 'crimson', '#ff8a24': 'orange', '#84dc2e': 'lime' };
+export const wizUrl = color => `assets/gang/${WIZ[color] || 'blue'}.webp`;
+export const freshMat = used => (MATS.find(m => !used.includes(m.id) && !['wildhunt', 'hell', 'temptation'].includes(m.id)) || MATS[4]).id;
 // A sleeve is 'classic' (no sleeve: the original Magic card back), a color, 'mat:' and a painting, or 'art:' and a card's art.
 export const BACK = 'https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
-export const SLEEVES = ['classic', '#14171a', '#7c1d1a', '#1c3f73', '#1f5a37', '#54307a', '#b98a2f', '#d9d2c3', 'mat:stormdragon', 'mat:dragonslayer', 'mat:wildhunt', 'mat:avenger', 'mat:hell', 'mat:tiger', 'mat:vesuvius', 'mat:falcons'];
-export const sleeveName = s => (!s || s === 'classic' ? 'Original card back' : s.startsWith('mat:') ? MATS.find(m => m.id === s.slice(4))?.name || 'Painting' : s.startsWith('art:') ? 'Card art' : 'Colored sleeve');
+export const SLEEVES = ['classic', 'gang', '#14171a', '#7c1d1a', '#1c3f73', '#1f5a37', '#54307a', '#b98a2f', '#d9d2c3', 'mat:stormdragon', 'mat:dragonslayer', 'mat:wildhunt', 'mat:avenger', 'mat:hell', 'mat:tiger', 'mat:vesuvius', 'mat:falcons'];
+export const sleeveName = s => (!s || s === 'classic' ? 'Original card back' : s === 'gang' ? 'The Gang' : s.startsWith('mat:') ? MATS.find(m => m.id === s.slice(4))?.name || 'Painting' : s.startsWith('art:') ? 'Card art' : 'Colored sleeve');
 export const TINT = { W: '#f7e3a6', U: '#4aa3df', B: '#8f6bb8', R: '#ee5a2f', G: '#4fae5b', M: '#e8b54a', C: '#b9c4c6' };
 const FRAME = { W: ['#fff3d6', '#8a6a2c'], U: ['#cfe8f5', '#1d5675'], B: ['#d9cfe0', '#3f2f52'], R: ['#fbd5c2', '#8a2f1c'], G: ['#d3ebd0', '#27583a'], M: ['#f8e6b8', '#7a5316'], C: ['#dfe9e8', '#3c5658'] };
 // Which paintings stand in for the art on cards that have no picture, by kind of creature and then by color.
@@ -76,7 +79,7 @@ export async function paintCard(def, face = 0) { // 488 x 680, same proportions 
   const ty = basic ? 562 : 392; bar(ty, 38); z = 24; do g.font = `600 ${z}px ${HEAD}`; while (g.measureText(f.type).width > 414 && --z > 12); g.fillText(f.type, 37, ty + 19);
   if (!basic) { const y0 = 437, hh = 202; g.fillStyle = mix(pale, '#ffffff', .55); rr(g, 30, y0, 428, hh, 3); g.fill(); g.strokeStyle = 'rgba(0,0,0,.5)'; g.stroke(); let s = 27, ls, tall; const lim = hh - (f.p != null || f.loy ? 40 : 20); do { s -= .5; g.font = `500 ${s}px ${BODY}`; ls = lines(g, f.text, 404, s); tall = ls.reduce((a, l) => a + (l ? s * 1.08 : s * .45), 0); } while (tall > lim && s > 9.5); let y = y0 + 12 + s * .5 + Math.max(0, (Math.min(lim, 150) - tall) * .3); for (const l of ls) { if (!l) { y += s * .45; continue; } for (const [t, x, sym] of l) if (sym) { pip(g, t, 42 + x + s * .47, y, s * .43); g.font = `500 ${s}px ${BODY}`; } else { g.fillStyle = '#1c1512'; g.fillText(t, 42 + x, y); } y += s * 1.08; } }
   const pt = f.loy ? f.loy : f.p != null && f.p !== '' ? `${f.p}/${f.t}` : ''; if (pt) { const w = Math.max(74, 34 + pt.length * 15); const b = g.createLinearGradient(0, 606, 0, 652); b.addColorStop(0, mix(pale, '#ffffff', .4)); b.addColorStop(1, mix(pale, deep, .3)); g.fillStyle = b; rr(g, 464 - w, 610, w, 42, 9); g.fill(); g.strokeStyle = 'rgba(0,0,0,.65)'; g.lineWidth = 2.5; g.stroke(); g.fillStyle = '#17120e'; g.font = `700 30px ${HEAD}`; g.textAlign = 'center'; g.fillText(pt, 464 - w / 2, 632); g.textAlign = 'left'; }
-  g.fillStyle = '#d8cdbb'; g.font = '500 12px Figtree, sans-serif'; const m = MATS.find(x => x.id === id); g.fillText(def.custom ? 'Custom card, made in Warhearth' : own ? 'Warhearth' : `Stand-in picture: ${m ? `${m.name}, ${m.by}` : 'Warhearth'}`.slice(0, 70), 28, 664); return c;
+  g.fillStyle = '#d8cdbb'; g.font = '500 12px Figtree, sans-serif'; const m = MATS.find(x => x.id === id); g.fillText(def.custom ? 'Custom card, made by the Shadow Wizard Money Gang' : own ? 'Shadow Wizard Money Gang' : `Stand-in picture: ${m ? `${m.name}, ${m.by}` : 'Shadow Wizard Money Gang'}`.slice(0, 70), 28, 664); return c;
 }
 const urls = new Map(); // painted cards become blob URLs so <img> and textures share one path
 export function faceUrl(def, face = 0, small, big) { const f = def?.faces?.[face] || def?.faces?.[0]; if (!f) return Promise.resolve(''); if (f.img && !def.custom && !PREVIEW) return Promise.resolve(small && f.small ? f.small : big && f.big ? f.big : f.img); if (f.img && (def.custom || !PREVIEW)) return Promise.resolve(f.img); const k = def.id + face; if (!urls.has(k)) urls.set(k, paintCard(def, face).then(c => new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/jpeg', .9)))); return urls.get(k); }
@@ -92,8 +95,8 @@ export function paintBack(color = '#3a2417') {
 const remote = u => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = u; });
 // Draws a card back on a canvas. A picture that has to load arrives later: `later` runs when the canvas has it.
 export function backCanvas(sleeve = 'classic', later) {
-  const s = String(sleeve), pic = s.startsWith('mat:') ? matUrl({ id: s.slice(4) }) : s.startsWith('art:') ? s.slice(4) : s === 'classic' && !PREVIEW ? BACK : null, c = paintBack(/^#/.test(s) ? s : s === 'classic' ? '#4a2b18' : '#14171a');
-  if (pic) remote(pic).then(i => { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; if (s === 'classic') g.drawImage(i, 0, 0, 366, 510); else { g.fillStyle = '#0d0b0a'; g.fillRect(0, 0, 366, 510); const k = Math.max(342 / i.width, 486 / i.height); g.save(); rr(g, 12, 12, 342, 486, 12); g.clip(); g.drawImage(i, 183 - i.width * k * .5, 255 - i.height * k / 2, i.width * k, i.height * k); g.restore(); g.strokeStyle = '#d8b063'; g.lineWidth = 2.5; rr(g, 12, 12, 342, 486, 12); g.stroke(); } later?.(c); }).catch(() => { /* the painted back stays */ }); return c;
+  const s = String(sleeve), pic = s.startsWith('mat:') ? matUrl({ id: s.slice(4) }) : s.startsWith('art:') ? s.slice(4) : s === 'gang' ? 'assets/gang/back.jpg' : s === 'classic' && !PREVIEW ? BACK : null, c = paintBack(/^#/.test(s) ? s : s === 'classic' ? '#4a2b18' : '#14171a');
+  if (pic) remote(pic).then(i => { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; if (s === 'classic' || s === 'gang') g.drawImage(i, 0, 0, 366, 510); else { g.fillStyle = '#0d0b0a'; g.fillRect(0, 0, 366, 510); const k = Math.max(342 / i.width, 486 / i.height); g.save(); rr(g, 12, 12, 342, 486, 12); g.clip(); g.drawImage(i, 183 - i.width * k * .5, 255 - i.height * k / 2, i.width * k, i.height * k); g.restore(); g.strokeStyle = '#d8b063'; g.lineWidth = 2.5; rr(g, 12, 12, 342, 486, 12); g.stroke(); } later?.(c); }).catch(() => { /* the painted back stays */ }); return c;
 }
 const backs = new Map();
 export function backImg(sleeve = 'classic', cls = 'cimg', alt = '') { const i = document.createElement('img'); i.className = cls; i.alt = alt; i.draggable = false; let e = backs.get(sleeve); if (!e) { e = { on: new Set() }; const c = backCanvas(sleeve, k => { e.u = k.toDataURL('image/jpeg', .9); e.on.forEach(x => { x.src = e.u; }); e.on.clear(); }); e.u = c.toDataURL('image/jpeg', .9); backs.set(sleeve, e); } i.src = e.u; e.on.add(i); return i; }
