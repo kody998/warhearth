@@ -3,6 +3,7 @@ import { h, $, icon, btn, ibtn, toast, sheet, ask, cost, noGhost, rich } from '.
 import { Stage } from './scene.js';
 import { FX } from './fx.js';
 import { Board, PILES } from './board.js';
+import { Grow } from './grow.js';
 import { cardImg, backImg, faceUrl, TINT, matUrl, wizUrl } from './art.js';
 import { quickActions, colorOf } from '../shared/cardtext.js';
 import { numericPT } from '../shared/engine.js';
@@ -23,10 +24,10 @@ export class Game {
     this.panel.addEventListener('pointerdown', e => { if (this.tapped && performance.now() - this.tapped < 340 && this.canMove(this.sel)) { e.stopPropagation(); e.preventDefault(); this.tapped = 0; noGhost(this.root); const i = this.sel; this.select(null); this.act({ a: 'tap', iids: [i] }); } }, true);
     this.fx = new FX(this.stage, (p, t, c) => this.float(p, t, c)); this.stage.onresize = () => { this.fx.size(); this.pads(); this.board?.relook(); }; this.fx.size();
     this.board = new Board(this.stage, this.fx, { tap: (x, d, menu) => this.tap(x, d, menu), zoom: i => this.zoom(i), hover: i => this.hoverCard(i), canDrag: i => this.canMove(i), dragging: v => this.root.classList.toggle('dragging', v), drop: (i, z, at) => this.dropCard(i, z, at), labels: b => this.drawLabels(b), aiming: () => !!this.mode, turn: e => this.turnBanner(e), commander: (d, p) => this.commanderShow(d, p), hurt: d => { this.vig.className = 'vig ' + (d < 0 ? 'hurt' : 'heal'); this.vig.offsetWidth; this.vig.classList.add('on'); }, drew: ids => { this.fresh = new Set(ids); }, view: f => this.seatPill(f) });
-    this.stage.onnight = () => { for (const [id, s] of this.board.seats) if (s.mat.material.map) this.board.shade(s.mat.material.color, this.view.players[id].out); }; this.stage.onframe = (dt, moved) => { this.fx.ambient(); this.board.frame(moved); }; this.key = e => this.keys(e); addEventListener('keydown', this.key); audio.mood('table'); this.stage.load(p => { this.bar.style.width = p * 100 + '%'; }).catch(() => toast('Some scenery didn’t load. The game still works.', true)).then(() => { this.ready = true; this.load.classList.add('off'); setTimeout(() => this.load.remove(), 700); this.board.sig = null; if (this.view) this.update(this.view, []); });
+    this.stage.onnight = () => { for (const [id, s] of this.board.seats) if (s.mat.material.map) this.board.shade(s.mat.material.color, this.view.players[id].out); }; this.stage.onframe = (dt, moved) => { this.fx.ambient(); this.board.frame(moved); }; this.key = e => this.keys(e); addEventListener('keydown', this.key); this.big = new Grow({ room: () => (this.panel.hidden ? innerWidth : this.panel.getBoundingClientRect().left), dock: () => this.hand.getBoundingClientRect(), calm: this.stage.calm }); audio.mood('table'); this.stage.load(p => { this.bar.style.width = p * 100 + '%'; }).catch(() => toast('Some scenery didn’t load. The game still works.', true)).then(() => { this.ready = true; this.load.classList.add('off'); setTimeout(() => this.load.remove(), 700); this.board.sig = null; if (this.view) this.update(this.view, []); });
   }
   act(a) { this.net.act(a); }
-  destroy() { clearTimeout(this.auto); removeEventListener('keydown', this.key); this.stage?.dispose(); this.root.remove(); document.querySelectorAll('.sheetwrap').forEach(s => s.remove()); }
+  destroy() { clearTimeout(this.auto); removeEventListener('keydown', this.key); this.big?.destroy(); this.stage?.dispose(); this.root.remove(); document.querySelectorAll('.sheetwrap').forEach(s => s.remove()); }
   get my() { return this.view.players[this.view.me]; }
   get myTurn() { return this.view.turn.active === this.view.me; }
   def(c) { return c && !c.hidden ? this.net.defs[c.def] : null; }
@@ -100,8 +101,8 @@ export class Game {
   // Tapping a mat sits you in front of it. Tapping again brings you back.
   lookAt(pid) { if (!pid) return; if (this.board.focus === pid || pid === this.view.me) { if (this.board.focus) this.board.home(); } else this.board.focusSeat(pid); }
   select(iid) { if (iid && this.panel.hidden && window.event?.type === 'pointerup') noGhost(this.panel); this.sel = iid; this.board.sel = new Set(iid ? [iid] : []); for (const [i, e] of this.handEls) e.classList.toggle('on', i === iid); this.drawPanel(); }
-  hoverCard(iid) { clearTimeout(this.hv); if (coarse()) return; if (!iid || this.sel || this.mode) { if (!this.sel) this.zoom(null); return; } this.hv = setTimeout(() => this.zoom(iid, true), 260); }
-  zoom(iid, side) { const c = iid && this.view.cards[iid], d = this.def(c); if (!d) { this.zoomEl.hidden = true; return; } this.zoomEl.className = 'zoom' + (side ? ' side' : ''); this.zoomEl.replaceChildren(cardImg(d, c.face || 0, { eager: true, big: true })); this.zoomEl.hidden = false; }
+  hoverCard(iid) { const c = iid && this.view.cards[iid]; this.big.show(c && this.def(c), c?.face || 0, () => this.board.rect(iid), { iid }); }
+  zoom(iid) { const c = iid && this.view.cards[iid], d = this.def(c); if (!d) { this.zoomEl.hidden = true; return; } this.zoomEl.replaceChildren(cardImg(d, c.face || 0, { eager: true, big: true })); this.zoomEl.hidden = false; }
   async runQuick(q, c) {
     const src = c.zone === 'battlefield' || c.zone === 'stack' ? c.iid : undefined; if (q.confirm && !await ask(q.label + '?', { text: 'This affects everyone’s board. You can take it back afterwards.', ok: q.label })) return;
     if (q.act) return this.act(q.act.a === 'token' || q.act.a.startsWith('life') ? { ...q.act, src } : q.act); if (q.counter) return this.view.stack.length ? this.stackPick() : toast('There’s no spell to counter right now.'); if (q.mine) return this.act({ a: 'counter', iids: this.my.zones.battlefield.filter(i => /Creature/.test(this.type(this.view.cards[i]))), kind: q.mine.kind, d: q.mine.d });
@@ -227,6 +228,7 @@ export class Game {
   }
   float(p, t, cls) { const s = this.stage.screen(p); if (!s.ok || s.x < -40 || s.x > this.stage.w + 40) return; const e = h('div.fl', { class: cls, style: { left: Math.max(30, Math.min(this.stage.w - 30, s.x)) + 'px', top: Math.max(70, s.y) + 'px' } }, t); this.floats.append(e); setTimeout(() => e.remove(), 1700); }
   drawLabels(b) {
+    this.big?.check();
     const v = this.view, S = this.stage, out = [], unit = S.h / (2 * Math.tan(S.camera.fov * Math.PI / 360)); const put = (key, p, cls, make, sig, sc = 1) => { const s = S.screen(p), dist = p.distanceTo(S.camera.position), z = unit * b.cw / dist / 74 * sc; if (!s.ok || z < .3 || s.x < -20 || s.y < 40 || s.x > S.w + 20 || s.y > S.h) return; if (cls === 'np') s.x = Math.max(62, Math.min(S.w - 62, s.x)); out.push([key, s, Math.min(1.5, z), cls, make, sig]); };
     for (const [iid, m] of b.cards) { const c = v.cards[iid]; if (!c || c.zone !== 'battlefield') continue; const ks = Object.entries(c.counters || {}), pt = !c.hidden && (ks.length || c.dmg || c.down || c.pt == null && /Creature/.test(this.type(c))) ? numericPT(this.rs, c) : null; const f0 = this.def(c)?.faces[c.face || 0], lift = pt && c.pt == null && !c.down && (String(pt.p) !== f0?.p || String(pt.t) !== f0?.t) && /^\d+$/.test(f0?.p + f0?.t); if (!ks.length && !c.dmg && !c.note && !lift) continue; const sig = JSON.stringify([c.counters, c.dmg, c.note, lift && pt]); put(iid, m.localToWorld(m.position.clone().set(0, -.34, 0)), 'cl', () => [pt && (lift || ks.length || c.dmg || c.down) && h('b', { class: c.dmg ? 'dmg' : '' }, `${pt.p}/${c.dmg ? pt.t - Math.min(c.dmg, 99) : pt.t}`), ...ks.map(([k, n]) => h('span', { class: k === '+1/+1' ? 'pl' : k === '-1/-1' ? 'mi' : '' }, k === 'loyalty' ? h('b', n) : /\/|loy/.test(k) ? `${n}× ${k}` : `${k} ${n}`)), c.note && h('em', c.note)], sig, .76); }
     for (const pid of v.order) if (pid !== v.me && b.focus !== pid) { const p = v.players[pid]; put('n' + pid, b.handPos(pid).setY(2.7), 'np', () => [h('i', { style: { background: p.color } }), p.name], p.name + p.out, 1.15 * b.ps); }
