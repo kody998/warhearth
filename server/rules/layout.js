@@ -1,5 +1,6 @@
 // Where permanents sit on a playmat: creatures in front, lands at the back, everything else between.
-// Identical lands and tokens fan out in small stacks so a full board still fits.
+// Identical lands and tokens fan out in small stacks so a full board still fits. A card is about .165 of a mat wide and .32 deep.
+// Rows nearer the player lie on top, so where cards must overlap, their names and pictures stay in sight.
 const row = t => (/Creature/.test(t) ? 'c' : /Land/.test(t) ? 'l' : 'o');
 export function arrange(list, typeOf) { // list: one player's battlefield cards in the order they arrived; sets x, y and z
   const hosts = new Set(list.map(c => c.att).filter(Boolean)), rows = { c: [], o: [], l: [] }; let z = 0;
@@ -8,10 +9,10 @@ export function arrange(list, typeOf) { // list: one player's battlefield cards 
     if (g) g.cards.push(c); else r.push({ plain, def: c.def, cards: [c] });
   }
   const place = (groups, y) => {
-    const w = groups.map(g => .112 + (g.cards.length - 1) * .015), total = w.reduce((a, b) => a + b, 0), k = Math.min(1, .77 / (total || 1)); let x = .43 - total * k / 2;
-    groups.forEach((g, i) => { g.cards.forEach((c, n) => { c.x = Math.min(.82, Math.max(.05, x + (.056 + n * .015) * k)); c.y = y - n * .024; c.z = ++z; }); x += w[i] * k; });
+    const wide = g => (g.cards.length - 1) * .022, span = groups.reduce((s, g, i) => s + wide(g) + (i ? .168 : 0), 0), k = Math.min(1, .66 / (span || 1)); let x = .415 - span * k / 2;
+    groups.forEach(g => { g.cards.forEach((c, n) => { c.x = x + n * .022 * k; c.y = y + n * .01; c.z = ++z; }); x += (wide(g) + .168) * k; });
   };
-  const two = rows.c.length > 9, half = Math.ceil(rows.c.length / 2); place(rows.l, .86); place(rows.o, two ? .58 : .53);
-  if (two) { place(rows.c.slice(half), .33); place(rows.c.slice(0, half), .11); } else place(rows.c, .2);
+  const two = rows.c.length > 7, half = two ? Math.ceil(rows.c.length / 2) : rows.c.length, four = two && rows.o.length;
+  place(rows.c.slice(0, half), .17); place(rows.c.slice(half), four ? .385 : .5); place(rows.o, four ? .605 : .5); place(rows.l, .815);
   for (const c of list) if (c.att) { const h = list.find(x => x.iid === c.att); c.x = h?.x ?? .5; c.y = h?.y ?? .5; c.z = h ? h.z - .5 : ++z; }
 }
