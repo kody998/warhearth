@@ -163,10 +163,12 @@ function setLife(s, p, d, ev, src) {
   p.life = clamp(p.life + d, -999, 9999); news.push({ k: d > 0 ? 'gain' : 'lose', pid: p.id, d });
   ev.push({ e: 'life', pid: p.id, d, src });
 }
+// 21 or more combat damage from the same commander knocks a player out, whatever their life total. Each commander is counted on its own.
+function lethalFrom(s, p) { const hit = Object.entries(p.cmdDmg).find(([, n]) => n >= s.settings.cmdLethal); return hit ? `took ${hit[1]} commander damage from ${s.cards[hit[0]] ? nameOf(s, s.cards[hit[0]]) : 'one commander'}` : null; }
 function checkOut(s, ev) {
   for (const id of alive(s)) {
     const p = s.players[id];
-    const why = p.life <= 0 ? 'ran out of life' : p.poison >= 10 ? 'was poisoned out' : Object.values(p.cmdDmg).some(v => v >= s.settings.cmdLethal) ? 'took lethal commander damage' : null;
+    const why = p.life <= 0 ? 'ran out of life' : p.poison >= 10 ? 'was poisoned out' : lethalFrom(s, p);
     if (why) ev.push({ e: 'danger', pid: id, why });
   }
 }
@@ -418,8 +420,8 @@ const A = {
   },
   cmdDmg(s, p, a, ev) {
     const c = s.cards[a.iid], t = s.players[a.pid]; if (!c?.commander || !t) return;
-    const d = int(a.d, -99, 99); t.cmdDmg[c.iid] = Math.max(0, (t.cmdDmg[c.iid] || 0) + d); setLife(s, t, -d, ev, c.iid); checkOut(s, ev);
-    log(s, `${nameOf(s, c)} has dealt ${t.cmdDmg[c.iid]} commander damage to ${t.name}`, p.id);
+    const was = t.cmdDmg[c.iid] || 0, now = clamp(was + int(a.d, -99, 99), 0, 999); if (now === was) return; t.cmdDmg[c.iid] = now; setLife(s, t, was - now, ev, c.iid); checkOut(s, ev);
+    log(s, `${nameOf(s, c)} has dealt ${now} of ${s.settings.cmdLethal} commander damage to ${t.name}`, p.id);
   },
   tax(s, p, a) { const c = s.cards[a.iid]; if (c?.commander && c.owner === p.id) p.tax[c.iid] = Math.max(0, (p.tax[c.iid] || 0) + int(a.d, -20, 20)); },
   counter(s, p, a, ev) {
@@ -527,8 +529,8 @@ const A = {
       }
       const tp = s.players[at.target], tc = s.cards[at.target];
       if (through && tp) {
-        if (hasKw(s, c, 'Infect')) tp.poison += through; else { tp.life -= through; news.push({ k: 'lose', pid: tp.id, d: -through }); if (c.commander) tp.cmdDmg[c.iid] = (tp.cmdDmg[c.iid] || 0) + through; }
-        news.push({ k: 'hit', c: { ...c }, pid: tp.id }); log(s, `${nameOf(s, c)} deals ${through}${c.commander ? ' commander' : ''} damage to ${tp.name}`, at.pid, 'combat');
+        if (hasKw(s, c, 'Infect')) tp.poison += through; else { tp.life -= through; news.push({ k: 'lose', pid: tp.id, d: -through }); } if (c.commander) tp.cmdDmg[c.iid] = (tp.cmdDmg[c.iid] || 0) + through; // counts with infect too
+        news.push({ k: 'hit', c: { ...c }, pid: tp.id }); log(s, `${nameOf(s, c)} deals ${through}${c.commander ? ' commander' : ''} damage to ${tp.name}${c.commander ? ` (${tp.cmdDmg[c.iid]} of ${s.settings.cmdLethal}${tp.cmdDmg[c.iid] >= s.settings.cmdLethal ? ', lethal' : ''})` : ''}`, at.pid, 'combat');
       } else if (through && tc) { if (tc.counters.loyalty) { tc.counters.loyalty = Math.max(0, tc.counters.loyalty - through); if (!tc.counters.loyalty) delete tc.counters.loyalty; } else if (tc.counters.defense) { tc.counters.defense = Math.max(0, tc.counters.defense - through); } }
       if (pw && hasKw(s, c, 'Lifelink')) setLife(s, me, pw, ev, c.iid);
       hits.push({ iid: at.iid, target: at.target, blocks: at.blocks, d: through, cmd: !!c.commander });

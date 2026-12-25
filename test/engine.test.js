@@ -47,6 +47,22 @@ test('combat: commander damage, lifelink-free totals and lethal', () => {
   assert.match(act(s, me, { a: 'attack', list: [{ iid: c, target: foe }] }, hist).error, /came in this turn/); act(s, me, { a: 'attack', list: [{ iid: c, target: foe }], force: true }, hist); while (s.stack.length) act(s, me, { a: 'resolve', iid: s.stack.at(-1) }, hist); const r = act(s, me, { a: 'combatDamage' }, hist);
   assert.ok(s.players[foe].cmdDmg[c] >= 21); assert.ok(r.events.some(e => e.e === 'danger' && /life|commander/.test(e.why)));
 });
+test('commander damage: each commander counts alone, stays through the command zone, and 21 is lethal at any life total', () => {
+  const { s, hist } = table(3); const me = s.turn.active, [foe, other] = s.order.filter(x => x !== me), c = s.players[me].zones.command[0], foes = s.players[other].zones.command[0], T = s.players[foe];
+  const swing = (n, kw) => { s.cards[c].counters = { '+1/+1': n - +s.defs[s.cards[c].def].faces[0].p }; if (kw) s.cards[c].counters[kw] = 1; s.cards[c].tapped = false; assert.ok(!act(s, me, { a: 'attack', list: [{ iid: c, target: foe }], force: true }, hist).error); while (s.stack.length) act(s, me, { a: 'resolve', iid: s.stack.at(-1) }, hist); return act(s, me, { a: 'combatDamage', force: true }, hist); };
+  act(s, me, { a: 'cast', iid: c, force: true }, hist); act(s, me, { a: 'resolve', iid: c }, hist); T.life = 400;
+  let r = swing(10); assert.equal(T.cmdDmg[c], 10); assert.equal(T.life, 390); assert.ok(!r.events.some(e => e.e === 'danger')); assert.ok(r.events.some(e => e.e === 'combat' && e.hits[0].cmd && e.hits[0].d === 10)); assert.ok(s.log.some(l => /10 commander damage to .* \(10 of 21\)/.test(l.text)));
+  act(s, me, { a: 'move', iids: [c], to: 'command' }, hist); act(s, me, { a: 'cast', iid: c, force: true }, hist); act(s, me, { a: 'resolve', iid: c }, hist); assert.equal(T.cmdDmg[c], 10, 'the count stays when the commander goes home and comes back');
+  act(s, foe, { a: 'cmdDmg', iid: foes, pid: foe, d: 15 }, hist); assert.equal(T.cmdDmg[foes], 15); assert.equal(T.life, 375); assert.ok(!act(s, foe, { a: 'life', d: -1 }, hist).events.some(e => e.e === 'danger'), '10 and 15 from two commanders is not lethal');
+  act(s, me, { a: 'damage', n: 5, targets: [foe], src: c }, hist); assert.equal(T.cmdDmg[c], 10, 'only combat damage counts');
+  r = swing(11); assert.equal(T.cmdDmg[c], 21); assert.ok(T.life > 300); assert.match(r.events.find(e => e.e === 'danger' && e.pid === foe).why, /21 commander damage from /);
+});
+test('commander damage: corrections never change life by more than the count, and infect still counts', () => {
+  const { s, hist } = table(2); const me = s.turn.active, foe = s.order.find(x => x !== me), c = s.players[me].zones.command[0], T = s.players[foe];
+  act(s, foe, { a: 'cmdDmg', iid: c, pid: foe, d: -1 }, hist); assert.equal(T.life, 40); act(s, foe, { a: 'cmdDmg', iid: c, pid: foe, d: 3 }, hist); act(s, foe, { a: 'cmdDmg', iid: c, pid: foe, d: -9 }, hist); assert.equal(T.cmdDmg[c], 0); assert.equal(T.life, 40);
+  act(s, me, { a: 'cast', iid: c, force: true }, hist); act(s, me, { a: 'resolve', iid: c }, hist); const f = s.defs[s.cards[c].def].faces[0]; s.defs[s.cards[c].def] = { ...s.defs[s.cards[c].def], kw: ['Infect'], faces: [{ ...f, p: '4', t: '4', text: 'Infect' }] };
+  act(s, me, { a: 'attack', list: [{ iid: c, target: foe }], force: true }, hist); while (s.stack.length) act(s, me, { a: 'resolve', iid: s.stack.at(-1) }, hist); act(s, me, { a: 'combatDamage', force: true }, hist); assert.equal(T.poison, 4); assert.equal(T.life, 40); assert.equal(T.cmdDmg[c], 4);
+});
 test('mulligans: first is free, second bottoms one', () => {
   const { s, hist } = table(3, { nokeep: true }); const me = s.order[0];
   act(s, me, { a: 'mulligan' }, hist); act(s, me, { a: 'mulligan' }, hist); assert.ok(act(s, me, { a: 'keep', bottom: [] }, hist).error);
