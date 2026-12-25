@@ -239,20 +239,21 @@ function nextTurn(s, ev) {
     if (!s.players[id].out) return beginTurn(s, id, ev);
   }
 }
-const slotRow = type => (/Creature/.test(type) ? 0.2 : /Land/.test(type) ? 0.84 : 0.52);
+// A card covers about .165 of a mat's width and .32 of its depth.
+const slotRow = type => (/Creature/.test(type) ? 0.17 : /Land/.test(type) ? 0.815 : 0.5);
 // Finds an open spot in the row this kind of card belongs to.
 export function autoSpot(s, pid, type, def) {
   const y = slotRow(type), list = s.players[pid].zones.battlefield.map(i => s.cards[i]).filter(c => !c.att);
   if (/Basic Land|Token/.test(type)) {
     const same = list.filter(c => c.def === def); const last = same[same.length - 1];
-    if (last && same.length % 5) return { x: clamp(last.x + 0.018, 0.05, 0.8), y: clamp(last.y - 0.03, 0.06, 0.94) };
+    if (last && same.length % 5) return { x: clamp(last.x + 0.022, 0.05, 0.8), y: clamp(last.y + 0.01, 0.06, 0.94) };
   }
-  const step = 0.12, order = [0, 1, -1, 2, -2, 3, -3];
-  for (const dy of [0, 0.14, -0.14]) for (const k of order) {
-    const x = 0.42 + k * step; if (x < 0.06 || x > 0.8) continue;
-    if (!list.some(c => Math.abs(c.x - x) < 0.1 && Math.abs(c.y - (y + dy)) < 0.12)) return { x, y: y + dy };
+  // Side by side first, then in the gaps between, a little nearer to the player so the names behind stay in sight.
+  for (const [half, dy, near] of [[0, 0, 0.15], [0.0825, 0.05, 0.07], [0.041, 0.1, 0.035], [0.1235, 0.1, 0.035]]) for (const k of [0, 1, -1, 2, -2]) {
+    const x = 0.415 + half + k * 0.165; if (x > 0.75) continue;
+    if (!list.some(c => Math.abs(c.x - x) < near && Math.abs(c.y - (y + dy)) < (half ? 0.045 : 0.16))) return { x, y: y + dy };
   }
-  return { x: 0.12 + rnd() * 0.6, y };
+  return { x: 0.09 + rnd() * 0.66, y: y + rnd() * 0.1 };
 }
 
 function setupDecks(s) {
