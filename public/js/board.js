@@ -225,6 +225,8 @@ export class Board {
     for (const s of this.seats.values()) if (s.extras.crown) s.extras.crown.rotation.y += .01; if (moved || this.dirty) { this.dirty = false; this.cb.labels?.(this); }
   }
   // ---- pointer input
+  // Where a card is on the screen: its middle, its width, and how far left and right it reaches.
+  rect(iid) { const m = this.cards.get(iid); if (!m) return null; m.updateMatrixWorld(); const p = [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]].map(([x, y]) => this.s.screen(V(x, y, 0).applyMatrix4(m.matrixWorld))), xs = p.map(q => q.x), ys = p.map(q => q.y), r = this.s.renderer.domElement.getBoundingClientRect(); return { x: r.left + (Math.min(...xs) + Math.max(...xs)) / 2, y: r.top + (Math.min(...ys) + Math.max(...ys)) / 2, w: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), l: r.left + Math.min(...xs), r: r.left + Math.max(...xs) }; }
   hit(x, y) { const r = this.s.renderer.domElement.getBoundingClientRect(); this.ray.setFromCamera({ x: (x - r.left) / r.width * 2 - 1, y: 1 - (y - r.top) / r.height * 2 }, this.s.camera); const list = [...this.cards.values()]; for (const s of this.seats.values()) if (s.stackM) list.push(s.stackM, s.top); list.push(this.dial.face); const h = this.ray.intersectObjects(list, false)[0]; const pt = V(); this.ray.ray.intersectPlane(this.plane, pt); return { iid: h?.object.userData.iid, pile: h?.object.userData.pile, dial: !!h?.object.userData.dial, pt, seat: this.seatOf(pt) }; }
   zoneAt(st) { if (!st) return null; for (const [z, [x, y]] of Object.entries(PILES)) if (Math.abs(st.x - x) < this.cw * this.ps / this.W * .62 && Math.abs(st.y - y) < this.ch * this.ps / this.D * .52) return z; return st.y > 1.02 ? 'hand' : 'battlefield'; }
   bind() {
