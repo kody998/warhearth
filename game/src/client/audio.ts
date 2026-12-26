@@ -43,6 +43,8 @@ export class Mixer {
   private last = new Map<string, number>();
   ready = false;
   clock: (() => number) | null = null;
+  /** Where in the current frame the event being handled happened, in seconds. Keeps automatic fire evenly spaced at any frame rate. */
+  lag = 0;
   constructor(
     private s: Settings,
     ctx?: BaseAudioContext,
@@ -60,12 +62,16 @@ export class Mixer {
     lim.attack.value = 0.0012;
     lim.release.value = 0.11;
     this.master = g(s.master);
-    this.master.connect(lim).connect(c.destination);
+    // Nothing below this is audible, but it would eat headroom the guns need.
+    const sub = c.createBiquadFilter();
+    sub.type = 'highpass';
+    sub.frequency.value = 34;
+    this.master.connect(sub).connect(lim).connect(c.destination);
     const glue = c.createDynamicsCompressor();
-    glue.threshold.value = -17;
-    glue.ratio.value = 3.2;
-    glue.attack.value = 0.006;
-    glue.release.value = 0.2;
+    glue.threshold.value = -11;
+    glue.ratio.value = 2.2;
+    glue.attack.value = 0.012;
+    glue.release.value = 0.14;
     glue.knee.value = 10;
     this.muffle = c.createBiquadFilter();
     this.muffle.type = 'lowpass';
@@ -154,9 +160,9 @@ export class Mixer {
     const b = this.buf.get(k);
     if (!b || !this.ready) return null;
     const g0 = o.gain ?? 1;
-    if (g0 < 0.004 || (this.live > 72 && g0 < 0.25)) return null;
+    if (g0 < 0.004 || (!this.clock && this.live > 72 && g0 < 0.25)) return null;
     const c = this.ctx,
-      t = this.t() + (o.delay || 0),
+      t = this.t() + this.lag + (o.delay || 0),
       src = c.createBufferSource(),
       g = c.createGain();
     src.buffer = b;
@@ -214,7 +220,7 @@ export class Mixer {
   shot(w: WeaponId, last: boolean, me: V3) {
     const v = w === 'rifle' ? 4 : 3,
       i = pick(v),
-      k = w === 'sniper' ? 1.05 : w === 'pistol' ? 0.8 : 0.78;
+      k = w === 'sniper' ? 1.25 : w === 'pistol' ? 0.95 : 0.95;
     this.play(`${w}_close${i}`, { gain: k, rate: R(0.975, 1.03), wet: 0.13 + this.indoor * 0.26 });
     this.play(`${w}_tail${pick(2)}`, {
       gain: (w === 'sniper' ? 0.62 : 0.27) * (1 - this.indoor * 0.55),
@@ -235,7 +241,7 @@ export class Mixer {
     if (d < 85)
       this.play(`${w}_mid${pick(2)}`, {
         at: p,
-        gain: 0.95 * k * near * (blocked ? 0.62 : 1),
+        gain: 0.8 * k * near * (blocked ? 0.55 : 1),
         lp: abs,
         delay,
         rate,
@@ -245,7 +251,7 @@ export class Mixer {
       this.play(`${w}_close${pick(3)}`, { at: p, gain: 0.5 * k * (1 - d / 16), delay, rate, hrtf: false });
     this.play(`${w}_far${pick(2)}`, {
       at: p,
-      gain: (k * clamp((d - 5) / 35) * 0.5) / (1 + d / 75),
+      gain: (k * clamp((d - 5) / 35) * 0.3) / (1 + d / 60),
       lp: 900 + 2600 * Math.exp(-d / 60),
       delay: delay + 0.01,
       rate,
@@ -265,7 +271,7 @@ export class Mixer {
   stopFoley() {
     for (const h of this.hand)
       try {
-        h?.stop();
+        h?.stop(this.t());
       } catch {
         /* already finished */
       }
@@ -448,7 +454,7 @@ export class Mixer {
       g = this.ctx.createGain();
     src.buffer = b;
     src.loop = loop;
-    g.gain.value = name === 'menu' ? 0.8 : name === 'tension' ? 0.5 : 0.75;
+    g.gain.value = name === 'menu' ? 0.7 : name === 'tension' ? 0.2 : 0.6;
     src.connect(g).connect(this.duck);
     src.start(t + 0.02);
     this.song = { src, g, name };
@@ -481,13 +487,13 @@ export class Mixer {
       this.small = clamp((9 - d / 6) / 5) * this.indoor;
       const hall = this.indoor * (1 - this.small);
       if (this.rev) {
-        this.rev.yard.g.gain.setTargetAtTime(0.62 * (1 - this.indoor), t, 0.18);
-        this.rev.hall.g.gain.setTargetAtTime(0.8 * hall, t, 0.18);
+        this.rev.yard.g.gain.setTargetAtTime(0.42 * (1 - this.indoor), t, 0.18);
+        this.rev.hall.g.gain.setTargetAtTime(0.6 * hall, t, 0.18);
         this.rev.room.g.gain.setTargetAtTime(0.75 * this.small, t, 0.18);
       }
       for (const b of this.beds)
         b.g.gain.setTargetAtTime(
-          b.k === 'amb_wind' ? 0.34 * (1 - this.indoor * 0.75) : 0.1 + 0.3 * this.indoor,
+          b.k === 'amb_wind' ? 0.5 * (1 - this.indoor * 0.7) : 0.04 + 0.16 * this.indoor,
           t,
           0.5,
         );
