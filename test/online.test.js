@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { STARTERS } from './starters.js';
+import { toss } from '../shared/dice.js';
 const PORT = 20000 + Math.floor(Math.random() * 20000), base = `http://localhost:${PORT}`; let dir, server, code; const P = [];
 class Player {
   constructor(name) { this.name = name; this.defs = {}; this.errors = []; this.events = []; }
@@ -23,6 +24,13 @@ test('six people sit down and a seventh is turned away', async () => {
   P.forEach((p, i) => { p.act({ a: 'setDeck', deck: STARTERS[i % 3] }); p.act({ a: 'ready', v: true }); }); await P[0].until(() => P[0].view.order.every(i => P[0].view.players[i].ready));
   P[1].act({ a: 'start' }); await P[1].until(() => P[1].errors.length); assert.match(P[1].errors.pop(), /host/i);
   P[0].act({ a: 'start' }); await Promise.all(P.map(p => p.until(() => p.view.status === 'playing')));
+});
+test('everyone throws a die for the first turn, all six see the same numbers, and the highest starts', async () => {
+  await Promise.all(P.map(async p => {
+    p.top = {}; p.act({ a: 'tray' }); await p.until(() => p.view.first);
+    while (p.view.first) { const f = p.view.first; Object.assign(p.top[f.k] ||= {}, f.got); if (!f.wait && f.who.includes(p.pid) && !f.got[p.pid] && p.asked !== f.k) { p.asked = f.k; const k = f.k; setTimeout(() => p.act({ a: 'throw', v: toss() }), k ? 1200 : 20); } await new Promise(r => setTimeout(r, 15)); }
+  }));
+  const last = Object.keys(P[0].top).at(-1), n = P[0].top[last], best = Math.max(...Object.values(n)); for (const p of P) { assert.deepEqual(p.top, P[0].top); assert.equal(p.view.turn.active, p.view.order[0]); } assert.equal(n[P[0].view.order[0]], best); assert.equal(Object.values(n).filter(x => x === best).length, 1); assert.equal(Object.keys(P[0].top[0]).length, 6);
 });
 test('nobody is sent what is in another hand or library', async () => {
   for (const p of P) { const v = p.view; for (const c of Object.values(v.cards)) if (c.zone === 'library' || (c.zone === 'hand' && c.owner !== p.pid)) assert.ok(c.hidden && !c.def, `${p.name} can see a ${c.zone} card`); for (const o of v.order) if (o !== p.pid) for (const i of v.players[o].zones.hand) assert.ok(!v.cards[i] || v.cards[i].hidden); assert.equal(typeof v.players[p.pid].zones.library, 'number'); }

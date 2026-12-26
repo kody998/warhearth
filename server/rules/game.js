@@ -6,6 +6,7 @@ import { findEngine, Engine, heapFor } from './engine.js';
 import { RulesTable, loadNames } from './table.js';
 import { Names } from './names.js';
 import { buildView, diffEvents, plain } from './view.js';
+import { holdRolls, openRolls, atTray, throwDie, rollTick, toss, tidy } from '../../shared/dice.js';
 
 const rid = () => Math.random().toString(36).slice(2, 11).padEnd(9, '0'), LOG = { STACK_ADD: 'cast', STACK_RESOLVE: 'cast', DAMAGE: 'dmg', LIFE: 'life', COMBAT: 'dmg' }, QUIET = new Set(['MANA', 'PHASE', 'TURN', 'MULLIGAN', 'GAME_OUTCOME', 'MATCH_RESULTS']);
 const COLOR = { W: 1, U: 2, B: 4, R: 8, G: 16, C: 32 }, STOPS = ['UPKEEP', 'DRAW', 'MAIN1', 'COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_DECLARE_BLOCKERS', 'COMBAT_DAMAGE', 'COMBAT_END', 'MAIN2', 'END_OF_TURN'];
@@ -25,9 +26,9 @@ export class RulesGame {
       const t = Date.now(); await engine.start(); this.up = Date.now() - t; if (this.closed) throw new Error('The table closed.'); this.table = new RulesTable(engine, ids.map(id => ({ id, name: s.players[id].name, ai: s.players[id].bot, deck: deckOf(id) })), (id, m, seat) => this.hear(id, m, seat));
       this.pids = Object.fromEntries(this.table.players.map(p => [p.name, p.id])); await this.table.start();
     } catch (e) { this.close(); throw e; }
-    this.began = true; s.startedAt = Date.now(); for (const seat of this.table.seats.values()) { Object.assign(seat, { log: seat.log || [], castFrom: seat.castFrom || {}, auto: seat.auto ?? true }); this.setAuto(seat); } this.order = this.table.host.mirror.list(this.table.host.mirror.game.Players).map(p => this.pids[p.LobbyPlayerName]); s.order = [...this.order]; this.refresh();
+    this.began = true; s.startedAt = Date.now(); for (const seat of this.table.seats.values()) { Object.assign(seat, { log: seat.log || [], castFrom: seat.castFrom || {}, auto: seat.auto ?? true }); this.setAuto(seat); } this.order = this.table.host.mirror.list(this.table.host.mirror.game.Players).map(p => this.pids[p.LobbyPlayerName]); s.order = [...this.order]; if (s.order.length > 1) { holdRolls(s); this.held = Date.now(); } this.refresh();
   }
-  close() { if (this.closed) return; this.closed = true; live.delete(this); clearInterval(this.watch); for (const x of this.table?.seats.values() || []) clearTimeout(x.passing), clearTimeout(x.later); if (this.table) this.table.close(); else this.engine?.stop(); }
+  close() { if (this.closed) return; this.closed = true; live.delete(this); clearInterval(this.watch); clearTimeout(this.casting); for (const x of this.table?.seats.values() || []) clearTimeout(x.passing), clearTimeout(x.later); if (this.table) this.table.close(); else this.engine?.stop(); }
   // Cards get names of their own, so nobody can work out a hidden card from the engine's numbering.
   tag(k) { let t = this.tags.get(k); if (!t) { t = 'c' + rid(); this.tags.set(k, t); this.keys.set(t, k); } return t; }
   stackTag(M, r) { const k = r.ref ?? r, it = M.at(k); return it && !it.Ability && it.SourceCard && M.at(it.SourceCard) ? this.tag(it.SourceCard.ref) : 's' + k; }
@@ -42,9 +43,31 @@ export class RulesGame {
       case 'sound': if (m.name in seat.hints) seat.hints[m.name]++; break;
       case 'log': for (const { entry } of m.entries || []) this.write(seat, entry); this.soon(seat); break;
       case 'gameOver': this.finish(seat); break;
-      case 'notice': if (this.began && m.message) this.room.tell(id, plain(m.message)); break; case 'flash': this.free(seat, false); this.room.tell(id, null, 'no'); break;
+      case 'notice': if (this.began && m.message && !this.cast(seat, m)) this.room.tell(id, plain(m.message)); break; case 'flash': this.free(seat, false); this.room.tell(id, null, 'no'); break;
     }
   }
+  // ---- dice
+  // Everyone rolls for the first turn. The engine has already drawn who starts, at random, and that player's die comes up highest.
+  // If it drew a person it asks them who should begin. The highest roll begins, so that is answered for them.
+  leader() {
+    const s = this.room.s, drew = id => { if (id && s.first && !s.first.rounds) { openRolls(s, id); this.refresh(); } };
+    for (const seat of this.table.seats.values()) {
+      const p = seat.prompt, M = seat.mirror; if (!p || !M.ready || seat.busy) continue; if (p.starterChoice) { const me = M.list(M.game.Players).find(x => this.pids[x.LobbyPlayerName] === seat.p.id); if (!me) continue; if (p.ok?.enabled && p.highlighted?.includes(me.$key)) this.send(seat, 'ok'); else if (p.selectablePlayers?.length && !p.highlighted?.includes(me.$key)) this.send(seat, 'selectPlayer', { key: me.$key }); return drew(seat.p.id); }
+      const x = /^(.+?),? (?:is|are|you are) going first/i.exec(plain(p.message)); if (x) return drew(this.pids[x[1]] || (/^you$/i.test(x[1]) ? seat.p.id : null));
+    }
+  }
+  rolling() {
+    const s = this.room.s; if (!this.began || this.closed || !s.first) return; if (this.over) { s.first = null; return; } this.leader(); if (!s.first.rounds) { if (Date.now() - this.held > 12000) { s.first = null; this.refresh(); } return; }
+    const ev = []; rollTick(s, ev); if (ev.length) this.share(ev);
+  }
+  share(ev) { for (const x of this.table.seats.values()) { for (const e of ev) if (e.e === 'throw') this.line(x, { pid: e.pid, kind: 'roll', text: `rolls ${e.r} for the first turn` }); else if (e.e === 'first') this.line(x, { pid: e.pid, kind: 'turn', text: 'goes first' }); this.flush(x, ev); } }
+  // A card made somebody roll. The engine only says so in a note, just before it acts on the number, so the dice go out ahead of the result.
+  cast(seat, m) {
+    const x = /^(.+) rolled (\d+(?:(?:, and |, | and )\d+)*)\.?$/.exec(plain(m.message)), pid = x && this.pids[x[1]]; if (!pid) return false; if (seat !== this.table.host) return true;
+    const name = plain(m.title), ref = /\((\d+)\)\s*$/.exec(m.title || '')?.[1], text = Object.values(this.names.defs).find(d => d.name === name || d.faces.some(f => f.name === name))?.faces.map(f => f.text).join('\n') || '', r = x[2].match(/\d+/g).map(Number).slice(0, 6), top = Math.max(...r), sides = [+/\bd(\d+)\b/.exec(text)?.[1], 20, 100].find(n => n >= top) || 100;
+    (this.dice ||= []).push({ e: 'roll', pid, sides, r, by: name, ...(ref && { src: this.tag(+ref) }), ...(sides === 20 && { v: r.map(() => toss(Math.random, .9)) }) }); clearTimeout(this.casting); this.casting = setTimeout(() => this.letGo(), 140); return true;
+  }
+  letGo() { clearTimeout(this.casting); const l = this.dice; this.dice = null; if (l?.length && !this.closed) for (const x of this.table.seats.values()) if (x.view) this.room.push(x.p.id, l); }
   // A shuffled library's cards lose their old names, so nobody can follow one through the shuffle.
   reshuffle(seat, who) { if (seat !== this.table?.host) return; for (const r of seat.mirror.at(who)?.Library || []) { const t = this.tags.get(r.ref); if (t) { (this.old ||= new Map()).set(r.ref, t); this.tags.delete(r.ref); this.keys.delete(t); } } }
   write(seat, e) { if (!e || QUIET.has(e.type)) return; let text = plain(e.message), pid = null; for (const [n, id] of Object.entries(this.pids || {})) if (text.startsWith(n + ' ')) { pid = id; text = text.slice(n.length + 1); break; } if (text) this.line(seat, { pid, kind: LOG[e.type] || 'sys', text }); }
@@ -53,6 +76,7 @@ export class RulesGame {
   soon(seat) { if (!this.began || seat.later) return; seat.later = setTimeout(() => { seat.later = null; this.flush(seat); }, 35); }
   refresh() { if (this.began && !this.closed) for (const x of this.table.seats.values()) this.flush(x); }
   flush(seat, more = []) {
+    if (this.dice?.length) this.letGo();
     if (!this.began || this.closed || !seat.mirror.ready || !seat.mirror.game.Players) return; clearTimeout(seat.later); seat.later = null;
     const g = seat.mirror.game, p = seat.prompt, sig = JSON.stringify([g.Turn, g.Phase, (g.Stack || []).map(r => r.ref), p?.message, p?.ok, p?.cancel, (p?.selectable || []).length, p?.highlighted]); if (seat.sig !== sig) { seat.sig = sig; seat.promptN++; } if (g.GameOver && !this.over) this.finish(seat, true);
     const was = seat.view, { view, need } = buildView(this, seat), ev = was ? diffEvents(this, seat, was, view, seat.raw, seat.hints) : [{ e: 'start' }]; seat.raw = []; if (ev.some(e => e.e === 'move' || e.e === 'wipe')) seat.hints = { sacrifice: 0, destroy: 0 }; seat.view = view; seat.need = need; this.room.push(seat.p.id, [...ev, ...more]); this.autopass(seat);
@@ -70,7 +94,8 @@ export class RulesGame {
   setAuto(seat) { seat.link.send('setSetting', { key: 'autoPassNoActions', value: 'false' }); }
   // One player's choice. Only their own seat hears it, and the engine checks that it is allowed.
   act(pid, a) {
-    const seat = this.table?.seats.get(pid); if (!seat) return 'You’re watching this game.'; if (a.a === 'chat') { const t = String(a.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 240); if (t) this.say(pid, t); return; } if (this.over) return; const L = seat.link, key = i => (typeof i === 'string' ? this.keys.get(i) : null), M = seat.mirror;
+    const seat = this.table?.seats.get(pid); if (!seat) return 'You’re watching this game.'; if (a.a === 'chat') { const t = String(a.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 240); if (t) this.say(pid, t); return; } if (a.a === 'roll') { const e = { e: 'roll', pid, sides: 20, r: [1 + Math.floor(Math.random() * 20)], v: [tidy(a.v) || toss()], fun: true }; for (const x of this.table.seats.values()) { this.line(x, { pid, kind: 'roll', text: `rolls a d20: ${e.r[0]}` }); this.flush(x, [e]); } return; }
+    if (this.over) return; if (this.room.s.first) { if (a.a === 'tray') atTray(this.room.s, pid); else if (a.a === 'throw') { const ev = [], no = throwDie(this.room.s, pid, a.v, ev); if (no) return no; this.share(ev); } if (a.a !== 'concede') return; } const L = seat.link, key = i => (typeof i === 'string' ? this.keys.get(i) : null), M = seat.mirror;
     if (a.a === 'concede') { L.send('concede'); return; }
     if (a.a === 'auto') { seat.auto = !!a.v; this.flush(seat); return; }
     if (a.a === 'eliminate') { const p = this.room.s.players[a.pid], other = this.table.seats.get(a.pid); if (pid !== this.room.s.host || !other || p.connected) return 'You can only do that for someone who has lost their connection.'; other.link.send('concede'); return; }

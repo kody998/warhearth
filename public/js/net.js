@@ -1,5 +1,6 @@
 // Two ways to play through one interface: Online (WebSocket to the server) and Local (the engine in this tab, with practice opponents).
-import { createState, addPlayer, act, view } from '../shared/engine.js';
+import { createState, addPlayer, act, view, rolling } from '../shared/engine.js';
+import { someDie } from '../shared/dice.js';
 import { botMove } from '../shared/bot.js';
 import { prefs, savePrefs } from './store.js';
 import { dwell, hurry, paceOf, whose, stops, LINGER } from '../shared/pace.js';
@@ -9,6 +10,8 @@ export class Emitter {
   constructor() { this.defs = {}; this.view = null; this.fn = {}; this.said = {}; } on(k, f) { this.fn[k] = f; return this; } emit(k, ...a) { this.fn[k]?.(...a); }
   // Every new state comes with the words for what changed. Returns them.
   take(m) { Object.assign(this.defs, m.defs); const old = this.view, ev = m.events || []; this.view = m.view; let lines = []; if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } this.emit('state', m.view, ev, lines); return lines; }
+  // While dice are in the air, nothing else happens on the screen.
+  gate(on) { if (this.gated === on) return; this.gated = on; if (!on) this.opened?.(); }
   get pace() { return paceOf(prefs.pace); }
   // How far the screen is behind the game, and whether it's waiting for a tap on Next.
   get behind() { return this.line?.length || 0; }
@@ -29,29 +32,32 @@ export class Online extends Emitter {
     // While it waits for a tap, only news worth tapping for keeps it waiting.
     if (this.hold) { if (this.line.some(x => x.events.length)) return this.emit('queue'); this.hold = null; } if (!this.timing) this.step();
   }
+  opened() { if (this.line?.length) this.step(); }
   step(rush) {
-    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, theirs = m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = dwell(m.events, pace, letters(lines)), n = q.length;
+    // Dice are out: everything else waits. News about the roll itself still comes through.
+    if (this.gated) { clearTimeout(this.timing); this.timing = null; const q = this.line || []; while (q.length && this.view?.first) this.take(q.shift()); for (let i = q.findIndex(m => m.events.some(e => e.e === 'roll' && e.fun && e.pid === m.view.me)); i >= 0; i--) this.take(q.shift()); return; }
+    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, theirs = m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = Math.max(dwell(m.events, pace, letters(lines)), theirs && !rush && this.linger?.(m.events, m.view) || 0), n = q.length;
     if (!long || rush || document.hidden) return n ? this.step(rush) : undefined; if (pace === 'step' && lines.some(l => !l.small && l.who !== me)) { this.hold = true; if (n && q.every(x => !x.events.length)) return this.step(); this.emit('queue'); return; }
     this.timing = setTimeout(() => this.step(), Math.min(long, pace === 'step' ? 700 : 1e4) * hurry(pace, n));
   }
   next() { if (this.view?.hold) return this.act({ a: 'next' }); if (this.hold) this.step(); }
   // Straight to the present.
   skip() { if (this.view?.hold) return this.act({ a: 'next' }); if (this.line?.length) this.step(true); this.hold = null; this.emit('queue'); }
-  act(a) { if (a.a === 'r' && this.line?.length) { const n = this.line.at(-1).view.ask?.n; this.step(true); if (n !== a.n && ['ok', 'cancel', 'endTurn'].includes(a.do)) return; } if (this.ws.readyState !== 1) return this.emit('error', 'Reconnecting… try that again in a second.'); this.ws.send(JSON.stringify({ t: 'act', act: a })); }
+  act(a) { if (a.a === 'r' && this.gated) return; if (a.a === 'r' && this.line?.length) { const n = this.line.at(-1).view.ask?.n; this.step(true); if (n !== a.n && ['ok', 'cancel', 'endTurn'].includes(a.do)) return; } if (this.ws.readyState !== 1) return this.emit('error', 'Reconnecting… try that again in a second.'); this.ws.send(JSON.stringify({ t: 'act', act: a })); }
   leave() { this.dead = true; clearInterval(this.beat); document.removeEventListener('visibilitychange', this.wake); try { this.ws.send(JSON.stringify({ t: 'leave' })); } catch { /* already closed */ } this.ws.close(); savePrefs({ last: null }); }
 }
 export class Local extends Emitter {
   constructor(profile, saved) { super(); this.pid = 'me'; this.hist = []; this.mem = {}; this.s = saved || createState('SOLO'); if (!saved) { addPlayer(this.s, 'me', profile); act(this.s, 'me', { ...profile, a: 'profile' }); } this.due = 0; this.timer = setInterval(() => this.bots(), 200); this.n = this.s.order.length - 1; }
   push(events = []) { const { view: v, need } = view(this.s, 'me'), defs = {}; v.hold = this.wait; for (const d of need) if (this.s.defs[d]) defs[d] = this.s.defs[d]; return this.take({ view: structuredClone(v), defs, events }); }
   // Between its opponents' moves the game leaves time to see what they did, or waits for Next.
-  rest(events, old, lines) { const v = this.view, p = this.pace, mine = events.every(e => !LINGER[e.e] || whose(e, v, old) === 'me'); this.due = performance.now() + Math.max(mine ? 900 : p === 'fast' ? 1100 : 1500, dwell(events, mine ? 'fast' : p, letters(lines))); }
+  rest(events, old, lines) { const v = this.view, p = this.pace, mine = events.every(e => !LINGER[e.e] || whose(e, v, old) === 'me'); this.due = performance.now() + Math.max(mine ? 900 : p === 'fast' ? 1100 : 1500, dwell(events, mine ? 'fast' : p, letters(lines)), !mine && this.linger?.(events, v) || 0); }
   next() { this.wait = false; this.due = performance.now() + 250; this.push(); } skip() { this.next(); }
   act(a) {
-    if (a.a === 'next') return this.next(); this.wait = false;
-    if (a.a === 'addBot') { const id = 'b' + ++this.n, r = addPlayer(this.s, id, { name: a.name || ['Bramble', 'Old Tallow', 'Pim', 'Sorrel', 'Gant'][(this.n - 1) % 5], bot: true }); if (r.error) return this.emit('error', r.error); act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat } }); this.s.players[id].ready = true; return this.push(); }
+    if (a.a === 'next') return this.next(); this.wait = false; if (a.a === 'start') a = { a: 'start', roll: true };
+    if (a.a === 'addBot') { const id = 'b' + ++this.n, r = addPlayer(this.s, id, { name: a.name || ['Bramble', 'Old Tallow', 'Pim', 'Sorrel', 'Gant'][(this.n - 1) % 5], bot: true }); if (r.error) return this.emit('error', r.error); act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; return this.push(); }
     const r = act(this.s, 'me', a, this.hist); if (r.error) return this.emit('error', r.error, false, r.soft && a); if (a.a === 'start') this.hist.length = 0; this.after(r.events); const old = this.view; this.rest(r.events, old, this.push(r.events));
   }
   after(ev) { for (const e of [...ev]) if (e.e === 'danger' && this.s.players[e.pid].bot && !this.s.players[e.pid].out) ev.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
-  bots() { if (this.s.status !== 'playing' || this.paused || this.wait || document.hidden || performance.now() < this.due) return; for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events); const old = this.view; this.wait = this.pace === 'step' && stops(r.events, this.s); this.rest(r.events, old, this.push(r.events)); return; } }
+  bots() { if (this.s.status !== 'playing' || this.paused || document.hidden) return; if (this.s.first) { const ev = rolling(this.s); if (ev) { this.due = performance.now() + 1500; this.after(ev); this.push(ev); } return; } if (this.gated || this.wait || performance.now() < this.due) return; for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events); const old = this.view; this.wait = this.pace === 'step' && stops(r.events, this.s); this.rest(r.events, old, this.push(r.events)); return; } }
   leave() { clearInterval(this.timer); }
 }

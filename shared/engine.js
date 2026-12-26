@@ -6,6 +6,7 @@
 
 import { whyNot, triggers, effects, boosts, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
 import { paceOf } from './pace.js';
+import { DICE, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
 
 export const MAX_PLAYERS = 6;
 export const PHASES = ['Untap', 'Upkeep', 'Draw', 'Main 1', 'Combat', 'Main 2', 'End'];
@@ -48,7 +49,7 @@ export function addPlayer(s, id, { name, bot = false } = {}) {
   const used = new Set(Object.values(s.players).map(p => p.color));
   s.players[id] = {
     id, name: str(name, 24) || 'Player', bot, connected: true, color: COLORS.find(c => !used.has(c)) || COLORS[0],
-    mat: { id: 'gang' }, sleeve: 'classic', deck: null, ready: bot, keep: false, mulls: 0,
+    mat: { id: 'gang' }, sleeve: 'classic', die: 'shadow', deck: null, ready: bot, keep: false, mulls: 0,
     life: s.settings.life, poison: 0, energy: 0, experience: 0, rad: 0, cmdDmg: {}, tax: {}, out: false, peek: null, lands: 0, casts: 0, drew: 0, pool: [], todo: [],
     zones: Object.fromEntries(LISTS.map(z => [z, []])),
   };
@@ -182,7 +183,8 @@ function knockOut(s, p, why, ev) {
   if (s.monarch === p.id) s.monarch = left.includes(s.turn.active) ? s.turn.active : left[0] || null;
   if (left.length === 1 && s.order.length > 1) {
     s.winner = left[0]; s.status = 'ended'; log(s, 'wins the game!', left[0], 'win'); ev.push({ e: 'win', pid: left[0] });
-  } else if (s.turn.active === p.id && left.length) nextTurn(s, ev);
+    s.first = null;
+  } else if (!s.turn.n) { p.keep = true; if (!s.first) begin(s, ev); } else if (s.turn.active === p.id && left.length) nextTurn(s, ev);
 }
 function beginTurn(s, id, ev) {
   const p = s.players[id];
@@ -288,6 +290,7 @@ const A = {
     if (a.name != null) p.name = str(a.name, 24) || p.name;
     if (a.color && /^#[0-9a-f]{6}$/i.test(a.color)) p.color = a.color;
     if (a.sleeve && SLEEVE.test(a.sleeve)) p.sleeve = a.sleeve;
+    if (DICE.some(d => d.id === a.die)) p.die = a.die;
     if (a.mat) p.mat = a.mat.url && IMG(a.mat.url) ? { url: a.mat.url, ...(a.mat.by && { by: str(a.mat.by, 80), name: str(a.mat.name, 120) }) } : { id: str(a.mat.id, 30) };
   },
   setDeck(s, p, a) {
@@ -312,14 +315,14 @@ const A = {
     setupDecks(s); s.status = 'playing'; s.startedAt = Date.now(); shuffleArr(s.order);
     s.turn = { n: 0, active: s.order[0], phase: 0 };
     ev.push({ e: 'start', order: [...s.order] });
-    log(s, 'goes first', s.order[0], 'turn');
-    for (const id of s.order) drawN(s, s.players[id], 7, ev);
-    for (const id of s.order) if (s.players[id].bot) s.players[id].keep = true;
-    if (s.order.every(i => s.players[i].keep)) beginTurn(s, s.order[0], ev);
+    if (a.roll && s.order.length > 1) openRolls(s, null, Date.now(), rnd); else deal(s, ev);
   },
+  // The roll for the first turn: your screen shows the tray, and you throw.
+  tray(s, p) { atTray(s, p.id); },
+  throw(s, p, a, ev) { const no = throwDie(s, p.id, a.v, ev, Date.now(), rnd); if (!no) log(s, `rolls ${ev.at(-1).r} for the first turn`, p.id, 'roll'); return no; },
   toLobby(s, p) {
     if (s.host !== p.id) return 'Only the host can do that.';
-    s.status = 'lobby'; s.cards = {}; s.stack = []; s.combat = []; s.winner = null;
+    s.status = 'lobby'; s.first = null; s.cards = {}; s.stack = []; s.combat = []; s.winner = null;
     for (const q of Object.values(s.players)) { q.ready = q.bot; q.out = false; q.peek = null; q.zones = Object.fromEntries(LISTS.map(z => [z, []])); }
   },
   mulligan(s, p, a, ev) {
@@ -334,7 +337,7 @@ const A = {
     if (ids.length !== need) return `Choose ${need} card${need === 1 ? '' : 's'} to put on the bottom.`;
     ids.forEach(i => moveTo(s, s.cards[i], 'library', { pos: 'bottom' }));
     p.keep = true; log(s, `keeps ${p.zones.hand.length} cards`, p.id);
-    if (s.turn.n === 0 && s.order.every(i => s.players[i].keep)) beginTurn(s, s.order[0], ev);
+    if (s.turn.n === 0) begin(s, ev);
   },
   draw(s, p, a, ev) { const n = drawN(s, p, int(a.n, 1, 60, 1), ev); if (n) log(s, `draws ${n === 1 ? 'a card' : n + ' cards'}`, p.id); },
   drawEach(s, p, a, ev) { const n = int(a.n, 1, 20, 1); for (const id of alive(s)) if (!(a.others && id === p.id)) drawN(s, s.players[id], n, ev); log(s, `makes ${a.others ? 'each opponent' : 'everyone'} draw ${n}`, p.id); },
@@ -560,7 +563,7 @@ const A = {
     for (const t of targets) { const tp = s.players[t], c = s.cards[t]; if (tp) { setLife(s, tp, -n, ev, 'bolt'); log(s, `deals ${n} damage to ${tp.name}`, p.id, 'combat'); } else if (c?.zone === 'battlefield') { if (c.counters.loyalty) c.counters.loyalty = Math.max(0, c.counters.loyalty - n); else c.dmg = (c.dmg || 0) + n; log(s, `deals ${n} damage to ${nameOf(s, c)}`, p.id, 'combat'); } }
     checkOut(s, ev);
   },
-  roll(s, p, a, ev) { const sides = [2, 4, 6, 8, 10, 12, 20, 100].includes(+a.sides) ? +a.sides : 20, n = int(a.n, 1, 6, 1), r = Array.from({ length: n }, () => 1 + Math.floor(rnd() * sides)); ev.push({ e: 'roll', pid: p.id, sides, r }); log(s, sides === 2 ? `flips a coin: ${r.map(x => (x === 1 ? 'heads' : 'tails')).join(', ')}` : `rolls d${sides}: ${r.join(', ')}`, p.id, 'roll'); },
+  roll(s, p, a, ev) { const sides = [2, 4, 6, 8, 10, 12, 20, 100].includes(+a.sides) ? +a.sides : 20, n = int(a.n, 1, 6, 1), r = Array.from({ length: n }, () => 1 + Math.floor(rnd() * sides)); ev.push({ e: 'roll', pid: p.id, sides, r, ...(sides === 20 && { v: r.map((_, i) => (!i && tidy(a.v)) || toss(rnd, .9)) }) }); log(s, sides === 2 ? `flips a coin: ${r.map(x => (x === 1 ? 'heads' : 'tails')).join(', ')}` : `rolls d${sides}: ${r.join(', ')}`, p.id, 'roll'); },
   ping(s, p, a, ev) { ev.push({ e: 'ping', pid: p.id, iid: s.cards[a.iid] ? a.iid : null, on: s.players[a.on] ? a.on : null, x: Number(a.x) || 0, y: Number(a.y) || 0 }); },
   chat(s, p, a, ev) { const t = str(a.text, 240); if (t) { log(s, t, p.id, 'chat'); ev.push({ e: 'chat', pid: p.id, text: t }); } },
   crown(s, p, a, ev) { const k = a.kind === 'initiative' ? 'initiative' : 'monarch'; s[k] = s.players[a.pid] ? a.pid : p.id; ev.push({ e: 'crown', kind: k, pid: s[k] }); log(s, k === 'monarch' ? 'becomes the monarch' : 'takes the initiative', s[k]); },
@@ -582,9 +585,18 @@ export function visible(s, pid, c) {
   return true;
 }
 
+// Everyone draws seven once it's settled who starts.
+function deal(s, ev) { log(s, 'goes first', s.order[0], 'turn'); for (const id of s.order) if (!s.players[id].out) drawN(s, s.players[id], 7, ev); for (const p of Object.values(s.players)) if (p.bot || p.out) p.keep = true; begin(s, ev); }
+function begin(s, ev) { if (s.status === 'playing' && s.order.every(i => s.players[i].keep)) beginTurn(s, s.order.find(i => !s.players[i].out), ev); }
+// Time passes while the dice are out. Returns what happened, if anything did.
+export function rolling(s, now = Date.now()) {
+  if (!s.first) return null; const ev = []; if (s.status !== 'playing') { s.first = null; return ev; } news = []; const won = rollTick(s, ev, now, rnd); for (const e of ev) if (e.e === 'throw') log(s, `rolls ${e.r} for the first turn`, e.pid, 'roll');
+  if (won) { const i = s.order.indexOf(won); s.order = [...s.order.slice(i), ...s.order.slice(0, i)]; s.turn.active = won; deal(s, ev); flow(s, ev); news = []; } return ev.length ? ev : null;
+}
+
 const LOBBY = new Set(['profile', 'setDeck', 'ready', 'settings', 'kick', 'start', 'toLobby', 'chat', 'roll']);
 const ANY_TIME = new Set(['chat', 'roll', 'ping', 'profile', 'settings', 'toLobby']);
-const NO_UNDO = new Set(['chat', 'roll', 'ping', 'profile', 'settings', 'peek', 'fx', 'hold', 'setDeck', 'ready', 'kick', 'start', 'toLobby']);
+const NO_UNDO = new Set(['tray', 'throw', 'chat', 'roll', 'ping', 'profile', 'settings', 'peek', 'fx', 'hold', 'setDeck', 'ready', 'kick', 'start', 'toLobby']);
 
 export function act(s, pid, a, hist) {
   const ev = [], p = s.players[pid];
@@ -593,7 +605,8 @@ export function act(s, pid, a, hist) {
   const fn = Object.hasOwn(A, a?.a) && A[a.a]; if (!fn) return { events: ev, error: 'Unknown action.' };
   if (s.status === 'lobby' ? !LOBBY.has(a.a) : (LOBBY.has(a.a) && !ANY_TIME.has(a.a) && !(a.a === 'setDeck' && s.status === 'ended'))) return { events: ev, error: s.status === 'lobby' ? 'The game hasn’t started.' : 'The game is already running.' };
   if (p.out && !ANY_TIME.has(a.a)) return { events: ev, error: 'You’re out of this game, but you can still watch and chat.' };
-  if (s.status === 'playing' && s.turn.n === 0 && !['mulligan', 'keep', 'concede'].includes(a.a) && !ANY_TIME.has(a.a)) return { events: ev, error: 'Waiting for everyone to keep a hand.' };
+  if (s.status === 'playing' && s.first && !['tray', 'throw', 'concede'].includes(a.a) && !ANY_TIME.has(a.a)) return { events: ev, error: 'First, everyone rolls to see who starts.' };
+  if (s.status === 'playing' && s.turn.n === 0 && !['mulligan', 'keep', 'concede', 'tray', 'throw'].includes(a.a) && !ANY_TIME.has(a.a)) return { events: ev, error: 'Waiting for everyone to keep a hand.' };
   news = []; if (s.settings.guide !== false && !a.force && s.turn.n) { const why = whyNot(s, pid, a); if (why) return { events: ev, error: why, soft: true, a }; }
   const n0 = s.logN, was = a.a === 'resolve' && s.cards[a.iid];
   const track = hist && s.status === 'playing' && !NO_UNDO.has(a.a);
@@ -613,7 +626,7 @@ function rewind(s, pid, hist, redo) {
   const from = redo ? hist?.fwd : hist, h = from?.at(-1); if (!h) return { events: [], error: redo ? 'There’s nothing to put back.' : 'There’s nothing to take back yet.' };
   if (h.pid !== pid) return { events: [], error: redo ? `Only ${s.players[h.pid]?.name || 'the last player'} can put that back.` : `${s.players[h.pid]?.name || 'Another player'} has moved since then, so it’s too late to take yours back.` };
   from.pop(); const other = { pid, a: h.a, what: h.what, snap: snapshot(s) }; if (redo) hist.push(other); else (hist.fwd ||= []).push(other);
-  const n = s.logN, live = Object.fromEntries(Object.entries(s.players).map(([k, p]) => [k, { connected: p.connected, deck: p.deck, name: p.name, mat: p.mat, sleeve: p.sleeve }]));
+  const n = s.logN, live = Object.fromEntries(Object.entries(s.players).map(([k, p]) => [k, { connected: p.connected, deck: p.deck, name: p.name, mat: p.mat, sleeve: p.sleeve, die: p.die }]));
   Object.assign(s, structuredClone(h.snap)); s.logN = n; for (const [k, v] of Object.entries(live)) Object.assign(s.players[k], v);
   log(s, `${redo ? 'puts back' : 'takes back'}: ${h.what}`, pid, 'undo'); canBack(s, hist); return { events: [{ e: 'undo', pid, redo, what: h.what }] };
 }
@@ -633,6 +646,6 @@ export function view(s, pid) {
   }
   for (const d of [...need]) s.defs[d]?.tokens?.forEach(t => s.defs[t] && need.add(t));
   const { defs, log: l, ...rest } = s;
-  return { view: { ...rest, players, cards, log: l.slice(-120), me: pid }, need };
+  return { view: { ...rest, first: seeRolls(s.first, pid), players, cards, log: l.slice(-120), me: pid }, need };
 }
 function visTop(s, pid, iid) { return iid && s.cards[iid]?.seen?.includes(pid) ? iid : null; }

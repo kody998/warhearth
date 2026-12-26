@@ -67,25 +67,32 @@ cloth() { const m = new THREE.MeshBasicMaterial({ color: '#241b22' }), W = this.
   handPos(pid) { return this.world(pid, .5, 1.1, 1.6); }
   pilePos(pid, z, up = .2) { return this.world(pid, ...PILES[z], up); }
   // Spells wait in the air between you and the middle of the table.
-  stackAt(i = 0, n = 1) { const g = this.homeRig || this.s.goal, cam = V(0, g.d * Math.cos(g.pol), g.z + g.d * Math.sin(g.pol)), p = V(0, 1.6, 0).lerp(cam, .4 + i * .012), w = Math.min(this.cw * 1.2, (this.port ? 7 : 16) / Math.max(1, n)); p.x = (i - (n - 1) / 2) * w; return p; }
-  toMe() { return new THREE.Quaternion().setFromEuler(new THREE.Euler((this.homeRig?.pol ?? .8) - Math.PI / 2, 0, 0)); }
+  stackAt(i = 0, n = 1) {
+    const w = Math.min(this.cw * 1.2, (this.port ? 7 : 16) / Math.max(1, n)), side = (i - (n - 1) / 2) * w, f = this.watch && this.watchRig; if (f) { const a = f.az, k = f.d * Math.sin(f.pol), up = this.D * .5, p = V(f.x - Math.sin(a) * up, 1.2, f.z - Math.cos(a) * up).lerp(V(f.x + k * Math.sin(a), f.d * Math.cos(f.pol), f.z + k * Math.cos(a)), .3 + i * .012); return p.add(this.right().multiplyScalar(side)); }
+    const g = this.homeRig || this.s.goal, cam = V(0, g.d * Math.cos(g.pol), g.z + g.d * Math.sin(g.pol)), p = V(0, 1.6, 0).lerp(cam, .4 + i * .012); p.x = side; return p;
+  }
+  // Which way is right on the screen, along the table.
+  right() { const a = this.watch && this.watchRig ? this.watchRig.az : this.focus && this.focus !== 'all' ? this.seats.get(this.focus)?.a || 0 : 0; return V(Math.cos(a), 0, -Math.sin(a)); }
+  toMe() { const f = this.watch && this.watchRig, q = new THREE.Quaternion().setFromEuler(new THREE.Euler((f ? f.pol : this.homeRig?.pol ?? .8) - Math.PI / 2, 0, 0)); return f ? Y(f.az).multiply(q) : q; }
   // The action camera: when something happens out of view, look over there for a moment, then come back.
   can() { return prefs.follow !== false && !this.s.calm && !this.drag && !(this.held > this.s.t) && !this.cb.aiming?.(); }
   glance(pts, hold = 1.9) {
     if (!this.can() || this.focus === 'all' || !pts.length) return; const { w, h, pad } = this.s; if (!this.back && pts.every(p => { const q = this.s.screen(p); return q.x > w * .08 && q.x < w * .92 && q.y > pad.top * .8 && q.y < h - pad.bottom * .8; })) return;
-    const x = pts.map(p => p.x), z = pts.map(p => p.z), x0 = Math.min(...x), x1 = Math.max(...x), z0 = Math.min(...z), z1 = Math.max(...z), m = this.cw * 3.8; this.cut({ az: 0, pol: .56, d: Math.min(80, Math.max(20, this.s.fit(x1 - x0 + m, z1 - z0 + m, .56))), x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, hold);
+    const A = this.az(), c = Math.cos(A), n = Math.sin(A), x = pts.map(p => p.x * c - p.z * n), z = pts.map(p => p.x * n + p.z * c), x0 = Math.min(...x), x1 = Math.max(...x), z0 = Math.min(...z), z1 = Math.max(...z), m = this.cw * 3.8, u = (x0 + x1) / 2, w2 = (z0 + z1) / 2; this.cut({ az: A, pol: .56, d: Math.min(80, Math.max(20, this.s.fit(x1 - x0 + m, z1 - z0 + m, .56))), x: u * c + w2 * n, z: w2 * c - u * n }, hold);
   }
+  az() { return this.watch ? this.seats.get(this.watch)?.a || 0 : 0; }
   cut(g, hold) { this.back ||= { ...this.s.goal }; this.until = Math.max(this.until || 0, this.s.t + hold); this.s.look(g); }
   uncut() { if (!this.back) return; const b = this.back; this.back = null; this.until = 0; this.s.look(b); }
   skyShot(hold = 2) { if (this.can()) this.cut({ az: this.s.rig.az, pol: 1.3, d: 27, x: 0, z: 2 }, hold); }
   // Opening shot: along the hall, past the treasure, and down into your chair.
-  arrive() { this.home(true); if (this.s.calm) return; const g = { ...this.s.goal }, a = { az: -1.9, pol: 1.36, d: 33, x: 0, z: 0, fov: 40 }, t = {}, me = this.arriving = {}; this.s.anim(3.1, x => { if (this.arriving !== me) return; for (const k in g) t[k] = k in a ? a[k] + (g[k] - a[k]) * x : g[k]; Object.assign(this.s.goal, t); Object.assign(this.s.rig, t); this.s.moved = true; }, inOut).then(() => { if (this.arriving === me) this.arriving = null; }); }
+  arrive() { const f = this.watch; this.watch = null; this.home(true); if (f) { this.watch = f; this.behind(); } if (this.s.calm) return; const g = { ...this.s.goal }, a = { az: -1.9, pol: 1.36, d: 33, x: 0, z: 0, fov: 40 }, t = {}, me = this.arriving = {}; this.s.anim(3.1, x => { if (this.arriving !== me) return; for (const k in g) t[k] = k in a ? a[k] + (g[k] - a[k]) * x : g[k]; Object.assign(this.s.goal, t); Object.assign(this.s.rig, t); this.s.moved = true; }, inOut).then(() => { if (this.arriving === me) this.arriving = null; }); }
   // The side of the table an arrow or a dragged creature is over lights up in its owner's color.
   aimAt(pid) { if (this.aimed === pid) return; for (const [id, on] of [[this.aimed, 0], [pid, 1]]) { const s = id && this.seats.get(id); if (!s) continue; const u = s.edge.material.uniforms.uOn, a = u.value, b = on ? 1.7 : s.lit || 0; this.s.anim(.18, x => { u.value = a + (b - a) * x; }); if (on) this.s.pulse(this.world(id, .5, .3).x, this.world(id, .5, .3).z, .2); } this.aimed = pid || null; }
   aimView(on) { if (on) { this.uncut(); this.aimBack ||= { g: { ...this.s.goal }, f: this.focus }; this.overview(); } else if (this.aimBack) { const b = this.aimBack; this.aimBack = null; this.focus = b.f; this.s.look(b.g); } }
   // Your chair. Everyone's mat is in sight from here, and your own is closest.
   home(snap) {
-    this.back = this.aimBack = null; this.arriving = null; const { w, h } = this.s, port = this.port = w / h < .8, low = h < 480; this.focus = null; // With very little room left, your own side and the middle matter most.
+    if (this.watch) { this.watch = null; this.cb.unwatch?.(); this.restack(); }
+    this.back = this.aimBack = null; this.arriving = null; this.dial.look(0); const { w, h } = this.s, port = this.port = w / h < .8, low = h < 480; this.focus = null; // With very little room left, your own side and the middle matter most.
     const near = this.r0 + this.D + (port ? .25 : .35), tight = low && h - this.s.pad.top - this.s.pad.bottom < 175, far = tight ? -this.r0 * .9 : -(this.r0 + this.D + (port ? 4 : low ? 1.4 : 5));
     // Three ways to sit: low at the table's edge, the normal lean, or straight over the middle.
     const how = prefs.view, R = 2 * (this.r0 + this.D) + .6; this.free = false; if (how === 'top') { const pol = .14; this.homeRig = { az: 0, pol, d: Math.min(105, this.s.fit(R + (port ? -2.4 : 3), R + 1.5, pol)), x: 0, z: 0, fov: 38 }; }
@@ -93,11 +100,16 @@ cloth() { const m = new THREE.MeshBasicMaterial({ color: '#241b22' }), W = this.
     else this.homeRig = this.s.seat({ near, far, wide: this.W * (port ? 1.03 : 1.12) }, port ? .87 : low ? .94 : 1, port || low ? 58 : 48);
     this.s.look(this.homeRig, snap); this.cb.view?.(null);
   }
-  overview() { this.back = null; this.free = false; this.focus = 'all'; this.cb.view?.('all'); this.s.look({ fov: 38, az: 0, pol: .5, d: Math.min(95, this.s.fit(36, 35, .5)), x: 0, z: 0 }); }
-  focusSeat(pid) { const s = this.seats.get(pid); if (!s) return; if (s.k === 0 && !this.aimBack) return this.home(); this.back = null; this.free = false; this.focus = pid; this.cb.view?.(pid); const r = this.r0 + this.D * .5; this.s.look({ fov: 38, az: s.a, pol: .52, d: this.s.fit(this.W * 1.05, this.D * 1.15, .52), x: Math.sin(s.a) * r, z: Math.cos(s.a) * r }); }
+  overview() { this.dial.look(0); this.back = null; this.free = false; this.focus = 'all'; this.cb.view?.('all'); this.s.look({ fov: 38, az: 0, pol: .5, d: Math.min(95, this.s.fit(36, 35, .5)), x: 0, z: 0 }); }
+  focusSeat(pid) { const s = this.seats.get(pid); if (!s) return; if (s.k === 0 && !this.aimBack) return this.home(); this.back = null; this.free = false; this.focus = pid; this.dial.look(s.a); this.cb.view?.(pid); const r = this.r0 + this.D * .5; this.s.look({ fov: 38, az: s.a, pol: .52, d: this.s.fit(this.W * 1.05, this.D * 1.15, .52), x: Math.sin(s.a) * r, z: Math.cos(s.a) * r }); }
   // The interface changed size around the table: keep the same view, framed for the new room. A view you set by hand is left alone.
   refit() { if (!this.view || this.free) return; if (this.back) { const g = { ...this.s.goal }, u = this.until; this.relook(); this.back = { ...this.s.goal }; this.until = u; Object.assign(this.s.goal, g); } else if (!this.aimBack && !this.arriving) this.relook(); }
-  relook() { if (!this.view) return; if (this.focus === 'all') this.overview(); else if (this.focus) this.focusSeat(this.focus); else this.home(); }
+  relook() { if (!this.view) return; if (this.focus === 'all') this.overview(); else if (this.focus) this.focusSeat(this.focus); else if (this.watch) this.behind(); else this.home(); }
+  // Following somebody's turn: the camera stands behind their chair, with the middle of the table still in the picture. Your own seat stays yours.
+  follow(pid) { if ((pid || null) === (this.watch || null)) return; this.watch = pid || null; if (!this.focus && !this.aimBack) this.relook(); this.restack(); }
+  behind() { const s = this.seats.get(this.watch); if (!s) return; this.back = null; this.free = false; this.arriving = null; const { w, h } = this.s, port = w / h < .8, low = h < 480, r = this.r0 + this.D * (port ? .47 : .4), pol = port ? .52 : .66; this.watchRig = { fov: 38, az: s.a, pol, d: this.s.fit(this.W * (port ? 1.04 : 1.1), this.D * (port ? 1.5 : low ? 1.3 : 1.42), pol), x: Math.sin(s.a) * r, z: Math.cos(s.a) * r }; this.cb.view?.(null); this.dial.look(s.a); this.s.look(this.watchRig); }
+  // Waiting spells turn to face the new view.
+  restack() { if (!this.view) return; for (const i of this.view.stack) { const m = this.cards.get(i), c = this.view.cards[i], g = m && c && this.slot(c); if (g) { Object.assign(m.userData.goal, g); this.glide(m, m.userData.goal, .6); } } }
 
   // ---- syncing with the game
   slot(c) { // where a card belongs right now
@@ -149,7 +161,7 @@ cloth() { const m = new THREE.MeshBasicMaterial({ color: '#241b22' }), W = this.
   play(events, old, claimed) {
     const look = [], own = i => this.posOf(i), spot = i => { const c = old.cards[i]; return c?.zone === 'battlefield' ? this.world(c.ctrl, c.x, c.y, .3) : null; }; let wide = false;
     for (const e of events) { if (e.e === 'fx') look.push(...e.targets.map(own)); else if (e.e === 'move' && ['destroy', 'exile', 'bounce', 'sacrifice', 'reanimate'].includes(e.how)) look.push(spot(e.iid) || (this.cards.has(e.iid) ? own(e.iid) : null)); else if (e.e === 'attack') e.list.forEach(x => look.push(own(x.iid), own(x.target))); else if (e.e === 'combat') e.hits.forEach(x => look.push(own(x.iid), own(x.blocks[0] || x.target))); else if (e.e === 'resolve' && e.commander) look.push(this.world(e.pid, .45, .3, .3));  else if (e.e === 'crown') look.push(this.world(e.pid, .1, 0, .3)); else if (e.e === 'wipe') wide = e.e; }
-    if (wide && this.can() && this.focus !== 'all') this.cut({ az: 0, pol: .56, d: Math.min(90, this.s.fit(33, 32, .56)), x: 0, z: 0 }, 2.4); else if (!events.some(e => e.e === 'out' || e.e === 'win')) this.glance(look.filter(Boolean), events.some(e => e.e === 'combat') ? 2.4 : 1.9);
+    if (wide && this.can() && this.focus !== 'all') this.cut({ az: this.az(), pol: .56, d: Math.min(90, this.s.fit(33, 32, .56)), x: 0, z: 0 }, 2.4); else if (!events.some(e => e.e === 'out' || e.e === 'win')) this.glance(look.filter(Boolean), events.some(e => e.e === 'combat') ? 2.4 : 1.9);
     const v = this.view, fx = this.fx, me = v.me; let di = 0;
     for (const e of events) {
       const c = v.cards[e.iid] || old.cards[e.iid], def = c && this.defs[c.def], col = def ? colorOf(def) : 'C', m = this.cards.get(e.iid);
@@ -187,7 +199,7 @@ cloth() { const m = new THREE.MeshBasicMaterial({ color: '#241b22' }), W = this.
           }); this.s.wait(t + 1.2).then(() => { if (this.struck === T) this.struck = null; }); break; }
         case 'fx': this.fxEvent(e, col); break;
         case 'turn': { const mine = e.pid === me; sfx(mine ? 'mine' : 'turn'); const c2 = v.players[e.pid].color; fx.ring(this.world(e.pid, .5, .5, .08), { color: c2, r: this.W * .62, dur: 1.1 }); fx.burst(this.world(e.pid, .5, .02, .2), { color: c2, n: 60, speed: 2.4, up: 2, grav: -1, dur: 1.5, r: this.W * .4 }); this.cb.turn?.(e); break; }
-        case 'roll': fx.dice(e.sides, e.r, v.players[e.pid].color, e.pid === me ? this.world(me, .42, -.12, 0) : V(0, 0, 4.4)); break;
+        case 'roll': if (e.sides !== 20 || !e.v) fx.dice(e.sides, e.r, v.players[e.pid].color, e.pid === me ? this.world(me, .42, -.12, 0) : V(0, 0, 4.4)); break;
         case 'crown': fx.beam(this.world(e.pid, .06, -.08, 0), { color: 'M', r: 1.1, h: 14, dur: 1.6 }); fx.burst(this.world(e.pid, .06, -.08, .8), { color: 'M', n: 60, kind: 1, speed: 4 }); sfx('mine'); break;
         case 'day': this.skyShot(2.6); this.s.anim(1.8, x => this.s.night(e.v === 'night' ? x : 1 - x)); sfx(e.v === 'night' ? 'dark' : 'heal'); break;
         case 'hold': fx.ring(this.stackAt().add(V(0, 0, .1)), { color: v.players[e.pid].color, r: 3, mode: 1, face: true, dur: 1.2 }); sfx('hold'); break;
@@ -246,7 +258,7 @@ cloth() { const m = new THREE.MeshBasicMaterial({ color: '#241b22' }), W = this.
   flashSeat(pid) { const s = this.seats.get(pid); if (!s || !s.mat.material.map) return; const k = this.view.players[pid].out ? .25 : .8; this.s.anim(.6, x => { s.mat.material.color.setRGB(k + (1.5 - k) * (1 - x), k * (.35 + .65 * x), k * (.3 + .7 * x)); }); }
   moved(e, m, old, claimed, col, delay) {
     const fx = this.fx, f = e.from, big = 1; const start = m ? null : f.zone === 'hand' ? this.handPos(f.owner) : PILES[f.zone] ? this.pilePos(f.owner, f.zone, .4) : V(0, 2, 0);
-    if (e.to === 'battlefield') { claimed.set(e.iid, (m2, g) => { if (start) { m2.position.copy(start); m2.quaternion.copy(g.q); } if (e.how === 'reanimate' || f.zone === 'graveyard') { sfx('dark'); m2.position.copy(g.p).setY(-1.4); fx.ring(g.p.clone().setY(.09), { color: 'B', r: this.ch * 1.3, mode: 3, dur: 1.4 }); fx.stream(this.pilePos(f.owner, 'graveyard'), g.p, { color: 'B', n: 50, dur: .9 }); fx.beam(g.p.clone().setY(0), { color: 'B', r: this.cw * .8, h: 8 }); this.glide(m2, g, .95, 1.6, back, .25); } else this.glide(m2, g, .42, 1.2, easeOut, delay).then(() => this.land(g.p, e.type, col)); }); return; }
+    if (e.to === 'battlefield') { claimed.set(e.iid, (m2, g) => { const late = this.cb.late?.(e.iid); if (late) { const id = m2.userData.mv = Math.random(); m2.visible = false; m2.position.copy(g.p); m2.quaternion.copy(g.q); this.sc(m2, g.s); this.s.wait(late).then(() => { m2.visible = true; if (m2.userData.mv !== id) return; m2.position.y = g.p.y + 1.6; this.glide(m2, g, .16, .01, easeIn).then(() => this.land(g.p, e.type, col)); }); return; } if (start) { m2.position.copy(start); m2.quaternion.copy(g.q); } if (e.how === 'reanimate' || f.zone === 'graveyard') { sfx('dark'); m2.position.copy(g.p).setY(-1.4); fx.ring(g.p.clone().setY(.09), { color: 'B', r: this.ch * 1.3, mode: 3, dur: 1.4 }); fx.stream(this.pilePos(f.owner, 'graveyard'), g.p, { color: 'B', n: 50, dur: .9 }); fx.beam(g.p.clone().setY(0), { color: 'B', r: this.cw * .8, h: 8 }); this.glide(m2, g, .95, 1.6, back, .25); } else this.glide(m2, g, .42, 1.2, easeOut, delay).then(() => this.land(g.p, e.type, col)); }); return; }
     if (!m) { // from a hand or library to a pile
       if (e.to === 'graveyard' && this.view.cards[e.iid]) { claimed.set(e.iid, (m2, g) => { m2.position.copy(start); m2.quaternion.copy(g.q); this.glide(m2, g, .5, 1.6, inOut, delay); }); sfx('draw'); fx.burst(start, { color: 'B', n: 16, speed: 2, grav: 1, dur: .8, kind: 2 }); } return;
     }
