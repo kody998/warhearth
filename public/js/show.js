@@ -53,6 +53,6 @@ export function herald(g, d, p, img, tint) { const e = h('div.cmdshow', { style:
 // ---- the feel of every button: a tick as you pass over it, a latch as you press it
 let over = null;
 export function feel() {
-  addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest?.('button,.mcard,a.btn,summary'); if (b === over) return; over = b; if (!b || b.disabled) return; audio.sfx(b.matches('.hc,.gc,.dtile,.mcard,.mat,.cth') ? 'hover' : 'tick'); }, { passive: true });
-  addEventListener('pointerdown', e => { const b = e.target.closest?.('button,.mcard'); if (!b || b.disabled || b.matches('.hc')) return; audio.sfx(b.matches('.go') && b.closest('.turnbox,.over,.fallen,.lfoot,.mull') ? 'great' : 'press'); }, { passive: true, capture: true });
+  addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const b = e.target.closest?.('button,a.btn,summary'); if (b === over) return; over = b; if (!b || b.disabled) return; audio.sfx(b.matches('.hc,.gc,.tile,.plate,.drw,.mat,.cth') ? 'hover' : 'tick'); }, { passive: true });
+  addEventListener('pointerdown', e => { const b = e.target.closest?.('button'); if (!b || b.disabled || b.matches('.hc')) return; audio.sfx(b.matches('.go') && b.closest('.turnbox,.over,.fallen,.lgo,.mull') || b.matches('.plate') ? 'great' : 'press'); }, { passive: true, capture: true });
 }

@@ -1,14 +1,12 @@
 // The table while the rules engine is in charge. It shows what you may do, asks the questions the cards ask,
 // and sends back your choices. Everything else about the table is the same as Game.
 import { h, $, btn, ibtn, toast, sheet, ask, cost, icon, rich } from './ui.js';
-import { Game, STEPS as PARTS, small } from './hud.js';
+import { Game, small } from './hud.js';
 import { cardImg, backImg } from './art.js';
-import { prefs, savePrefs } from './store.js';
+import { gameMenu, tog } from './menu.js';
 import * as audio from './audio.js';
-import { soundPanel } from './sound.js';
 import * as cmdr from './cmdr.js';
 import { whyNot, has } from '../shared/rules.js';
-import { paceSet, callSet } from './crier.js';
 const coarse = () => matchMedia('(pointer:coarse)').matches, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The engine's wording, tidied: "1 card(s)" becomes "1 card", and a phase name on a line of its own goes, since the turn box shows it.
 export const tidy = t => String(t || '').replace(/^(?:Cleanup|Upkeep|Draw|Main|Combat|End)[\w ,]* (?:Phase|Step)\s*\n+/i, '').replace(/\b(\d+|an?|one) ((?:more |other |target )?[\w'’-]+)\(s\)/gi, (_, n, w) => `${n} ${w}${/^(1|an?|one)$/i.test(n) ? '' : 's'}`).replace(/\(s\)/g, 's').replace(/ - /g, ': ').replace(/\.\.\./g, '…');
@@ -206,11 +204,8 @@ export class RuledGame extends Game {
   over(pid) { if (!this.net.lesson) super.over(pid); }
 
   // ---- menu and keys
-  menu() {
-    if (this.net.lesson) return this.coach?.chapters();
-    const a = this.ask, v = this.view, tog = (l, id, on, f) => h('label.tog', h('span', l), h('input', { type: 'checkbox', id, checked: on, onchange: e => f(e.target.checked) })), q = h('div.seg', ...[['', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String((prefs.quality || '') === k), onclick: e => { savePrefs({ quality: k || undefined, noGlow: false }); if (k) this.stage.setQuality(k); [...q.children].forEach(x => x.setAttribute('aria-pressed', x === e.currentTarget)); } }, l)));
-    const s = sheet('Menu', h('div.list', btn('How to play', 'eye', () => { s.close(); this.how(); }, 'wide'), paceSet(this), callSet(), btn('What happened so far', 'eye', () => { s.close(); this.crier.recap(); }, 'wide'), soundPanel(), h('h3', 'Your view'), this.viewSet(), h('h3', 'Table'), tog('Camera follows the action', 'set-follow', prefs.follow !== false, x => savePrefs({ follow: x })), tog('Skip moments when I can’t do anything', 'set-auto', a.auto !== false, x => this.net.act({ a: 'auto', v: x })), !this.my.out && btn('When to stop and ask me', 'flag', () => { s.close(); this.stops(); }, 'wide'), h('h3', 'Graphics'), q, document.fullscreenEnabled && btn('Full screen', 'full', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); s.close(); }, 'wide'), !coarse() && btn('Keyboard shortcuts', 'star', () => { s.close(); this.help(); }, 'wide'), v.host === v.me && btn('End game and return to lobby', 'shuffle', async () => { s.close(); if (await ask('End this game for everyone?', { ok: 'End game', bad: true })) this.net.act({ a: 'toLobby' }); }, 'wide'), btn('Leave the table', 'home', async () => { s.close(); if (await ask('Leave the table?', { text: this.my.out || v.status !== 'playing' ? '' : 'You’ll concede this game.', ok: 'Leave', bad: true })) this.onleave(); }, 'wide bad')));
-  }
+  menu() { if (this.net.lesson) return this.coach?.chapters(); gameMenu(this, { leave: this.my.out || this.view.status !== 'playing' ? '' : 'You’ll concede this game.' }); }
+  tableSet() { return [h('h3', 'Your turn'), tog('Skip moments when I can’t do anything', 'set-auto', this.ask.auto !== false, x => this.net.act({ a: 'auto', v: x })), !this.my.out && btn('When to stop and ask me', 'flag', () => this.stops(), 'wide')]; }
   stops() {
     const st = this.ask.stops || { mine: [], other: [] }, now = { true: new Set(st.mine), false: new Set(st.other) }, row = (mine, list) => h('div.stops', list.map(([k, l]) => h('button.btn', { type: 'button', class: now[mine].has(k) ? 'on' : '', 'aria-pressed': String(now[mine].has(k)), onclick: e => { now[mine].has(k) ? now[mine].delete(k) : now[mine].add(k); e.currentTarget.classList.toggle('on', now[mine].has(k)); e.currentTarget.setAttribute('aria-pressed', String(now[mine].has(k))); this.r({ do: 'stops', mine, phases: [...now[mine]] }); } }, l)));
     sheet('When to stop and ask me', [h('p.dim', 'The game always stops when a spell or ability goes on the stack. Choose the other moments here.'), h('h3', 'On my turn'), row(true, STEPS), h('h3', 'On other players’ turns'), row(false, STEPS)]);
