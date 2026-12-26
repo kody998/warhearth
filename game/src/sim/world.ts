@@ -91,16 +91,16 @@ export class World {
   }
   /** Advances one bullet a tick: gravity, soldiers, then walls, with penetration through thin cover. */
   private fly(b: Bullet): boolean {
-    const w = WEAPONS[b.w]; b.life -= TICK; b.v.y -= w.drop * TICK; let left = TICK, guard = 0;
+    const w = WEAPONS[b.w]; b.life -= TICK; b.v.y -= w.drop * TICK; let left = TICK, guard = 0; let seg0: Extract<SimEvent, { type: 'path' }> | null = null; const stop = () => { if (seg0) seg0.end = true; return false; };
     while (left > 1e-7 && guard++ < 6) {
       const sp = len(b.v), d = mul(b.v, 1 / sp), max = sp * left, wall = this.col.cast(b.p, d, max, false); let t = wall ? wall.t : max, who: Soldier | null = null, part: 'head' | 'torso' | 'limb' = 'torso'; const seg = mul(d, t);
       let bt = 2; for (const o of this.soldiers) { if (!o.alive || o.id === b.who || b.hit.has(o.id) || o.team === this.soldiers[b.who].team) continue; const cx = o.pos.x - b.p.x, cz = o.pos.z - b.p.z, along = cx * d.x + cz * d.z; if (along < -1.5 || along > t + 1.5 || Math.hypot(cx - d.x * along, cz - d.z * along) > 1.4) continue; for (const h of o.hitboxes()) { const k = segCapsule(b.p, seg, h.a, h.b, h.r); if (k >= 0 && k < bt) { bt = k; who = o; part = h.part; } } }
-      if (who) t *= bt; const to = mad(b.p, d, t), end = !who && !wall && b.life <= 0; this.emit({ type: 'path', id: b.id, who: b.who, weapon: b.w, from: { ...b.p }, to, first: b.first, end }); b.first = false; b.dist += t; left -= t / sp; b.p = to;
-      if (who) { const mult = part === 'head' ? w.head : part === 'limb' ? w.limb : 1; b.hit.add(who.id); this.hurt(who, this.soldiers[b.who], damageAt(w, b.dist) * mult * b.dmg, part, to, d, b.w, b.wall); this.emit({ type: 'impact', pos: to, normal: mul(d, -1), dir: d, surface: 'flesh', weapon: b.w, exit: false }); b.dmg *= .55; if (++b.pens > 2 || w.pen < .2) return false; b.p = mad(to, d, .02); continue; }
-      if (!wall) return b.life > 0 && b.p.y > -2;
-      this.emit({ type: 'impact', pos: to, normal: wall.n, dir: d, surface: wall.surface, weapon: b.w, exit: false }); const max2 = w.pen * PEN[wall.surface]; const depth = b.pens < 3 ? this.col.exitDepth(wall.collider, to, d, max2) : -1; if (depth < 0) return false;
+      if (who) t *= bt; const to = mad(b.p, d, t), ev = { type: 'path' as const, id: b.id, who: b.who, weapon: b.w, from: { ...b.p }, to, first: b.first, end: false }; this.emit(seg0 = ev); b.first = false; b.dist += t; left -= t / sp; b.p = to;
+      if (who) { const mult = part === 'head' ? w.head : part === 'limb' ? w.limb : 1; b.hit.add(who.id); this.hurt(who, this.soldiers[b.who], damageAt(w, b.dist) * mult * b.dmg, part, to, d, b.w, b.wall); this.emit({ type: 'impact', pos: to, normal: mul(d, -1), dir: d, surface: 'flesh', weapon: b.w, exit: false }); b.dmg *= .55; if (++b.pens > 2 || w.pen < .2) return stop(); b.p = mad(to, d, .02); continue; }
+      if (!wall) return b.life > 0 && b.p.y > -2 || stop();
+      this.emit({ type: 'impact', pos: to, normal: wall.n, dir: d, surface: wall.surface, weapon: b.w, exit: false }); const max2 = w.pen * PEN[wall.surface]; const depth = b.pens < 3 ? this.col.exitDepth(wall.collider, to, d, max2) : -1; if (depth < 0) return stop();
       const out = mad(to, d, depth + .012); this.emit({ type: 'impact', pos: out, normal: d, dir: d, surface: wall.surface, weapon: b.w, exit: true }); b.p = mad(out, d, .01); b.dmg *= .92 - .55 * depth / max2; b.v = mul(b.v, .85); b.pens++; b.wall = true;
-    } return b.life > 0;
+    } return b.life > 0 || stop();
   }
   private melee(s: Soldier) { let best: Soldier | null = null, bd = 2.1; const f = dirFrom(s.yaw, 0); for (const o of this.soldiers) if (o.alive && o.team !== s.team) { const d = sub(o.pos, s.pos), l = Math.hypot(d.x, d.z); if (l < bd && Math.abs(d.y) < 1.4 && (d.x * f.x + d.z * f.z) / (l || 1) > .55 && !this.col.blocked(s.eye(), add(o.pos, v3(0, 1, 0)))) { best = o; bd = l; } } this.emit({ type: 'melee', who: s.id, hit: !!best }); if (best) this.hurt(best, s, 100, 'torso', add(best.pos, v3(0, 1.2, 0)), f, 'melee', false); }
   hurt(s: Soldier, by: Soldier, dmg: number, part: 'head' | 'torso' | 'limb', pos: V3, dir: V3, weapon: WeaponId | 'melee', wall: boolean) {

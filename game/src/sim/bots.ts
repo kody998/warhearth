@@ -1,12 +1,12 @@
 import { type V3, v3, add, sub, mad, dist, dist2d, clamp, lerp, wrap, approach, anglesTo, dirFrom, dot, norm, type Rng } from './math';
 import { type World, TICK } from './world'; import { Nav } from './nav'; import type { Soldier } from './soldier'; import { BTN, type SimEvent } from './types'; import type { Poi } from './map';
-export interface Skill { react: number; err0: number; errMin: number; settle: number; turn: number; fov: number; sight: number; burst: number; comp: number }
+export interface Skill { name: string; react: number; err0: number; errMin: number; settle: number; turn: number; fov: number; sight: number; burst: number; comp: number }
 /** Recruit → Elite. Reaction in seconds, aim error in degrees. */
 export const SKILLS: Skill[] = [
-  { react: .62, err0: 8.5, errMin: 1.7, settle: 1.1, turn: 4.2, fov: 1.0, sight: 55, burst: .6, comp: .45 },
-  { react: .42, err0: 6.2, errMin: 1.05, settle: 1.7, turn: 5.6, fov: 1.15, sight: 75, burst: .8, comp: .65 },
-  { react: .3, err0: 4.6, errMin: .68, settle: 2.5, turn: 7.5, fov: 1.25, sight: 95, burst: 1, comp: .8 },
-  { react: .2, err0: 3.2, errMin: .42, settle: 3.6, turn: 10, fov: 1.35, sight: 120, burst: 1.15, comp: .92 },
+  { name: 'Recruit', react: .62, err0: 8.5, errMin: 1.7, settle: 1.1, turn: 4.2, fov: 1.0, sight: 55, burst: .6, comp: .45 },
+  { name: 'Regular', react: .42, err0: 6.2, errMin: 1.05, settle: 1.7, turn: 5.6, fov: 1.15, sight: 75, burst: .8, comp: .65 },
+  { name: 'Veteran', react: .3, err0: 4.6, errMin: .68, settle: 2.5, turn: 7.5, fov: 1.25, sight: 95, burst: 1, comp: .8 },
+  { name: 'Elite', react: .2, err0: 3.2, errMin: .42, settle: 3.6, turn: 10, fov: 1.35, sight: 120, burst: 1.15, comp: .92 },
 ];
 interface Memory { aware: number; seen: number; visible: boolean; pos: V3; vel: V3; head: boolean }
 const laneOf = (z: number) => z < -10.5 ? 0 : z > 9.5 ? 2 : 1;

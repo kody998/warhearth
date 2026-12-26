@@ -19,4 +19,4 @@ export function facesOf(map: MapData): { faces: Face[]; width: number; height: n
 /** Irradiance probe lattice, metres. Points sit on whole metres so wall centres land inside walls and get filtered out. */
 export const PROBES = { x0: -47, y0: .3, z0: -33, nx: 95, ny: 11, nz: 67, dx: 1, dy: .95, dz: 1 };
 /** Scene light in one place, shared by the bake and the live sun. Radiometric units are arbitrary but consistent. */
-export const LIGHT = { sunDir: (() => { const e = 24 * Math.PI / 180, h = Math.hypot(.55, .72); return { x: -.55 / h * Math.cos(e), y: Math.sin(e), z: .72 / h * Math.cos(e) }; })(), sun: [10.5, 7.6, 4.7] as [number, number, number], lamp: 1.15, skyGain: .9 };
+export const LIGHT = { sunDir: (() => { const e = 24 * Math.PI / 180, h = Math.hypot(.55, .72); return { x: -.55 / h * Math.cos(e), y: Math.sin(e), z: .72 / h * Math.cos(e) }; })(), sun: [10.5, 8.1, 5.7] as [number, number, number], lamp: 1.15, skyGain: 1 };
