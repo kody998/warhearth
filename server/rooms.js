@@ -16,7 +16,7 @@ const TABLES = Number(process.env.RULES_TABLES) || Math.min(8, Math.max(1, Math.
 // How the latest enforced game's start went, step by step, so a slow or failing host can be understood from outside. No names in it.
 export let lastStart = null; const mb = n => Math.round(n / 2 ** 20);
 const note = (g, t, e) => { lastStart = { ok: !e, seconds: (Date.now() - t) / 1000, engine: g.up, heap: g.engine?.memory, steps: g.table?.steps, error: e?.message }; };
-export const machine = () => ({ limit: Math.round(MEMORY), total: mb(totalmem()), free: mb(freemem()), node: mb(process.memoryUsage().rss), cpus: availableParallelism(), tables: TABLES, running });
+export const machine = () => ({ limit: Math.round(MEMORY), total: mb(totalmem()), free: mb(freemem()), node: mb(process.memoryUsage().rss), cpus: availableParallelism(), tables: TABLES, running, played: [...rooms.values()].filter(r => r.rules && r.socks.size).length }); // running: games open. played: the ones somebody is sitting at right now.
 export async function initRooms(dataDir) {
   dir = join(dataDir, 'rooms'); await mkdir(dir, { recursive: true });
   for (const f of await readdir(dir)) if (Date.now() - (await stat(join(dir, f))).mtimeMs > 3 * 864e5) await unlink(join(dir, f)).catch(() => {});
