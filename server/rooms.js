@@ -63,6 +63,8 @@ class Room {
     if (a.a === 'start') this.hist.length = 0;
     this.after(r.events); this.send(r.events);
   }
+  // Everyone pressed Leave, so nobody is coming back. A dropped connection doesn't count: a phone may just have locked.
+  gone() { return Object.values(this.s.players).every(p => p.bot || this.quit?.has(p.id)); }
   after(events) { for (const e of [...events]) if (e.e === 'danger' && this.s.players[e.pid]?.bot && !this.s.players[e.pid].out) events.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
   bots() { // practice opponents only move while someone is watching
     if (this.rules || !this.socks.size || this.s.status !== 'playing') return;
@@ -88,7 +90,7 @@ export async function onSocket(ws) {
       if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); return r.send();
     }
     if (m.t === 'act' && room) { const e = room.act(pid, m.act); if (e?.soft) ws.send(JSON.stringify({ t: 'error', message: e.error, soft: true, act: e.a })); else if (e) err(e); }
-    if (m.t === 'leave' && room) { if (room.rules && room.s.status === 'playing') room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); if (!room.socks.size) room.left = Date.now(); room.send(); room = null; }
+    if (m.t === 'leave' && room) { if (room.rules && room.s.status === 'playing') room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); (room.quit ||= new Set()).add(pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); if (!room.socks.size) room.left = room.gone() ? 0 : Date.now(); room.send(); room = null; }
   });
   ws.on('close', () => { clearInterval(refill); if (!room) return; room.socks.delete(ws); if (!room.socks.size) room.left = Date.now(); if (![...room.socks.values()].includes(pid) && room.s.players[pid]) { room.s.players[pid].connected = false; room.send(); } });
   ws.on('error', () => {});
