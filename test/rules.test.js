@@ -5,7 +5,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Names } from '../server/rules/names.js';
-import { arrange } from '../server/rules/layout.js';
+import { arrange } from '../shared/layout.js';
 import { deckText, engineName, loadNames, unknownCards } from '../server/rules/table.js';
 import { Mirror } from '../server/rules/mirror.js';
 import { friendly } from '../server/rooms.js';
