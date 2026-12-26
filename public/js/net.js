@@ -20,9 +20,9 @@ export class Emitter {
 export class Online extends Emitter {
   constructor(code, profile) { super(); this.code = code; this.profile = profile; this.online = true; this.tries = 0; this.open(); this.wake = () => { if (document.visibilityState === 'visible' && this.ws.readyState > 1 && !this.dead) this.open(); }; document.addEventListener('visibilitychange', this.wake); this.beat = setInterval(() => { if (this.ws.readyState === 1) this.ws.send('{"t":"ping"}'); }, BEAT); }
   open() {
-    clearTimeout(this.timer); const ws = this.ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws'), key = 'seat:' + this.code;
+    clearTimeout(this.timer); const ws = this.ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws'), key = 'seat:' + this.code; ws.binaryType = 'arraybuffer';
     ws.onopen = () => ws.send(JSON.stringify({ t: 'join', code: this.code, token: prefs[key], name: this.profile.name, profile: this.profile }));
-    ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'joined') { this.tries = 0; this.pid = m.pid; this.defs = {}; savePrefs({ [key]: m.token, last: this.code }); this.emit('link', true); } else if (m.t === 'state') this.arrive(m); else if (m.t === 'note') this.emit('note', m.message, m.kind); else if (m.t === 'error') { if (m.fatal) this.dead = true; this.emit('error', m.message, m.fatal, m.soft && m.act); } };
+    ws.onmessage = e => { if (typeof e.data !== 'string') return this.emit('sound', new Uint8Array(e.data)); const m = JSON.parse(e.data); if (m.t === 'joined') { this.tries = 0; this.pid = m.pid; this.defs = {}; savePrefs({ [key]: m.token, last: this.code }); this.emit('link', true); } else if (m.t === 'state') this.arrive(m); else if (m.t === 'voice') this.emit('voice', m); else if (m.t === 'note') this.emit('note', m.message, m.kind); else if (m.t === 'error') { if (m.fatal) this.dead = true; this.emit('error', m.message, m.fatal, m.soft && m.act); } };
     ws.onclose = () => { if (this.dead || ws !== this.ws) return; this.emit('link', false); this.timer = setTimeout(() => this.open(), Math.min(8000, 600 * 2 ** this.tries++)); };
   }
   // Rules games send only what changed, and are played back at a pace people can follow.
@@ -44,6 +44,9 @@ export class Online extends Emitter {
   // Straight to the present.
   skip() { if (this.view?.hold) return this.act({ a: 'next' }); if (this.line?.length) this.step(true); this.hold = null; this.emit('queue'); }
   act(a) { if (a.a === 'r' && this.gated) return; if (a.a === 'r' && this.line?.length) { const n = this.line.at(-1).view.ask?.n; this.step(true); if (n !== a.n && ['ok', 'cancel', 'endTurn'].includes(a.do)) return; } if (this.ws.readyState !== 1) return this.emit('error', 'Reconnecting… try that again in a second.'); this.ws.send(JSON.stringify({ t: 'act', act: a })); }
+  // Voice chat: a word about it, and the sound itself. On a line that can't keep up, sound is dropped, never queued.
+  say(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
+  raw(b) { if (this.ws.readyState === 1 && this.ws.bufferedAmount < 6000) this.ws.send(b); }
   leave() { this.dead = true; clearInterval(this.beat); document.removeEventListener('visibilitychange', this.wake); try { this.ws.send(JSON.stringify({ t: 'leave' })); } catch { /* already closed */ } this.ws.close(); savePrefs({ last: null }); }
 }
 export class Local extends Emitter {

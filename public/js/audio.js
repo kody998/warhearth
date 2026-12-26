@@ -7,6 +7,8 @@ export const volume = { music: prefs.vol?.music ?? .55, sfx: prefs.vol?.sfx ?? .
 const ramp = (g, v, s = .05) => { const t = ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(v, t + s); };
 export function setMuted(v) { muted = v; savePrefs({ muted: v }); if (!ctx) return; ramp(out, v ? 0 : 1); if (v) now?.el.pause(); else if (now) now.el.play().catch(() => {}); else play(); }
 export function setVolume(kind, v) { volume[kind] = Math.min(1, Math.max(0, v)); savePrefs({ vol: { ...volume } }); if (!ctx) return; ramp(kind === 'music' ? tune : fx, kind === 'music' ? volume.music * .7 : volume.sfx); if (kind === 'music') { if (!v) now?.el.pause(); else if (now?.el.paused && !muted) now.el.play().catch(() => {}); else if (!now) play(); } }
+// Friends come first: while someone talks in voice chat, the music and the effects step back.
+let low = false; export function duck(v) { if (low === v) return; low = v; if (!ctx) return; ramp(tune, volume.music * .7 * (v ? .32 : 1), v ? .12 : .9); ramp(fx, volume.sfx * (v ? .55 : 1), v ? .12 : .6); }
 // Browsers only allow sound after a touch or a click, so this runs on the first one.
 export function unlock() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); if (!now) play(); return; } const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return; try { ctx = new A(); } catch { return; }
