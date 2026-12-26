@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createState, addPlayer, removePlayer, act, view, uid, log, rolling } from '../shared/engine.js';
 import { someDie } from '../shared/dice.js';
 import { botMove, botName } from '../shared/bot.js';
-import { dwell, paceOf, stops } from '../shared/pace.js';
+import { dwell, paceOf, stops, mixing } from '../shared/pace.js';
 import { MEMORY } from './rules/engine.js';
 import { totalmem, freemem, availableParallelism } from 'node:os';
 import { RulesGame, rulesOn } from './rules/game.js';
@@ -72,7 +72,7 @@ class Room {
     if (this.s.first && this.s.status === 'playing' && this.socks.size) { if (this.rules) return this.rules.rolling(); const ev = rolling(this.s); if (ev) { this.due = Date.now() + 1500; this.after(ev); this.send(ev); } return; }
     if (this.rules || !this.socks.size || this.s.status !== 'playing' || this.wait || Date.now() < this.due) return;
     for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events);
-      const pace = paceOf(this.s.settings.pace); this.wait = pace === 'step' && stops(r.events, this.s); this.due = Date.now() + Math.max(pace === 'fast' ? 1100 : 1500, dwell(r.events, pace, 60)); this.send(r.events); return; }
+      const pace = paceOf(this.s.settings.pace); this.wait = pace === 'step' && stops(r.events, this.s); this.due = Date.now() + Math.max(pace === 'fast' ? 1100 : 1500, dwell(r.events, pace, 60), mixing(r.events, pace, null, this.s.turn.n)); this.send(r.events); return; }
   }
 }
 export function createRoom() { let code; do code = Array.from({ length: 5 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); while (rooms.has(code)); const r = new Room(code, createState(code)); rooms.set(code, r); return r; }

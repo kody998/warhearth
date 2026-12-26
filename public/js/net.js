@@ -3,7 +3,7 @@ import { createState, addPlayer, act, view, rolling } from '../shared/engine.js'
 import { someDie } from '../shared/dice.js';
 import { botMove, botName } from '../shared/bot.js';
 import { prefs, savePrefs } from './store.js';
-import { dwell, hurry, paceOf, whose, stops, LINGER } from '../shared/pace.js';
+import { dwell, hurry, paceOf, whose, stops, LINGER, mixing } from '../shared/pace.js';
 import { tell, letters } from '../shared/tell.js';
 const BEAT = 240000; // free hosts put a quiet server to sleep after 15 minutes, which would end the game
 export class Emitter {
@@ -36,7 +36,7 @@ export class Online extends Emitter {
   step(rush) {
     // Dice are out: everything else waits. News about the roll itself still comes through.
     if (this.gated) { clearTimeout(this.timing); this.timing = null; const q = this.line || []; while (q.length && this.view?.first) this.take(q.shift()); for (let i = q.findIndex(m => m.events.some(e => e.e === 'roll' && e.fun && e.pid === m.view.me)); i >= 0; i--) this.take(q.shift()); return; }
-    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, theirs = m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = Math.max(dwell(m.events, pace, letters(lines)), theirs && !rush && this.linger?.(m.events, m.view) || 0), n = q.length;
+    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, theirs = m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = Math.max(dwell(m.events, pace, letters(lines)), theirs && !rush && Math.max(mixing(m.events, pace, me, old?.turn.n), this.linger?.(m.events, m.view) || 0) || 0), n = q.length;
     if (!long || rush || document.hidden) return n ? this.step(rush) : undefined; if (pace === 'step' && lines.some(l => !l.small && l.who !== me)) { this.hold = true; if (n && q.every(x => !x.events.length)) return this.step(); this.emit('queue'); return; }
     this.timing = setTimeout(() => this.step(), Math.min(long, pace === 'step' ? 700 : 1e4) * hurry(pace, n));
   }
@@ -50,7 +50,7 @@ export class Local extends Emitter {
   constructor(profile, saved) { super(); this.pid = 'me'; this.hist = []; this.mem = {}; this.s = saved || createState('SOLO'); if (!saved) { addPlayer(this.s, 'me', profile); act(this.s, 'me', { ...profile, a: 'profile' }); } this.due = 0; this.timer = setInterval(() => this.bots(), 200); this.n = this.s.order.length - 1; }
   push(events = []) { const { view: v, need } = view(this.s, 'me'), defs = {}; v.hold = this.wait; for (const d of need) if (this.s.defs[d]) defs[d] = this.s.defs[d]; return this.take({ view: structuredClone(v), defs, events }); }
   // Between its opponents' moves the game leaves time to see what they did, or waits for Next.
-  rest(events, old, lines) { const v = this.view, p = this.pace, mine = events.every(e => !LINGER[e.e] || whose(e, v, old) === 'me'); this.due = performance.now() + Math.max(mine ? 900 : p === 'fast' ? 1100 : 1500, dwell(events, mine ? 'fast' : p, letters(lines)), !mine && this.linger?.(events, v) || 0); }
+  rest(events, old, lines) { const v = this.view, p = this.pace, mine = events.every(e => !LINGER[e.e] || whose(e, v, old) === 'me'); this.due = performance.now() + Math.max(mine ? 900 : p === 'fast' ? 1100 : 1500, dwell(events, mine ? 'fast' : p, letters(lines)), mixing(events, p, 'me', old?.turn.n), !mine && this.linger?.(events, v) || 0); }
   next() { this.wait = false; this.due = performance.now() + 250; this.push(); } skip() { this.next(); }
   act(a) {
     if (a.a === 'next') return this.next(); this.wait = false; if (a.a === 'start') a = { a: 'start', roll: true };

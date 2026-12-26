@@ -5,7 +5,7 @@ import { prefs, savePrefs } from './store.js';
 import { means, word, wordsIn, WORDS, GROUPS } from '../shared/words.js';
 import { PACES, paceOf } from '../shared/pace.js';
 import * as audio from './audio.js';
-export const ICONS = { proliferate: 'up', counter: 'plus', pcounter: 'skull', token: 'portal', cast: 'bolt', trigger: 'star', land: 'mountain', attack: 'sword', hit: 'sword', block: 'shield', damage: 'bolt', life: 'heart', draw: 'cards', mill: 'trash', scry: 'eye', surveil: 'eye', wipe: 'wave', destroy: 'shatter', sacrifice: 'skull', exile: 'mote', bounce: 'hand', monarch: 'crown', initiative: 'flag', steal: 'user', out: 'skull', roll: 'die', countered: 'close', daynight: 'moon', extraturn: 'redo', ramp: 'mountain', transform: 'shuffle', attach: 'shield', goad: 'sword', fight: 'sword', tutor: 'search', discard: 'trash', home: 'crown', reanimate: 'undo', recover: 'hand' };
+export const ICONS = { proliferate: 'up', counter: 'plus', pcounter: 'skull', token: 'portal', cast: 'bolt', trigger: 'star', land: 'mountain', attack: 'sword', hit: 'sword', block: 'shield', damage: 'bolt', life: 'heart', draw: 'cards', mill: 'trash', scry: 'eye', surveil: 'eye', wipe: 'wave', destroy: 'shatter', sacrifice: 'skull', exile: 'mote', bounce: 'hand', monarch: 'crown', initiative: 'flag', steal: 'user', out: 'skull', roll: 'die', countered: 'close', daynight: 'moon', extraturn: 'redo', ramp: 'mountain', transform: 'shuffle', attach: 'shield', goad: 'sword', fight: 'sword', tutor: 'search', shuffle: 'shuffle', discard: 'trash', home: 'crown', reanimate: 'undo', recover: 'hand' };
 const small = () => innerWidth <= 600 || innerHeight <= 480, KEEP = 160;
 export const loud = () => prefs.calls !== false, spoken = () => prefs.voice !== false;
 export class Crier {

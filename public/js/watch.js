@@ -37,6 +37,8 @@ export class Watcher {
   // Before the table moves: what will be shown, and how long a land has to wait for its picture to come down.
   plan(events, v, lines) { this.next.clear(); const l = this.worth(events, v); let t = 0; for (const x of l) { t += this.ms(x); this.next.set(x.iid, { x, at: t }); } this.queue.push(...l.filter(x => !x.boss)); if (this.queue.length > 3) this.queue.splice(0, this.queue.length - 3); for (const k of lines) if (['cast', 'land', 'ability'].includes(k.k) && k.iids?.some(i => this.next.has(i)) && !k.big) k.shown = true; if (l.length && this.on) this.hurry(); }
   delay(iid) { const n = this.next.get(iid); return n?.x.kind === 'land' ? (n.at - 60) / 1000 : 0; }
+  // How long the cards held up right now will hide the table.
+  held() { return Math.max(0, ...[...this.next.values()].map(n => n.at)) / 1000; }
   hurry() { this.rush?.(); }
   async run() { if (this.on || !this.queue.length) return; this.on = true; const root = this.g.root; root.classList.add('showing'); while (this.queue.length) { const x = this.queue.shift(); try { await this.show(x); } catch { this.el?.remove(); } } root.classList.remove('showing'); this.on = false; this.g.crier.place(); }
   wait(ms) { return new Promise(ok => { const t = setTimeout(ok, ms); this.rush = () => { clearTimeout(t); ok(); }; }); }
