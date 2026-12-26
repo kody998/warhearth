@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, readdir, unlink, stat } from 'node:fs/promi
 import { join } from 'node:path';
 import { createState, addPlayer, removePlayer, act, view, uid, log } from '../shared/engine.js';
 import { botMove } from '../shared/bot.js';
+import { dwell, paceOf, stops } from '../shared/pace.js';
 import { MEMORY } from './rules/engine.js';
 import { totalmem, freemem, availableParallelism } from 'node:os';
 import { RulesGame, rulesOn } from './rules/game.js';
@@ -27,11 +28,11 @@ export function friendly(p) {
   if (/at least \d+ cards|at most \d+ cards|exactly \d+ cards/.test(p)) return 'the deck needs exactly 100 cards, counting the commander.'; if ((m = /more than (\d+) copies of the card (.+)/.exec(p))) return `only ${m[1] === '1' ? 'one copy' : m[1] + ' copies'} of ${m[2]} allowed.`; return p[0]?.toLowerCase() === p[0] ? 'the deck ' + p : p;
 }
 class Room {
-  constructor(code, s, tokens = {}) { Object.assign(this, { code, s, tokens, socks: new Map(), left: Date.now(), hist: [], mem: {}, at: Date.now(), seq: 0 }); this.timer = setInterval(() => this.bots(), 1100); this.timer.unref(); }
+  constructor(code, s, tokens = {}) { Object.assign(this, { code, s, tokens, socks: new Map(), left: Date.now(), hist: [], mem: {}, at: Date.now(), seq: 0, due: 0 }); this.timer = setInterval(() => this.bots(), 250); this.timer.unref(); }
   save() { this.at = Date.now(); if (this.saving) return; this.saving = setTimeout(() => { this.saving = null; writeFile(join(dir, this.code + '.json'), JSON.stringify({ s: this.s, tokens: this.tokens, rules: !!this.rules })).catch(() => {}); }, 2000); this.saving.unref(); }
   send(events = []) {
     if (this.rules && this.s.status !== 'lobby') { for (const pid of new Set(this.socks.values())) this.push(pid, []); return this.save(); }
-    for (const [ws, pid] of this.socks) { const { view: v, need } = view(this.s, pid); v.canRule = rulesOn(); this.post(ws, v, need, this.s.defs, events); }
+    for (const [ws, pid] of this.socks) { const { view: v, need } = view(this.s, pid); v.canRule = rulesOn(); v.hold = !!this.wait; this.post(ws, v, need, this.s.defs, events); }
     this.save();
   }
   // A rules game keeps a view per seat. Each phone is sent only what changed since its last one.
@@ -58,17 +59,19 @@ class Room {
   act(pid, a) {
     if (a?.a === 'addBot') { if (this.s.host !== pid || this.s.status !== 'lobby') return 'Only the host can add practice opponents.'; const id = 'b' + uid(6), used = Object.values(this.s.players).map(p => p.name), r = addPlayer(this.s, id, { name: BOTS.find(b => !used.includes(b)) || 'Bot', bot: true }); if (r.error) return r.error; act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat } }); this.s.players[id].ready = true; this.send(); return; }
     if (a?.a === 'start' && this.s.settings.rules !== false && rulesOn() && this.s.status === 'lobby') { this.rule(pid).then(e => e && this.tell(pid, e, 'bad')); return; }
+    if (a?.a === 'next') { if (this.wait) { this.wait = false; this.due = Date.now() + 250; this.send(); } return; } if (a?.a === 'settings' && this.rules && this.s.host === pid) { act(this.s, pid, { a: 'settings', pace: a.pace }); return; }
     if (this.s.starting && a?.a !== 'chat') return 'The game is starting.'; if (this.rules && this.s.status !== 'lobby') { if (a?.a === 'toLobby') { if (this.s.host !== pid) return 'Only the host can do that.'; this.s.status = 'ended'; act(this.s, pid, a); return this.end(); } if (a?.a === 'profile') { act(this.s, pid, a); this.rules.refresh(); return; } return this.rules.act(pid, a || {}); }
     if (['setDeck', 'settings', 'kick'].includes(a?.a)) this.s.problems = []; const r = act(this.s, pid, a, this.hist); if (r.error) return r.soft ? r : r.error;
-    if (a.a === 'start') this.hist.length = 0;
+    if (a.a === 'start') this.hist.length = 0; this.wait = false; if (r.events.length) this.due = Date.now() + 1100;
     this.after(r.events); this.send(r.events);
   }
   // Everyone pressed Leave, so nobody is coming back. A dropped connection doesn't count: a phone may just have locked.
   gone() { return Object.values(this.s.players).every(p => p.bot || this.quit?.has(p.id)); }
   after(events) { for (const e of [...events]) if (e.e === 'danger' && this.s.players[e.pid]?.bot && !this.s.players[e.pid].out) events.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
   bots() { // practice opponents only move while someone is watching
-    if (this.rules || !this.socks.size || this.s.status !== 'playing') return;
-    for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events); this.send(r.events); return; }
+    if (this.rules || !this.socks.size || this.s.status !== 'playing' || this.wait || Date.now() < this.due) return;
+    for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events);
+      const pace = paceOf(this.s.settings.pace); this.wait = pace === 'step' && stops(r.events, this.s); this.due = Date.now() + Math.max(pace === 'fast' ? 1100 : 1500, dwell(r.events, pace, 60)); this.send(r.events); return; }
   }
 }
 export function createRoom() { let code; do code = Array.from({ length: 5 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); while (rooms.has(code)); const r = new Room(code, createState(code)); rooms.set(code, r); return r; }

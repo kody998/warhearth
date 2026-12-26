@@ -39,3 +39,15 @@ export function sfx(n, { v = 1, at = 0, rate = 1 } = {}) {
   if (muted || !buf || !volume.sfx || ctx.state !== 'running') return; const l = map[n]; if (!l) return; const t = ctx.currentTime; if (t - (last[n] || -1) < .05) return; last[n] = t;
   let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === was[n]) i = (i + 1) % l.length; was[n] = i; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate * (.96 + Math.random() * .08); g.gain.value = v * (.88 + Math.random() * .12); s.connect(g).connect(fx); s.start(t + at, l[i][0], l[i][1]);
 }
+
+// ---- the announcer: a few short calls, recorded for this game with a synthetic voice
+let vbuf, vmap, vload, vend = 0;
+const vget = () => (vload ||= Promise.all([fetch(DIR + 'sfx/voice.json').then(r => r.json()), fetch(DIR + 'sfx/voice.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))]).then(([m, b]) => { vmap = m; vbuf = b; }).catch(() => { /* without the recordings, the words on the table are enough */ }));
+export async function voice(n, first) {
+  if (!ctx || muted || !volume.sfx || ctx.state !== 'running' || guide) return; if (!vbuf) await vget(); const l = vmap?.[n]; if (!l) return; const t = ctx.currentTime; if (t < vend && !(first && t > vend - .35)) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = vbuf; g.gain.value = 1.15; s.connect(g).connect(fx); s.start(t + .12, l[0], l[1]); vend = t + l[1] + .5;
+}
+
+// The guide in the lesson reads each line aloud. One line at a time, over quieter music.
+let guide = null;
+export function read(url) { hush(); if (!url || muted || !ctx) return; const el = guide = new Audio(url); el.volume = Math.min(1, volume.sfx * 1.05); if (now && volume.music) ramp(now.g, .35, .4); const done = () => { if (guide === el) { guide = null; if (now) ramp(now.g, 1, 1.4); } }; el.onended = el.onerror = done; el.play().catch(done); return el; }
+export function hush() { if (!guide) return; const g = guide; guide = null; g.pause(); if (now) ramp(now.g, 1, 1); }

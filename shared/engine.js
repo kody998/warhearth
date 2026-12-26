@@ -5,6 +5,7 @@
 // { events, error }. Events are what clients animate; view() is what each client may see.
 
 import { whyNot, triggers, effects, boosts, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
+import { paceOf } from './pace.js';
 
 export const MAX_PLAYERS = 6;
 export const PHASES = ['Untap', 'Upkeep', 'Draw', 'Main 1', 'Combat', 'Main 2', 'End'];
@@ -298,7 +299,7 @@ const A = {
   settings(s, p, a) {
     if (s.host !== p.id) return 'Only the host can change table settings.';
     if (a.life != null) s.settings.life = int(a.life, 1, 999, 40);
-    for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide']) if (a[k] != null) s.settings[k] = !!a[k];
+    for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
   },
   kick(s, p, a) {
     if (s.host !== p.id || a.pid === p.id) return 'Only the host can do that.';

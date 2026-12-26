@@ -45,6 +45,10 @@ Real cards load from the internet as you play, with their full official artwork 
 
 Decks live on each device. Use **Send to another device** on the Decks page to copy them across.
 
+## New to Magic?
+
+**Learn by playing** on the first screen is a short game against one rival, with a guide who explains each step and points to what comes next. It covers lands and mana, casting, your commander, combat, triggers, counters and the stack, takes about ten minutes, and can be started from any part. **How to play**, there and in every game's menu, also has the rules in short, a searchable list of Magic words, and the controls.
+
 ## At the table
 
 Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engine runs every game: turns and steps, priority and the stack, combat, triggers, replacement effects, commander tax, the 21 commander damage rule, color identity and the free first mulligan. A deck that isn't legal is turned away with the reason.
@@ -63,7 +67,10 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - The view button, or V on a keyboard, switches between **Seated** (low, with your cards in front of you), **Normal** and **Overhead**.
 - The life counter in the middle opens life totals and commander damage.
 - Hold a card on the table to read it. Drag to move around and pinch to zoom.
-- Empty seats can be filled with computer opponents.
+- Empty seats can be filled with computer opponents. The menu sets their speed: **Step by step** waits for you to press **Next** after each thing they do, then **Slow**, **Normal** and **Fast**. In a game with the rules on, each person has their own speed. Otherwise the host's counts for the table.
+- The table says what happens as it happens: who proliferates, which creature got counters, tokens, poison, extra turns, countered spells and more. An announcer calls out the main ones. Both can be turned off in the menu.
+- **What happened so far** in the menu lists everything by turn, with the cards. After a busy round, **What did I miss?** offers the same thing.
+- A card you've opened lists its Magic words. Tap one to see what it means.
 - Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them.
 - The menu has separate volume for music and effects, and can play your own music instead.
 
@@ -71,7 +78,7 @@ The host can turn off **Enforce the rules** in the lobby for a free-form table, 
 
 ## For developers
 
-`npm install`, `npm start` (port 3000), `npm test`. The rules-free game engine in `shared/` runs both on the server and in the browser. `blender/` holds the Python scripts that build the table and props with Blender. Settings: `PORT`, `DATA_DIR`, `PUBLIC_URL`, `RULES_MEMORY` (MB per game) and `RULES_TABLES` (enforced games at once).
+`npm install`, `npm start` (port 3000), `npm test`. The rules-free game engine in `shared/` runs both on the server and in the browser. `blender/` holds the Python scripts that build the table and props with Blender. `voice/` lists the lesson's lines and records them; a test fails if a line has no recording. Settings: `PORT`, `DATA_DIR`, `PUBLIC_URL`, `RULES_MEMORY` (MB per game) and `RULES_TABLES` (enforced games at once).
 
 Each enforced game is a separate Forge process that the server starts and talks to over a local socket (`server/rules/`). `rules/README.md` says where the engine comes from and how to rebuild it.
 
@@ -83,4 +90,4 @@ The emblem, the wizards, the three gang playmats and the gang sleeve were drawn 
 
 The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). Sound effects are mixed from CC0 recordings, including Kenney's casino and RPG sets.
 
-Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Almendra, Eczar, Figtree, Gelasio and Grenze typefaces (OFL).
+Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Almendra, Eczar, Figtree, Gelasio and Grenze typefaces (OFL). The announcer and the guide in the lesson are synthetic voices, made with Kokoro (Apache 2.0).
