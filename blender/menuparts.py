@@ -81,15 +81,25 @@ def tile():    # the frame round a commander: an arched window over a name plate
     for sx in (-1, 1): cab(sx*1.46, -1.28, .1, VI, .36, .8, 1.1); scroll(sx*1.02, 1.42, .16, math.pi/2+sx*2.2, 1.3, -sx, AG, .034, .22)
     cab(0, 1.62, .15, RU, .28); shoot('tile', 320, 360)
 
-def desk(portrait=False):
-    global gold2, oak, bone, waxm, wick, leath, page, dish, orbm, FL
+# The table. Coins, dice and the fan of cards aren't in the picture: on the menu they are real things to play with (public/js/toys.js).
+# `dark` is the same table with every candle blown out: a little moonlight, and the crystal ball glowing by itself.
+def desk(portrait=False, dark=False):
+    global gold2, oak, bone, waxm, wick, leath, page, dish, orbm, FL, mcoin
     exec(next(l for l in open(os.path.join(_here, 'vault.py')) if l.startswith('gold = metal(')), globals())
     src = open(os.path.join(_here, 'treasure.py')).read(); a = src.index("gold2 = metal("); exec(src[a:src.index('import json')], globals())
+    faces = []
+    for k in (0, 1): # the gang's coins, with a face on them
+        m = gold2.copy(); m.name = 'coin%d' % k; N, L = m.node_tree.nodes, m.node_tree.links; p = next(n for n in N if n.type == 'BSDF_PRINCIPLED'); c = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.inputs['Location'].default_value = (.25+.5*k, .5, 0); mp.inputs['Scale'].default_value = (.25, .5, 1); L.new(c.outputs['Object'], mp.inputs[0]); t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(_here, '..', 'public', 'assets', 'menu', 'coin.webp'), check_existing=True); t.image.colorspace_settings.name = 'Non-Color'; L.new(mp.outputs[0], t.inputs[0])
+        b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 1; b.inputs['Distance'].default_value = .16; L.new(t.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal']); g = N.new('ShaderNodeMapRange'); g.inputs[1].default_value = .1; g.inputs[2].default_value = .5; g.inputs[3].default_value = .5; g.inputs[4].default_value = 1; L.new(t.outputs[0], g.inputs[0]); x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; old = p.inputs['Base Color'].links[0].from_socket; L.new(old, x.inputs[6]); L.new(g.outputs[0], x.inputs[7]); L.new(x.outputs[2], p.inputs['Base Color']); faces.append(m)
+    def mcoin(x, y, z, rot, r=.42): o = smooth(lathe('co', [(0, .05), (.78, .05), (.82, .09), (.94, .09), (1, .045), (1, -.055), (.93, -.1), (0, -.1)], 44, faces[random.Random(x*7+y*13+z).random() < .4], False), 40); o.scale = (r,)*3; o.location = (x, y, z); o.rotation_euler = rot; return o
+    if dark:
+        orbm = plain('orbm', '#160a2c', .06, 0, 1.15, '#6a3cff')
+        for m in (waxm,): next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Emission Strength'].default_value = 0
     W, H = (10, 21) if portrait else (24, 15); q = random.Random(4)
     for l in [x for x in bpy.data.objects if x.type == 'LIGHT']: bpy.data.objects.remove(l)
-    b = s.world.node_tree.nodes['Background']; b.inputs[1].default_value = .16
-    l = bpy.data.lights.new('k', 'AREA'); l.energy = 2300; l.color = rgb('#ffdcb0')[:3]; l.size = 9; o = bpy.data.objects.new('k', l); o.location = (-7, 9, 15); o.rotation_euler = (-Vector(o.location)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
-    l = bpy.data.lights.new('k2', 'AREA'); l.energy = 620; l.color = rgb('#7f6cff')[:3]; l.size = 10; o = bpy.data.objects.new('k2', l); o.location = (11, -9, 12); o.rotation_euler = (-Vector(o.location)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
+    b = s.world.node_tree.nodes['Background']; b.inputs[1].default_value = .1 if dark else .16
+    l = bpy.data.lights.new('k', 'AREA'); l.energy = 900 if dark else 2300; l.color = rgb('#93a6ff' if dark else '#ffdcb0')[:3]; l.size = 9; o = bpy.data.objects.new('k', l); o.location = (-7, 9, 15); o.rotation_euler = (-Vector(o.location)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
+    l = bpy.data.lights.new('k2', 'AREA'); l.energy = 420 if dark else 620; l.color = rgb('#7f6cff')[:3]; l.size = 10; o = bpy.data.objects.new('k2', l); o.location = (11, -9, 12); o.rotation_euler = (-Vector(o.location)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
     # broad old boards
     n = 9; bw = 26/n
     for i in range(n):
@@ -103,29 +113,26 @@ def desk(portrait=False):
         rail([P(0, -.34), P(0, .34)], .045, brass, .012, False)
         for _ in range(g.choice((1, 2, 2))): y = g.choice((-.3, -.05, .2)); sx = g.choice((-1, 1)); rail([P(0, y), P(sx*.2, y+g.choice((.18, -.18, 0)))], .045, brass, .012, False)
     def place(fn, x, y, sc=1, rot=0):
-        before = set(bpy.data.objects); f0 = len(FL); fn(); e = bpy.data.objects.new('e', None); bpy.context.collection.objects.link(e)
+        before = set(bpy.data.objects); f0 = len(FL); fn(); dark and [bpy.data.objects.remove(o) for o in set(bpy.data.objects)-before if o.type == 'LIGHT']; e = bpy.data.objects.new('e', None); bpy.context.collection.objects.link(e)
         for o in set(bpy.data.objects)-before-{e}:
             if o.parent is None: o.parent = e
         e.location = (x, y, 0); e.rotation_euler.z = rot; e.scale = (sc,)*3
-        for i in range(f0, len(FL)):
+        for i in range(f0, len(FL)) if not dark else ():
             fx, fy, fz, r = FL[i]; c, d = math.cos(rot), math.sin(rot); fl = smooth(prim('uv_sphere', plain('fl', '#ffdf9a', 1, 0, 16, '#ffb14a'), radius=.1*sc, segments=12, ring_count=8, location=(x+sc*(fx*c-fy*d), y+sc*(fx*d+fy*c), sc*(fz+.2))), 180); fl.scale.z = 1.8; fl.visible_shadow = False
             point((x+sc*(fx*c-fy*d), y+sc*(fx*d+fy*c), sc*(fz+.9)), '#ff9a48', 26*sc, .3)
     back = picture('cardback', GANG+'back.jpg', .35)
     def card(x, y, a, z): o = bevel(prim('cube', plain('edge', '#1a1012', .6), size=1), .02); o.scale = (1.63, 2.28, .025); o.location = (x, y, z); o.rotation_euler.z = a; p = prim('plane', back, size=1); p.scale = (1.6, 2.24, 1); p.location = (x, y, z+.016); p.rotation_euler.z = a
-    def fan(x, y, a, n=5):
-        for i in range(n): t = (i-(n-1)/2)*.24; card(x-2.6*math.sin(a+t)+2.6*math.sin(a), y+2.6*math.cos(a+t)-2.6*math.cos(a), a+t, .03+i*.03)
     def pack(x, y, a, n=16):
         for i in range(n): card(x+q.uniform(-.015, .015), y+q.uniform(-.015, .015), a+q.uniform(-.02, .02), .02+i*.028)
-    def d20(x, y, r, m): o = prim('ico_sphere', m, subdivisions=1, radius=r); o.location = (x, y, r*.8); o.rotation_euler = (q.random()*3, q.random()*3, q.random()*3); bevel(o, r*.05)
-    def coins(x, y, n, w):
-        for i in range(n): a = q.uniform(0, T); d = w*q.random()**.7; mcoin(x+d*math.cos(a), y+d*math.sin(a), .04+.03*(i % 3), (q.uniform(-.06, .06), q.uniform(-.06, .06), q.uniform(0, 6)), q.uniform(.34, .42))
-    if portrait:
-        place(one, -3.2, 8.9, .95, .4); place(two, 3.3, 9.0, .9, 2); place(three, 3.1, -9.0, .95, .3); fan(-2.7, -9.4, .35); coins(-4.3, -7.2, 7, .9); coins(.4, 9.6, 8, 1.2); d20(.3, -8.6, .34, VI); d20(1.1, -9.5, .3, RU); place(one, -4.6, -11.2, .8, 2)
-    else:
-        place(one, -9.4, 4.7, 1.12, .3); place(two, 9.3, 4.9, 1.1, 2.2); place(three, 9.0, -4.7, 1.1, .4); fan(-8.6, -4.2, .38, 6); pack(-6.35, -5.9, -.18); coins(-6.6, 1.9, 9, 1.1); coins(6.9, 1.2, 8, 1.1); d20(-6.6, -2.2, .4, VI); d20(-10.9, -.6, .36, RU); d20(6.8, -1.9, .34, EM); place(one, 11.4, .3, .8, 1.4); coins(-11, -6.6, 6, .9); jewel(-7.4, 5.9, .16, .3, '#8f1024', '#ff2b45'); jewel(7.0, 6.2, .14, .26, '#0f3f9c', '#3f86ff')
+    # Where things stand is known to public/js/toys.js too (PLACES).
+    if portrait: place(one, -3.4, 6.9, .9, .4); place(two, 3.45, 6.9, .84, 2); place(three, .2, -7.25, .8, .3); pack(-3.6, -6.72, .3); place(one, -4.4, -11.6, .8, 2)
+    else: place(one, -9.4, 4.7, 1.12, .3); place(two, 9.3, 4.9, 1.1, 2.2); place(three, 9.0, -4.7, 1.1, .4); pack(-6.35, -5.9, -.18); place(one, 11.4, .3, .8, 1.4)
+    if dark and (o := [x for x in bpy.data.objects if x.type == 'MESH' and x.data.materials and x.data.materials[0] == orbm]): bpy.context.view_layer.update(); point(tuple(o[0].matrix_world.translation+Vector((0, 0, 1.6))), '#7a4dff', 190, .8)
     c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = max(W, H); o = bpy.data.objects.new('c', c); o.location = (0, 0, 14); bpy.context.collection.objects.link(o); s.camera = o; s.render.film_transparent = False; s.view_settings.exposure = 0
-    cycles(int(W*100*SC), int(H*100*SC), SPP, os.path.join(OUT, ('deskp' if portrait else 'desk')+'.exr'))
+    cycles(int(W*100*SC), int(H*100*SC), SPP, os.path.join(OUT, ('deskp' if portrait else 'desk')+('d' if dark else '')+'.exr'))
 def deskp(): desk(True)
+def deskd(): desk(dark=True)
+def deskpd(): desk(True, True)
 def plates():
     plate('plate1', lacquer('amber', '#f0a326', '#b65a08', '#5c2203', .8, .3), RU, .9)
 def plate2(): plate('plate2', lacquer('violet', '#6a35dc', '#3a128c', '#170542', .7, .16), RU, .78)

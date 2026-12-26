@@ -8,6 +8,7 @@ import { MATS, freshMat } from './art.js';
 import { decksView, builderView, collectionView } from './decks.js';
 import { home, bar, backdrop } from './menu.js';
 import { Lobby } from './lobby.js';
+import { clearTable } from './toys.js';
 import { starters } from './official.js';
 import { RIVALS, newName } from '../shared/bot.js';
 import { feel, warm } from './show.js';
@@ -46,7 +47,7 @@ const cast = {
 const app = {
   net: null, game: null, tick: 0, decks: allDecks, cast, matFor, pickArt: t => pickArt(t),
   async go(name, arg) {
-    if (this.net) return; const my = ++this.tick, hash = '#' + (name === 'home' ? '' : name === 'deck' ? 'deck-' + arg : name); if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + (hash === '#' ? '' : hash)); backdrop();
+    if (this.net) return; clearTable(); const my = ++this.tick, hash = '#' + (name === 'home' ? '' : name === 'deck' ? 'deck-' + arg : name); if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + (hash === '#' ? '' : hash)); backdrop();
     const v = await ({ home: () => home(this), decks: () => decksView(this), deck: () => builderView(this, arg), cards: () => collectionView(this) }[name] || (() => home(this)))(); if (my !== this.tick) return; document.body.className = 'v-' + name; if (name !== 'home') v.classList.add('enter'); root.replaceChildren(name === 'home' ? '' : bar(this, name === 'deck' ? 'decks' : name, name === 'deck' ? () => this.go('decks') : null), v); scrollTo(0, 0);
   },
   async needName() { if (P.name?.trim()) return true; const n = await ask('What should we call you?', { input: { placeholder: 'Your name', max: 24 }, ok: 'Sit down' }); if (!n?.trim()) return false; store.savePrefs({ name: n.trim() }); return true; },
@@ -60,7 +61,7 @@ const app = {
   },
   resume(s) { const net = new Local({}, s); this.connect(net); },
   connect(net) {
-    backdrop(); this.net = net; this.tick++; document.body.className = 'v-lobby'; root.replaceChildren(h('div.busy.full', h('div.ember'), h('p', 'Finding your seat…'))); let gone = null;
+    clearTable(); backdrop(); this.net = net; this.tick++; document.body.className = 'v-lobby'; root.replaceChildren(h('div.busy.full', h('div.ember'), h('p', 'Finding your seat…'))); let gone = null;
     net.on('error', (m, fatal, soft) => { if (this.game && soft && !fatal) return this.game.refused(m, soft); if (this.game && !fatal) audio.sfx('deny'); toast(m, true); if (fatal) this.leave(); }).on('note', (m, kind) => { if (m) toast(m, kind === 'bad'); else if (kind === 'no' && performance.now() - (this.noAt || 0) > 900) { this.noAt = performance.now(); this.game ? this.game.refused(this.game.ask?.text ? `The game is waiting for something else: ${this.game.ask.text}` : 'That can’t be done right now.') : toast('You can’t do that.'); } }).on('link', ok => { gone?.remove(); gone = null; if (!ok) { gone = h('div.offline', { role: 'status' }, 'Connection lost. Reconnecting…'); document.body.append(gone); } }).on('queue', () => this.game?.queue()).on('state', (v, ev, lines) => { if (v.status === 'lobby') { audio.mood('menu'); if (this.lob && ev?.length === 0 && this.seated && v.order.length > this.seated) audio.sfx('join'); this.seated = v.order.length; if (this.game) { this.game.destroy(); this.game = null; this.lob = null; if (v.host === v.me) cast.again(net); } this.lobby(v); } else { if (!this.game) { document.querySelectorAll('.sheetwrap').forEach(s => s.remove()); document.body.className = 'v-game'; this.lob = null; this.game = new (v.rules ? RuledGame : Game)(root, net, { onleave: () => this.leave() }); } this.game.update(v, ev, lines); } }); if (net.view) net.emit('state', net.view, []); else net.push?.();
   },
   mat: () => matFor(false),
