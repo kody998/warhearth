@@ -1,0 +1,28 @@
+{
+  "polyhavenModels": {
+    "2k": ["bolt_action_rifle_7_62", "service_pistol"],
+    "1k": ["Barrel_01", "Barrel_02", "barrel_03", "concrete_road_barrier_02", "wooden_military_crate", "old_military_crate", "ammo_box", "wooden_crate_01", "wooden_crate_02", "old_tyre", "street_lamp_01", "industrial_wall_lamp", "caged_hanging_light", "utility_box_01", "utility_box_02", "power_box_01", "modular_industrial_pipes_01", "modular_chainlink_fence", "rollershutter_door", "rollershutter_window_01", "covered_car", "metal_trash_can", "cement_bag", "portable_generator", "hand_truck", "exterior_aircon_unit", "steel_frame_shelves_01", "propane_tank", "metal_tool_chest", "drill_press_01", "overhead_crane", "security_light", "trashbag", "cardboard_box_01", "metal_jerrycan_green", "weed_plant_02", "modular_fire_escape", "modular_airduct_circular_01", "rock_09"]
+  },
+  "polyhavenTextures": {
+    "2k": ["asphalt_02", "concrete_debris", "factory_brick", "dirty_concrete", "concrete_floor_damaged_01", "corrugated_iron_02"],
+    "1k": ["brown_mud_03", "worn_plaster_wall", "concrete_slab_wall_02", "worn_corrugated_iron", "rusty_metal_05", "metal_plate", "green_metal_rust", "wood_planks_dirt", "painted_metal_shutter"]
+  },
+  "polyhavenHdri": { "4k": ["wasteland_clouds_puresky"] },
+  "sketchfab": {
+    "ar15": "50d33435445e439c95e3b36e9d4bd798",
+    "soldier_a": "e9aa211b67264dc086af1d2f4d4e3d84",
+    "soldier_b": "94f74f6bdd994733a8a40c7ff088e12f",
+    "fp_arms": "e3c42c05b22944e5839deb8e003f0987",
+    "container_open": "772f4be391a245f699c54e6cf157c58d",
+    "container_rusted": "2b787d1a02174d0bbca9eac34eb3a486",
+    "truck_ural": "f953c51a5dbc4a15949f4dcc0905c4e8",
+    "truck_kamaz": "e86a62f4b8c84e03b2c6e32c51474bc7",
+    "forklift": "060f3f8bc7de4e6ca2f348d414702e9d",
+    "chem_tank": "63c001e74ff5402fbcf1338479c9c0c5",
+    "dumpster": "989ea7f01b924859b3484ee27103e8d9",
+    "pallets": "dba5c00928cd400796d9f6fffdd724b3",
+    "sandbags": "8cda4370170746d393aa311a7c080c50",
+    "freight_car": "ca2084ce43a64a809be5ba0a0ec6cfa8",
+    "brick_building": "0dafa7aaadfd4666bb4a32776c84b14e"
+  }
+}
