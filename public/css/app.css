@@ -612,3 +612,7 @@ html,.loading{background:#170e08}.loading .bar i{background:linear-gradient(#ffd
 /* The turn banner outranks the message list, and on a sideways phone its words fit their plate. */
 .banner.on.mine,.banner.on.theirs{z-index:22}
 @media(max-height:480px) and (orientation:landscape){.banner .bt b{font-size:42px}.banner .bt span{font-size:13px}}
+/* Safari: the life heart sits in the middle, the rays behind a commander too, and the table is never see-through. */
+.lifebox .life{display:grid;place-items:center}.lifebox .life i{left:calc(50% + 36px);top:50%;margin:0;transform:translateY(-50%)}
+.cmdshow>.hrays{max-width:none}
+.glhost{background:#0b0709}
