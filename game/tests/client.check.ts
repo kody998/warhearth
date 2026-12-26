@@ -23,19 +23,24 @@ describe('controller output', () => {
   });
 
   it('gives every gun its own trigger feel', () => {
-    const all = (['rifle', 'pistol', 'sniper', 'empty'] as const).map(t => triggerBytes(t).join());
+    const all = (['rifle', 'pistol', 'sniper', 'empty'] as const).map((t) => triggerBytes(t).join());
     expect(new Set(all).size).toBe(4);
   });
 
   it('kicks hardest for the sniper, falls silent afterwards and respects the strength setting', () => {
     const run = (gun: 'rifle' | 'sniper' | 'pistol', vibration = 1) => {
-      const s = { ...DEFAULTS, vibration }, h = new Haptics(s);
-      let t = 0; h.now = () => t; h.shot(gun);
-      let sum = 0; for (; t < 600; t += 4) sum += h.level(t).strong;
+      const s = { ...DEFAULTS, vibration },
+        h = new Haptics(s);
+      let t = 0;
+      h.now = () => t;
+      h.shot(gun);
+      let sum = 0;
+      for (; t < 600; t += 4) sum += h.level(t).strong;
       return { sum, end: h.level(600) };
     };
     const [r, p, z] = [run('rifle'), run('pistol'), run('sniper')];
-    expect(z.sum).toBeGreaterThan(p.sum); expect(p.sum).toBeGreaterThan(r.sum);
+    expect(z.sum).toBeGreaterThan(p.sum);
+    expect(p.sum).toBeGreaterThan(r.sum);
     expect(z.end).toEqual({ strong: 0, weak: 0 });
     expect(run('sniper', 0).sum).toBe(0);
   });
@@ -53,10 +58,13 @@ describe('stick response', () => {
 
 describe('saved settings', () => {
   it('survives junk', () => {
-    for (const raw of ['', 'null', '[]', '{', '"x"', '{"fov":"wide","keys":7,"pad":{"fire":["a"]},"quality":"ultra"}']) expect(loadSettings(raw)).toEqual(DEFAULTS);
+    for (const raw of ['', 'null', '[]', '{', '"x"', '{"fov":"wide","keys":7,"pad":{"fire":["a"]},"quality":"ultra"}'])
+      expect(loadSettings(raw)).toEqual(DEFAULTS);
   });
   it('clamps numbers and keeps valid choices', () => {
-    const s = loadSettings(JSON.stringify({ fov: 400, sens: -3, difficulty: 2.4, quality: 'low', keys: { fire: ['KeyF'] } }));
+    const s = loadSettings(
+      JSON.stringify({ fov: 400, sens: -3, difficulty: 2.4, quality: 'low', keys: { fire: ['KeyF'] } }),
+    );
     expect([s.fov, s.sens, s.difficulty, s.quality]).toEqual([120, 0.05, 2, 'low']);
     expect(s.keys.fire).toEqual(['KeyF']);
     expect(s.keys.jump).toEqual(DEFAULTS.keys.jump);

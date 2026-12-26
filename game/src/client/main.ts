@@ -44,7 +44,7 @@ async function boot() {
     again: () => start(),
     resume: () => resume(),
     quit: () => toMenu(),
-    changed: k => changed(k),
+    changed: (k) => changed(k),
   });
   const progress = menu.load();
   hudRoot.classList.add('hide');
@@ -56,7 +56,7 @@ async function boot() {
   stage = new Stage(r, (q.get('q') as Quality) || settings.quality);
   stage.assets.onProgress = (done, total, name) => progress(Math.min(0.9, (done / Math.max(total, 60)) * 0.9), name);
   mixer = new Mixer(settings);
-  const sound = mixer.load(BASE).catch(e => console.warn('Sound failed to load', e));
+  const sound = mixer.load(BASE).catch((e) => console.warn('Sound failed to load', e));
   await Promise.all([stage.load(map), Match.load()]);
   progress(0.93, 'Sound');
   await sound;
@@ -132,7 +132,7 @@ async function boot() {
   toMenu();
   mixer.ambience(true);
   void haptics.hid.resume();
-  input.onLock = on => {
+  input.onLock = (on) => {
     if (!on && input.device !== 'pad') pause();
   };
   input.onDevice = () => menu.deviceChanged();
@@ -147,14 +147,14 @@ async function boot() {
   let slow = 0;
   let fast = 0;
   function frame(now: number) {
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); // the first frame's stamp can predate `last`
     last = now;
     input.poll();
     menu.update(dt);
-    haptics.update();
     if (live && !paused && input.pressed('pause')) pause();
     if (!live && game && game.eyes < 0) fly(dt);
     if (game && !paused) game.frame(dt);
+    haptics.update(); // after the step, so a shot reaches the motors in the frame it was fired
     if (paused || !live) input.endFrame();
     draw();
     if (settings.autoScale && live && !paused) adapt(dt);
@@ -199,15 +199,36 @@ async function boot() {
       fast = 0;
     }
   }
-  if (q.has('dev')) Object.assign(window, { slag: { stage, input, menu, mixer, haptics, settings, hud, start, toMenu, pause, resume, draw, frame, get game() { return game; } } });
+  if (q.has('dev'))
+    Object.assign(window, {
+      slag: {
+        stage,
+        input,
+        menu,
+        mixer,
+        haptics,
+        settings,
+        hud,
+        start,
+        toMenu,
+        pause,
+        resume,
+        draw,
+        frame,
+        get game() {
+          return game;
+        },
+      },
+    });
   if (!q.has('manual')) r.setAnimationLoop(frame);
   document.title = q.has('dev') ? 'ready' : 'Slagline';
 }
 
-boot().catch(e => {
+boot().catch((e) => {
   console.error(e);
   const ui = document.getElementById('ui')!;
   ui.innerHTML = '<div class="screen solid load"><div class="err"><h2>Could not start</h2><p></p></div></div>';
-  ui.querySelector('p')!.textContent = `${(e as Error)?.message || e}. Slagline needs WebGPU or WebGL2 with hardware acceleration turned on. Update your browser and graphics driver, then reload.`;
+  ui.querySelector('p')!.textContent =
+    `${(e as Error)?.message || e}. Slagline needs WebGPU or WebGL2 with hardware acceleration turned on. Update your browser and graphics driver, then reload.`;
   document.title = 'error';
 });
