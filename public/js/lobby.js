@@ -3,7 +3,8 @@ import { dieSheet, dieUrl } from './roller.js';
 import { h, $, icon, btn, ibtn, toast, sheet } from './ui.js';
 import * as store from './store.js';
 import { api, OFFLINE } from './api.js';
-import { MATS, SLEEVES, matUrl, matCredit, wizUrl, sleeveName, backImg, cardImg, shrink } from './art.js';
+import { MATS, matUrl, matCredit, wizUrl, backImg, shrink } from './art.js';
+import { builderView, backSheet } from './builder.js';
 import { identity, problems, size, finder, addDeck } from './decks.js';
 import { paceSet } from './crier.js';
 import { art, tile, plusTile, bossName, tog, backdrop } from './menu.js';
@@ -22,7 +23,7 @@ export class Lobby {
   }
   // The deck in front of me: the one I picked here, or whatever the table says I have.
   get deck() { const now = this.me.deck?.name; return this.ds?.find(d => d.id === P.deck && d.name === now) || this.ds?.find(d => d.name === now); }
-  pick(d, quiet) { store.savePrefs({ deck: d.id }); this.net.act({ a: 'setDeck', deck: slim(d) }); if (!this.net.online || this.host) this.net.act({ a: 'ready', v: true }); if (!quiet) audio.sfx('play'); }
+  pick(d, quiet) { store.savePrefs({ deck: d.id }); if (d.sleeve && d.sleeve !== P.sleeve) { store.savePrefs({ sleeve: d.sleeve }); this.net.act({ a: 'profile', sleeve: d.sleeve }); } this.net.act({ a: 'setDeck', deck: slim(d) }); if (!this.net.online || this.host) this.net.act({ a: 'ready', v: true }); if (!quiet) audio.sfx('play'); }
   update(v) {
     const was = this.v?.players[this.v.me]?.deck?.name; this.v = v; const online = this.net.online; if (this.solo && v.order.filter(i => !v.players[i].bot).length > 1) this.solo = false; this.el?.classList.toggle('solo', this.solo);
     this.head.replaceChildren(ibtn('Leave', 'back', () => this.app.leave(), 'round'), this.solo ? h('h1', 'Choose your deck') : h('button.lcode', { type: 'button', title: 'Invite players', onclick: () => this.app.invite(v.code) }, h('small', 'Table code'), h('b', v.code)), h('div.lr2', online && btn('Invite', 'link', () => this.app.invite(v.code), this.solo ? 'quiet' : 'go'), ibtn('Table options', 'gear', () => this.options(), 'round')));
@@ -36,7 +37,7 @@ export class Lobby {
   }
   drawHero() {
     const d = this.deck, m = this.me, c = m.deck?.commanders[0], bad = d ? problems(d) : [], mat = P.mat?.url || this.pics?.find(x => x.id === P.mat)?.data || matUrl({ id: P.mat }, true);
-    this.hero.replaceChildren(m.deck ? h('div.hbig', tile(d || { name: m.deck.name, cards: [] }, () => d && this.look(d), { url: c?.img, ci: c?.ci })) : h('div.hbig', h('div.tile.empty', h('i.tart', icon('cards')), h('i.tfr'), h('b.tn', this.loaded ? 'Pick a deck' : '…'))), h('div.htx', h('b', m.deck ? c?.name || 'No commander' : 'Which deck will you bring?'), m.deck && h('span', `${m.deck.name} · ${m.deck.size} cards`), bad.length ? h('p.lwarn', bad[0]) : null, d && btn('Look inside', 'eye', () => this.look(d), 'quiet small')), h('div.hopts', h('button.hopt', { type: 'button', onclick: () => this.mats() }, h('i.ho1', { style: { backgroundImage: `url("${mat}")` } }), h('span', 'Playmat')), h('button.hopt', { type: 'button', onclick: () => this.backs() }, h('i.ho2', backImg(P.sleeve, '')), h('span', 'Card back')), h('button.hopt', { type: 'button', onclick: () => this.dice() }, h('i.ho3', h('img', { src: dieUrl(P.die), alt: '' })), h('span', 'Die'))));
+    this.hero.replaceChildren(m.deck ? h('div.hbig', tile(d || { name: m.deck.name, cards: [] }, () => d && this.look(d), { url: c?.img, ci: c?.ci }), d && h('button.hswap', { type: 'button', onclick: () => this.look(d) }, icon('shuffle'), 'Cards')) : h('div.hbig', h('div.tile.empty', h('i.tart', icon('cards')), h('i.tfr'), h('b.tn', this.loaded ? 'Pick a deck' : '…'))), h('div.htx', h('b', m.deck ? c?.name || 'No commander' : 'Which deck will you bring?'), m.deck && h('span', `${m.deck.name} · ${m.deck.size} cards`), bad.length ? h('p.lwarn', bad[0]) : null, d && btn(d.starter ? 'Look inside' : 'Change cards', d.starter ? 'eye' : 'shuffle', () => this.look(d), 'quiet small')), h('div.hopts', h('button.hopt', { type: 'button', onclick: () => this.mats() }, h('i.ho1', { style: { backgroundImage: `url("${mat}")` } }), h('span', 'Playmat')), h('button.hopt', { type: 'button', onclick: () => this.backs() }, h('i.ho2', backImg(P.sleeve, '')), h('span', 'Card back')), h('button.hopt', { type: 'button', onclick: () => this.dice() }, h('i.ho3', h('img', { src: dieUrl(P.die), alt: '' })), h('span', 'Die'))));
   }
   drawShelf() {
     const list = this.tab === 'mine' ? this.mine : this.official, here = { decks: () => this.app.decks(), go: async (_, id) => { const d = (await store.decks()).find(x => x.id === id); if (d && this.app.net === this.net) { this.mine.unshift(d); this.ds.unshift(d); this.tab = 'mine'; this.pick(d); this.drawShelf(); } } };
@@ -69,14 +70,16 @@ export class Lobby {
   options() {
     const v = this.v, host = this.host, life = h('label.tog', h('span', 'Starting life'), h('input', { id: 'life', type: 'number', inputMode: 'numeric', value: v.settings.life, min: 1, max: 999, disabled: !host, onchange: e => this.net.act({ a: 'settings', life: e.target.value }) })), box = h('div.list'), draw = on => box.replaceChildren(...[v.canRule ? tog('Full Magic rules', 'set-rules', on, x => { this.net.act({ a: 'settings', rules: x }); draw(x); }, { disabled: !host || v.starting }) : '', v.canRule ? h('p.dim', on ? 'Every card and every turn follows the official Commander rules. The game does the work for you.' : 'You move the cards yourselves, like at a real table. Anything goes.') : '', on ? '' : life, paceSet({ net: this.net }), host ? '' : h('p.dim', `${v.players[v.host]?.name || 'The host'} chooses the table’s rules.`)].filter(Boolean)); draw(!!v.canRule && v.settings.rules !== false); sheet('Table options', box, { onclose: () => this.drawGo() });
   }
-  look(d) { sheet(d.name, [h('p.dim', `${size(d)} cards${bossName(d) ? `, led by ${bossName(d)}` : ''}`), h('div.cgrid', [...d.cards].sort((a, b) => !!b.commander - !!a.commander || land(a) - land(b) || a.def.cmc - b.def.cmc).map(c => h('div.gc', cardImg(c.def, 0, { small: true }), c.q > 1 && h('em', '×' + c.q))))], { wide: true }); }
+  // Look through a deck, and change it, without leaving the table.
+  async look(d) {
+    let s, view, moving = false; const show = async id => { const v = await builderView(here, id, { inside: true }); if (s) { moving = true; s.close(); moving = false; } view = v; s = sheet(v.deck().starter ? 'Look inside' : 'Change your deck', v, { wide: true, cls: 'inside', onclose: () => { if (!moving) done(); } }); };
+    const done = async () => { const now = await view.flush(); if (now.starter || this.app.net !== this.net) return; const all = await this.app.decks(); this.ds = all; this.mine = all.filter(x => !x.starter); this.tab = 'mine'; this.drawShelf(); const n = this.mine.find(x => x.id === now.id); if (n && this.v.status === 'lobby') { this.pick(n); this.drawHero(); this.drawGo(); } };
+    const here = { decks: () => this.app.decks(), pickArt: t => this.app.pickArt(t), go: (name, id) => (name === 'deck' ? show(id) : s?.close()) }; try { await show(d.id); } catch (e) { toast(e.message, true); }
+  }
   mats() {
     const set = async id => { s.close(); store.savePrefs({ mat: id }); audio.sfx('page'); this.drawHero(); this.net.act({ a: 'profile', mat: await this.app.matFor(this.net.online) }); }, file = h('input', { type: 'file', accept: 'image/*', id: 'mat-file', hidden: true, onchange: async () => { try { const m = { id: 'my-' + store.newId(), data: (await shrink(file.files[0], 1200, 700, .82)).toDataURL('image/jpeg', .82) }; this.pics.unshift(m); await store.set('mats', this.pics.slice(0, 12)); set(m.id); } catch (e) { toast(e.message, true); } } });
     const s = sheet('Your playmat', [h('div.row.wrap', OFFLINE ? '' : btn('Any Magic card’s art', 'cards', async () => { s.close(); const a = await this.app.pickArt('Choose a card’s art for your mat'); if (a) set(a); }), btn('Your own picture', 'camera', () => file.click()), file), P.mat?.url ? h('p.dim', matCredit(P.mat)) : '', h('div.mats', [...(this.pics || []).map(m => [m.id, 'Your picture', '', m.data]), ...MATS.map(m => [m.id, m.name, m.by, matUrl(m, true)])].map(([k, n, by, u]) => h('button.mat', { type: 'button', class: P.mat === k ? 'on' : '', 'aria-pressed': String(P.mat === k), onclick: () => set(k) }, h('img', { src: u, alt: '', loading: 'lazy' }), h('span', h('b', n), by))))], { wide: true });
   }
   dice() { dieSheet({ now: P.die, live: true, pick: id => { store.savePrefs({ die: id }); this.net.act({ a: 'profile', die: id }); this.drawHero(); } }); }
-  backs() {
-    const set = c => { s.close(); store.savePrefs({ sleeve: c }); this.net.act({ a: 'profile', sleeve: c }); audio.sfx('play'); this.drawHero(); };
-    const s = sheet('Your card back', [h('p.dim', 'The original Magic card back, or sleeves over it.'), h('div.sleeves', [...SLEEVES, ...(P.sleeve.startsWith('art:') ? [P.sleeve] : [])].map((c, i) => h('button', { type: 'button', class: P.sleeve === c ? 'on' : '', 'aria-label': i ? `Sleeve: ${sleeveName(c)}` : 'No sleeves, original card back', title: sleeveName(c), 'aria-pressed': String(P.sleeve === c), onclick: () => set(c) }, backImg(c, '')))), OFFLINE ? '' : btn('Sleeves with any card’s art', 'cards', async () => { s.close(); const a = await this.app.pickArt('Choose a card’s art for your sleeves'); if (a && a.url.length < 220) set('art:' + a.url); })], { wide: true });
-  }
+  backs() { backSheet(this.app, P.sleeve, c => { store.savePrefs({ sleeve: c }); this.net.act({ a: 'profile', sleeve: c }); audio.sfx('play'); this.drawHero(); const d = this.deck; if (d?.sleeve && !d.starter) { d.sleeve = c; store.saveDeck(d); } }); }
 }

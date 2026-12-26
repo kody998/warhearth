@@ -64,6 +64,7 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - If a play isn't allowed, the game says why.
 - Before the first turn every deck is split, riffled, bridged and cut in front of its player. Tap to hurry it along. Whenever a card makes someone shuffle, the same thing happens over their mat, and the table waits for it.
 - Everyone throws a twenty-sided die for the first turn, and the highest starts. Drag yours to shake it, flick to throw, or press **Roll it for me**. Cards that roll a d20 bring the tray back, and **Throw your d20** in the menu rolls one any time.
+- Change any deck: **Customize** an official one, tap the arrows beside a card to swap it, and get suggestions that do the same job. Undo, “what you’ve changed”, and basic lands to fill up are built in.
 - A main menu you can play with while you wait: flip, stack and throw the gold coins, roll the dice, blow out the candles, ask the crystal ball, draw a card, tap the gang.
 - Twenty dice to choose from, from Obsidian and Old Bone to Stormcaller and Blood Moon, each with a tray to try it in: **Die** before the game, or **Settings**.
 - On someone else's turn the camera goes round to their side, and every card they play is held up big, with what it's aimed at. The eye beside their name keeps you in your own seat instead. When something needs you, you're back at once.
