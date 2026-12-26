@@ -15,7 +15,7 @@ interface Play {
   wet?: number;
   lp?: number;
   hrtf?: boolean;
-  bus?: 'sfx' | 'ui';
+  bus?: 'sfx' | 'own' | 'ui';
 }
 /** Layered 3D mixer. Positions are resolved against the listener when a sound starts, so the same code renders live or into an offline buffer. */
 export class Mixer {
@@ -24,6 +24,9 @@ export class Mixer {
   private master: GainNode;
   private sfx: GainNode;
   private ui: GainNode;
+  /** Your own gun. While it fires, everything else on `world` dips and recovers, as it does to an ear or a microphone. */
+  private own: GainNode;
+  private world: GainNode;
   private music: GainNode;
   private duck: GainNode;
   private muffle: BiquadFilterNode;
@@ -39,6 +42,7 @@ export class Mixer {
   private small = 0;
   private nextStep = 0;
   private heartT = 0;
+  private breathT = 0;
   private boomT = 20;
   private last = new Map<string, number>();
   ready = false;
@@ -66,7 +70,7 @@ export class Mixer {
     const sub = c.createBiquadFilter();
     sub.type = 'highpass';
     sub.frequency.value = 34;
-    this.master.connect(sub).connect(lim).connect(c.destination);
+    this.master.connect(sub).connect(lim).connect(g(0.93)).connect(c.destination);
     const glue = c.createDynamicsCompressor();
     glue.threshold.value = -11;
     glue.ratio.value = 2.2;
@@ -77,7 +81,10 @@ export class Mixer {
     this.muffle.type = 'lowpass';
     this.muffle.frequency.value = 20000;
     this.sfx = g(s.sfx);
-    this.muffle.connect(glue).connect(this.sfx).connect(this.master);
+    this.world = g(1);
+    this.own = g(1);
+    this.muffle.connect(glue).connect(this.world).connect(this.sfx).connect(this.master);
+    this.own.connect(this.sfx);
     this.ui = g(s.sfx);
     this.ui.connect(this.master);
     this.music = g(s.music);
@@ -127,7 +134,7 @@ export class Mixer {
         n.buffer = this.buf.get('ir_' + k)!;
         const g = c.createGain();
         g.gain.value = v;
-        this.send.connect(n).connect(g).connect(this.muffle);
+        this.send.connect(n).connect(g).connect(this.own);
         return { in: n, g };
       };
     this.rev = { yard: mk('yard', 0.7), hall: mk('hall', 0), room: mk('room', 0) };
@@ -193,7 +200,7 @@ export class Mixer {
       n.connect(p);
       n = p;
     }
-    n.connect(o.bus === 'ui' ? this.ui : this.muffle);
+    n.connect(o.bus === 'ui' ? this.ui : o.bus === 'own' ? this.own : this.muffle);
     if (o.wet && this.rev) {
       const w = c.createGain();
       w.gain.value = o.wet;
@@ -217,17 +224,37 @@ export class Mixer {
     return true;
   }
   // -------------------------------------------------------------- weapons
+  /** A different take from last time, so no two shots in a row are the same recording. */
+  private take(k: string, n: number) {
+    const l = this.takes.get(k) ?? 0,
+      i = (l + 1 + pick(n - 1)) % n;
+    this.takes.set(k, i);
+    return i;
+  }
+  private takes = new Map<string, number>();
+  /** Your own gun: the shot, then its own recorded echo off open ground. Indoors the building answers instead. */
   shot(w: WeaponId, last: boolean, me: V3) {
-    const v = w === 'rifle' ? 4 : 3,
-      i = pick(v),
-      k = w === 'sniper' ? 1.25 : w === 'pistol' ? 0.95 : 0.95;
-    this.play(`${w}_close${i}`, { gain: k, rate: R(0.975, 1.03), wet: 0.13 + this.indoor * 0.26 });
-    this.play(`${w}_tail${pick(2)}`, {
-      gain: (w === 'sniper' ? 0.62 : 0.27) * (1 - this.indoor * 0.55),
-      rate: R(0.96, 1.04),
-      delay: 0.012,
+    const k = w === 'sniper' ? 1.14 : w === 'pistol' ? 0.56 : 0.66,
+      rate = R(0.99, 1.012);
+    this.play(`${w}_close${this.take(w, 4)}`, {
+      gain: k,
+      rate,
+      wet: 0.02 + this.indoor * 0.3,
+      bus: 'own',
     });
-    if (last) this.play('dry', { gain: 0.5, delay: 0.05 });
+    this.play(`${w}_tail${this.take(w + 't', 2)}`, {
+      gain: k * (1 - this.indoor * 0.8),
+      rate,
+      delay: 0.05,
+      lp: this.indoor > 0.3 ? 5000 : 0,
+      bus: 'own',
+    });
+    const t = this.t() + this.lag,
+      dip = this.world.gain;
+    dip.cancelScheduledValues(t);
+    dip.setTargetAtTime(w === 'sniper' ? 0.3 : w === 'pistol' ? 0.68 : 0.62, t, 0.004);
+    dip.setTargetAtTime(1, t + (w === 'sniper' ? 0.16 : 0.05), w === 'sniper' ? 0.22 : 0.1);
+    if (last) this.play('dry', { gain: 0.25, delay: 0.05 });
     this.duckMusic(w === 'sniper' ? 0.55 : 0.75);
     void me;
   }
@@ -235,37 +262,45 @@ export class Mixer {
     const d = this.dist(p),
       delay = Math.min(0.34, d / 343),
       abs = 17000 * Math.exp(-d / 62) * (blocked ? 0.22 : 1) + 350,
-      k = w === 'sniper' ? 1.35 : w === 'pistol' ? 0.75 : 1,
+      k = w === 'sniper' ? 1.4 : w === 'pistol' ? 0.75 : 1,
       near = 1 / (1 + (d / 11) ** 1.35),
-      rate = R(0.96, 1.05);
+      rate = R(0.985, 1.015);
     if (d < 85)
-      this.play(`${w}_mid${pick(2)}`, {
+      this.play(`${w}_mid${this.take(w + 'm', 2)}`, {
         at: p,
-        gain: 0.8 * k * near * (blocked ? 0.55 : 1),
+        gain: 0.95 * k * near * (blocked ? 0.55 : 1),
         lp: abs,
         delay,
         rate,
-        wet: 0.16 + clamp(d / 60) * 0.3,
+        wet: this.indoor * 0.3 + (blocked ? 0.12 : 0.03),
       });
     if (d < 16 && !blocked)
-      this.play(`${w}_close${pick(3)}`, { at: p, gain: 0.5 * k * (1 - d / 16), delay, rate, hrtf: false });
-    this.play(`${w}_far${pick(2)}`, {
+      this.play(`${w}_close${this.take(w + 'c', 4)}`, {
+        at: p,
+        gain: 0.55 * k * (1 - d / 16),
+        delay,
+        rate,
+        hrtf: false,
+      });
+    this.play(`${w}_far${this.take(w + 'f', 2)}`, {
       at: p,
-      gain: (k * clamp((d - 5) / 35) * 0.3) / (1 + d / 60),
-      lp: 900 + 2600 * Math.exp(-d / 60),
-      delay: delay + 0.01,
+      gain: (k * clamp((d - 5) / 35) * 0.44) / (1 + d / 60),
+      lp: 1100 + 3200 * Math.exp(-d / 60),
+      delay,
       rate,
       hrtf: false,
     });
   }
+  /** Rifle rounds outrun their own noise and arrive as a crack. Pistol rounds only stir the air. */
   bullet(p: V3, w: WeaponId, d: number) {
     if (!this.limit('crack', 0.035)) return;
     const k = clamp(1 - d / 4.5);
-    if (w !== 'pistol') this.play('crack' + pick(3), { at: p, gain: 0.3 + 0.55 * k, rate: R(0.92, 1.12), wet: 0.3 });
-    this.play('whizz' + pick(3), { at: p, gain: 0.15 + 0.55 * k, rate: R(0.85, 1.2) });
+    if (w === 'pistol') this.play('whizz' + pick(3), { at: p, gain: 0.1 + 0.3 * k, rate: R(0.95, 1.08) });
+    else this.play('crack' + this.take('crack', 6), { at: p, gain: 0.35 + 0.6 * k, rate: R(0.96, 1.05), wet: 0.35 });
   }
   private foley(k: string, u: number, g = 0.6) {
-    return this.play(k, { gain: g, delay: Math.max(0, u), rate: R(0.98, 1.02), wet: 0.05 });
+    // Hands on metal are quiet next to a gunshot, and only sound right if they stay that way.
+    return this.play(k, { gain: g * 0.42, delay: Math.max(0, u), rate: R(0.99, 1.01), wet: 0.02 + 0.08 * this.indoor });
   }
   private hand: (AudioBufferSourceNode | null)[] = [];
   stopFoley() {
@@ -325,18 +360,18 @@ export class Mixer {
     this.play('sniper_fwd', { at: p, gain: g, delay: 0.55 });
   }
   dry() {
-    this.play('dry', { gain: 0.6 });
+    this.play('dry', { gain: 0.32 });
   }
   swap() {
     this.stopFoley();
-    this.play('swap' + pick(3), { gain: 0.5 });
+    this.play('swap' + pick(3), { gain: 0.28 });
   }
   ads(on: boolean) {
-    this.play('ads', { gain: on ? 0.3 : 0.2, rate: on ? 1 : 0.9 });
+    this.play('ads', { gain: on ? 0.16 : 0.11, rate: on ? 1 : 0.97 });
   }
   shell(p: V3, n: number) {
     const d = this.dist(p);
-    if (d < 9) this.play('case' + pick(4), { at: p, gain: 0.24 / (1 + d / 2.5), rate: (n ? 0.72 : 1) * R(0.92, 1.1) });
+    if (d < 9) this.play('case' + pick(4), { at: p, gain: 0.24 / (1 + d / 2.5), rate: (n ? 0.82 : 1) * R(0.96, 1.05) });
   }
   // -------------------------------------------------------------- world
   impact(p: V3, s: Surface) {
@@ -347,7 +382,7 @@ export class Mixer {
     this.play(`hit_${k}${pick(n)}`, {
       at: p,
       gain: (s === 'flesh' ? 0.55 : 0.6) / (1 + (d / 6) ** 1.3),
-      rate: R(0.88, 1.14),
+      rate: R(0.95, 1.06),
       lp: 15000 * Math.exp(-d / 40),
       wet: 0.2,
       delay: d / 343,
@@ -357,7 +392,7 @@ export class Mixer {
     const k = s === 'metal' ? 'metal' : s === 'dirt' ? 'dirt' : s === 'wood' ? 'wood' : 'concrete',
       v = this.nextStep++ % 6;
     if (!p) {
-      this.play(`step_${k}${v}`, { gain: 0.1 + 0.17 * loud, rate: R(0.93, 1.07), wet: 0.06 + 0.1 * this.indoor });
+      this.play(`step_${k}${v}`, { gain: 0.1 + 0.17 * loud, rate: R(0.97, 1.03), wet: 0.03 + 0.12 * this.indoor });
       return;
     }
     const d = this.dist(p);
@@ -365,7 +400,7 @@ export class Mixer {
     this.play(`step_${k}${v}`, {
       at: p,
       gain: ((foe ? 0.85 : 0.4) * loud) / (1 + (d / 5) ** 1.4),
-      rate: R(0.92, 1.08),
+      rate: R(0.96, 1.04),
       lp: 14000 * Math.exp(-d / 18),
       wet: 0.12,
     });
@@ -373,7 +408,7 @@ export class Mixer {
   body(k: 'jump' | 'land' | 'slide' | 'mantle', p: V3 | null, g = 1) {
     const n = k === 'land' ? 'land' + pick(2) : k;
     if (!p) {
-      this.play(n, { gain: 0.42 * g, rate: R(0.95, 1.05), wet: 0.08 });
+      this.play(n, { gain: 0.42 * g, rate: R(0.98, 1.02), wet: 0.04 + 0.08 * this.indoor });
       return;
     }
     const d = this.dist(p);
@@ -390,18 +425,19 @@ export class Mixer {
       this.play(n, {
         at: p,
         gain: (p ? 0.75 : k === 'hurt' ? 0.42 : 0.6) / (1 + (d / 8) ** 1.3),
-        rate: R(0.9, 1.08),
+        rate: R(0.97, 1.03),
         wet: 0.2,
         lp: 13000 * Math.exp(-d / 40),
       });
   }
   hitmark(head: boolean) {
-    this.play('hitmark', { gain: 0.5, rate: R(0.97, 1.03), bus: 'ui' });
-    if (head) this.play('hithead', { gain: 0.5, bus: 'ui' });
+    this.play('hitmark', { gain: 0.34, rate: R(0.96, 1.04), bus: 'ui' });
+    if (head) this.play('hithead', { gain: 0.34, rate: R(0.98, 1.02), bus: 'ui' });
   }
+  /** Points: a body and its kit going down, not a chime. */
   killmark(head: boolean) {
-    this.play('killmark', { gain: 0.62, bus: 'ui' });
-    if (head) this.play('hithead', { gain: 0.6, bus: 'ui', delay: 0.02 });
+    this.play('killmark', { gain: 0.46, rate: R(0.98, 1.02), bus: 'ui', delay: 0.03 });
+    if (head) this.play('hithead', { gain: 0.4, bus: 'ui' });
   }
   uiSound(k: 'move' | 'ok' | 'back' | 'low') {
     this.play(k === 'low' ? 'lowbeep' : 'ui_' + k, { gain: k === 'move' ? 0.28 : 0.42, bus: 'ui' });
@@ -459,7 +495,7 @@ export class Mixer {
     src.start(t + 0.02);
     this.song = { src, g, name };
   }
-  /** Once a frame: room acoustics from a few rays, ambience balance, low-health muffling and heartbeat. */
+  /** Once a frame: room acoustics from a few rays, ambience balance, low-health muffling and breath (the heartbeat is only felt, through a controller). */
   frame(dt: number, col: Collision | null, health: number, playing: boolean, onBeat: () => void) {
     const t = this.t();
     this.envT -= dt;
@@ -499,15 +535,19 @@ export class Mixer {
         );
     }
     const low = playing ? clamp((42 - health) / 42) : 0;
-    this.muffle.frequency.setTargetAtTime(20000 * Math.pow(0.09, low * 0.75), t, 0.12);
+    this.muffle.frequency.setTargetAtTime(20000 * Math.pow(0.09, low * 0.5), t, 0.12);
     if (low > 0.15 && health > 0) {
       this.heartT -= dt;
       if (this.heartT <= 0) {
         this.heartT = 0.92 - low * 0.25;
-        this.play('heart', { gain: 0.35 + 0.45 * low, bus: 'ui' });
         onBeat();
       }
-    } else this.heartT = 0;
+      this.breathT -= dt;
+      if (this.breathT <= 0) {
+        this.breathT = 1.35 - low * 0.4;
+        this.play('breath' + this.take('breath', 3), { gain: 0.1 + 0.22 * low, rate: R(0.97, 1.03), bus: 'ui' });
+      }
+    } else this.heartT = this.breathT = 0;
     if (playing) {
       this.boomT -= dt;
       if (this.boomT <= 0) {

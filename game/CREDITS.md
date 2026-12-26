@@ -85,7 +85,7 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 
 ## Gunshots (CC0)
 
-- [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, CC0. Field recordings of real rifles and pistols; layered, equalised and trimmed for all three weapons.
+- [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, CC0. Field recordings of real firearms: AR-15 (Harrow KR-6), Mosin Nagant (Longcoat 762), Walther PPQ (Stave P-9), with low end from a Tikka T3 and a 1911. Bullet cracks are from the AR-15, Tikka and 1917 recordings. Cut, aligned, equalised and compressed.
 
 ## Other sounds and effect sprites from OpenGameArt (CC0)
 
@@ -94,7 +94,6 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Bullet Decal](https://opengameart.org/content/bullet-decal) by musdasch, CC0. Bullet holes.
 - [Metal footsteps on concrete](https://opengameart.org/content/metal-footsteps-on-concrete) by Thimras, CC0.
 - [Footsteps Leather, Cloth, Armor](https://opengameart.org/content/footsteps-leather-cloth-armor) by HaelDB, CC0. Offered under CC0 or OGA-BY 3.0; used under CC0.
-- [Gun reload, lock or click sound](https://opengameart.org/content/gun-reload-lock-or-click-sound) by pauliuw, CC0.
 - [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo, CC0.
 - [Gun Reload Sound Effects](https://opengameart.org/content/gun-reload-sound-effects) by BMacZero, CC0.
 - [2 Gun Reloads](https://opengameart.org/content/2-gun-reloads) by StarNinjas, CC0.
@@ -102,19 +101,25 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Factory ambiance](https://opengameart.org/content/factory-ambiance) by yd, CC0.
 - [Equipment Clicks II](https://opengameart.org/content/equipment-clicks-ii) by LFA, CC0.
 - [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck, CC0.
-- [Metal Impact Sounds](https://opengameart.org/content/metal-impact-sounds) by BMacZero, CC0.
 - [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) by rubberduck, CC0.
-- [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) by TinyWorlds, CC0.
 - [42 Snow and Gravel Footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) by Corsica_S, CC0.
 - [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) by artisticdude, CC0.
 - [grunts of male death and pain](https://opengameart.org/content/grunts-male-death-and-pain) by thebardofblasphemy, CC0.
 - [15 vocal male strain/hurt/pain/jump sounds](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds) by qubodup, CC0.
 - [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) by NenadSimic, CC0.
 - [Park ambiences](https://opengameart.org/content/park-ambiences) by Thimras, CC0.
-- [Mild Wind Background Noise](https://opengameart.org/content/mild-wind-background-noise) by Bashar3A, CC0.
 - [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) by Fantozzi, CC0.
 - [Metal Interactions](https://opengameart.org/content/metal-interactions) by qubodup, CC0.
 - [Impact](https://opengameart.org/content/impact) by qubodup, CC0.
+- [Fantasy Weapons and Apparel SFX Library](https://opengameart.org/content/fantasy-weapons-and-apparel-sfx-library) by Vehicle, CC0. Boots, leather and buckles.
+- [10 Clicks and Switches](https://opengameart.org/content/10-clicks-and-switches) by StarNinjas, CC0.
+- [SFX - Circuit breaker](https://opengameart.org/content/sfx-circuit-breaker) by CleytonKauffman, CC0.
+- [Light Switch Turn On And Off SFX](https://opengameart.org/content/light-switch-turn-on-and-off-sfx-0) by FunnyDude, CC0.
+- [Breathing Tired](https://opengameart.org/content/breathing-tired) by mikeask, CC0.
+
+## Room acoustics (CC BY 4.0)
+
+- [AIRCHIVE IR library](https://doi.org/10.5281/zenodo.23091674) by Noh Seung Ju, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Measured echoes of the Salzburg cathedral crypt and a 21 m railway tunnel, used for the steelworks and its side rooms. Trimmed and equalised.
 
 ## Fonts (SIL Open Font License 1.1)
 
