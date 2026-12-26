@@ -4,6 +4,7 @@ import type { V3 } from '../sim/math';
 import { WEAPONS, type WeaponId } from '../sim/weapons';
 import { FACTIONS } from '../sim/match';
 import type { MapData } from '../sim/map';
+import type { Zone } from '../sim/modes';
 import { solidsOf } from '../sim/solids';
 export const el = (tag: string, cls = '', html = '') => {
   const e = document.createElement(tag);
@@ -14,18 +15,41 @@ export const el = (tag: string, cls = '', html = '') => {
 export const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-export function boardHtml(w: World, my: number) {
+const acc = (s: Soldier) => (s.shotsFired ? Math.min(100, Math.round((100 * s.shotsHit) / s.shotsFired)) + '%' : '–');
+/** Two tables for sides, one for everyone-for-themselves. */
+export function boardHtml(w: World, me: Soldier) {
+  const d = w.rules.def,
+    cls = (s: Soldier) => (s === me ? 'me' : s.alive ? '' : 'dead');
+  if (d.solo) {
+    const what = d.id === 'ladder' ? 'Rungs' : 'Kills',
+      L = [...w.soldiers].sort((a, b) => b.tally - a.tally || b.score - a.score);
+    return `<div class="teams solo"><div><table class="board"><tr><th>Name</th><th>${what}</th><th>Score</th><th>Deaths</th><th>Accuracy</th></tr>${L.map((s) => `<tr class="${cls(s)}"><td>${esc(s.name)}</td><td>${s.tally}</td><td>${s.score}</td><td>${s.deaths}</td><td>${acc(s)}</td></tr>`).join('')}</table></div></div>`;
+  }
   const side = (t: number) => {
     const L = w.soldiers.filter((s) => s.team === t).sort((a, b) => b.score - a.score || a.deaths - b.deaths);
-    return `<div><div class="thead ${t === my ? 'ally' : 'foe'}"><span>${FACTIONS[t].name}</span><b>${w.score[t]}</b></div><table class="board"><tr><th>Name</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Accuracy</th></tr>${L.map((s) => `<tr class="${!s.isBot ? 'me' : s.alive ? '' : 'dead'}"><td>${esc(s.name)}</td><td>${s.score}</td><td>${s.kills}</td><td>${s.deaths}</td><td>${s.shotsFired ? Math.min(100, Math.round((100 * s.shotsHit) / s.shotsFired)) + '%' : '–'}</td></tr>`).join('')}</table></div>`;
+    return `<div><div class="thead ${t === me.team ? 'ally' : 'foe'}"><span>${FACTIONS[t].name}</span><b>${w.score[t]}</b></div><table class="board"><tr><th>Name</th><th>Score</th><th>Kills</th><th>Deaths</th><th>Accuracy</th></tr>${L.map((s) => `<tr class="${cls(s)}"><td>${esc(s.name)}</td><td>${s.score}</td><td>${s.kills}</td><td>${s.deaths}</td><td>${acc(s)}</td></tr>`).join('')}</table></div>`;
   };
-  return `<div class="teams">${side(my)}${side(1 - my)}</div>`;
+  return `<div class="teams">${side(me.team)}${side(1 - me.team)}</div>`;
+}
+/** Something in the world the player should find: already projected to pixels. */
+export interface Mark {
+  id: string;
+  x: number;
+  y: number;
+  label: string;
+  sub: string;
+  cls: string;
+  /** World position, for the radar. */
+  p: V3;
+  a: number;
 }
 /** In-match overlay. Plain DOM, touched only when a value changes. */
 export class Hud {
   private q: Record<string, HTMLElement> = {};
   private memo = new Map<string, string>();
-  private map: HTMLCanvasElement;
+  private map = document.createElement('canvas');
+  private markL = new Map<string, HTMLElement>();
+  private hard = false;
   private rctx: CanvasRenderingContext2D;
   private pings = new Map<number, number>();
   private hitT = 9;
@@ -35,10 +59,7 @@ export class Hud {
   private popL: { e: HTMLElement; t: number }[] = [];
   private bigT = 0;
   private K = 5;
-  constructor(
-    private root: HTMLElement,
-    map: MapData,
-  ) {
+  constructor(private root: HTMLElement) {
     const add = (k: string, cls: string, html = '') => {
       const e = el('div', cls, html);
       this.q[k] = e;
@@ -51,6 +72,7 @@ export class Hud {
       `<svg viewBox="-100 -100 200 200" fill="none" stroke="#0a0a0a"><path stroke-width="1.5" d="M-100 0H-34M34 0H100M0 34V100"/><path stroke-width=".32" d="M-34 0H-1.6M1.6 0H34M0 1.6V34M0-1.6V-20"/>${[8, 16, 24].map((v) => `<path stroke-width=".4" d="M${-v}-1.5v3M${v}-1.5v3M-1.8 ${v}h3.6"/>`).join('')}<circle r=".55" fill="#ff5a1a" stroke="none"/></svg><div class="breath"><i></i></div>`,
     );
     add('dmg', 'dmg');
+    add('marks', 'marks');
     add('x', 'x', '<i></i><i></i><i></i><i></i><i></i>');
     add('hit', 'hit', '<i></i><i></i><i></i><i></i>');
     [45, 135, 225, 315].forEach((a, i) => ((this.q.hit.children[i] as HTMLElement).dataset.a = String(a)));
@@ -60,6 +82,9 @@ export class Hud {
       'score',
       '<b class="ally">0</b><time>0:00</time><b class="foe">0</b><div class="line"><i></i><i></i></div>',
     );
+    add('zones', 'zones hide');
+    add('status', 'status');
+    add('work', 'work hide', '<p></p><div class="bar2"><i></i></div>');
     const rd = document.createElement('canvas');
     rd.className = 'radar';
     rd.width = rd.height = 408;
@@ -72,9 +97,15 @@ export class Hud {
     add('big', 'big hide', '<h1></h1><p></p>');
     add('fps', 'fps hide');
     add('board', 'boardwrap hide');
-    // Radar base: roofs of everything a person cannot walk through at ground level.
+  }
+  private reach = 40;
+  /** Draws the radar base: raised ground, then everything a person cannot walk through on either level. */
+  setMap(map: MapData, hard = false) {
+    this.hard = hard;
+    this.reach = Math.min(map.bounds.x, map.bounds.z * 1.4);
     const K = this.K,
       c = (this.map = document.createElement('canvas')),
+      Q = map.deck,
       B = map.bounds;
     c.width = (B.x * 2 + 8) * K;
     c.height = (B.z * 2 + 8) * K;
@@ -86,11 +117,18 @@ export class Hud {
     for (const s of solidsOf(map)) {
       const lo = s.c.y - s.h.y,
         hi = s.c.y + s.h.y;
-      if (hi < 0.8 || lo > 1.6 || s.pitch) continue;
+      const floor = Q && hi > Q - 0.05 && hi < Q + 0.1 && lo < 0.1,
+        low = hi >= 0.8 && lo <= 1.6 && !(Q && lo < 0.1 && hi > Q - 0.6 && hi < Q + 0.1),
+        up = Q > 0 && hi >= Q + 0.8 && lo <= Q + 1.6;
+      if (s.pitch || (!floor && !low && !up)) continue;
       g.save();
       g.translate(s.c.x, s.c.z);
       g.rotate(-s.yaw);
-      g.fillStyle = hi > 2.6 ? 'rgba(236,238,234,.78)' : 'rgba(224,226,222,.42)';
+      g.fillStyle = floor
+        ? 'rgba(205,212,206,.26)'
+        : hi - (up ? Q : 0) > 2.6
+          ? 'rgba(236,238,234,.78)'
+          : 'rgba(224,226,222,.42)';
       if (s.kind === 'cyl') {
         g.beginPath();
         g.arc(0, 0, s.h.x, 0, 7);
@@ -121,23 +159,29 @@ export class Hud {
     this.hurts.push({ e, dir, t: 0 });
     if (this.hurts.length > 5) this.hurts.shift()!.e.remove();
   }
-  kill(w: World, who: Soldier, by: Soldier, weapon: WeaponId | 'melee', head: boolean, my: Soldier) {
-    const c = (s: Soldier) => (s.team === my.team ? 'ally' : 'foe'),
+  kill(w: World, who: Soldier, by: Soldier, weapon: WeaponId | 'melee' | 'blast', head: boolean, my: Soldier) {
+    const c = (s: Soldier) => (w.foe(s, my) ? 'foe' : 'ally'),
       e = el(
         'div',
         by === my || who === my ? 'mine' : '',
-        `<span class="${c(by)}">${by === who ? '' : esc(by.name)}</span><em class="${head ? 'hs' : ''}">${by === who ? 'fell' : weapon === 'melee' ? 'strike' : WEAPONS[weapon].name + (head ? ' · head' : '')}</em><span class="${c(who)}">${esc(who.name)}</span>`,
+        `<span class="${c(by)}">${by === who ? '' : esc(by.name)}</span><em class="${head ? 'hs' : ''}">${by === who ? 'fell' : weapon === 'melee' ? 'strike' : weapon === 'blast' ? 'charge' : WEAPONS[weapon].name + (head ? ' · head' : '')}</em><span class="${c(who)}">${esc(who.name)}</span>`,
       );
     this.q.feed.append(e);
     this.feedL.push({ e, t: 0 });
     if (this.feedL.length > 5) this.feedL.shift()!.e.remove();
-    void w;
   }
   pop(pts: number, text: string) {
-    const e = el('div', '', `<b>+${pts}</b>${esc(text)}`);
+    const e = el('div', '', (pts ? `<b>+${pts}</b>` : '') + esc(text));
     this.q.pop.prepend(e);
     this.popL.unshift({ e, t: 0 });
     if (this.popL.length > 3) this.popL.pop()!.e.remove();
+  }
+  /** A line in the feed about an objective. */
+  note(text: string, good: boolean) {
+    const e = el('div', '', `<span class="${good ? 'ally' : 'foe'}">${esc(text)}</span>`);
+    this.q.feed.append(e);
+    this.feedL.push({ e, t: 0 });
+    if (this.feedL.length > 5) this.feedL.shift()!.e.remove();
   }
   big(title: string, sub: string, secs: number) {
     this.bigT = secs;
@@ -152,6 +196,8 @@ export class Hud {
       l.length = 0;
     }
     this.bigT = 0;
+    for (const e of this.markL.values()) e.remove();
+    this.markL.clear();
     this.q.big.classList.add('hide');
     this.hitT = 9;
     this.pings.clear();
@@ -172,12 +218,17 @@ export class Hud {
       dead: string;
       fps: string;
       limit: number;
+      status: string;
+      marks: Mark[];
+      work: { text: string; k: number } | null;
+      watching: Soldier | null;
     },
   ) {
     const { q } = this,
       my = me.team,
       dead = !me.alive;
-    const sc = [w.score[my], w.score[1 - my]];
+    const sc = w.standing(me),
+      seen = o.watching || me;
     this.set('s', sc.join(), () => {
       q.score.children[0].textContent = String(sc[0]);
       q.score.children[2].textContent = String(sc[1]);
@@ -191,6 +242,15 @@ export class Hud {
       t.textContent = mmss(tl);
       t.className = w.phase === 'live' && tl <= 30 ? 'low' : '';
     });
+    this.set('st', o.status, () => (q.status.textContent = o.status));
+    this.zones(w.rules.zones, my, !!w.rules.def.solo);
+    this.marks(o.marks);
+    this.set('wk', o.work ? o.work.text + o.work.k.toFixed(2) : '', () => {
+      q.work.classList.toggle('hide', !o.work);
+      if (!o.work) return;
+      q.work.children[0].textContent = o.work.text;
+      (q.work.children[1].children[0] as HTMLElement).style.width = o.work.k * 100 + '%';
+    });
     const d = me.def,
       sl = me.slot;
     this.set('a', sl.ammo + '/' + sl.reserve + d.id + me.wstate, () => {
@@ -199,7 +259,7 @@ export class Hud {
       n[0].className = sl.ammo <= d.mag * 0.25 ? 'low' : '';
       n[1].textContent = String(sl.reserve);
       const other = me.slots[me.cur ^ 1];
-      q.ammo.children[1].innerHTML = `${d.name}<span>${WEAPONS[other.id].name}</span>`;
+      q.ammo.children[1].innerHTML = d.name + (other.id === d.id ? '' : `<span>${WEAPONS[other.id].name}</span>`);
     });
     this.set('h', String(Math.ceil(me.health)), () => {
       const h = q.vital.children[1];
@@ -212,7 +272,7 @@ export class Hud {
     // Crosshair gap is the real cone of fire, projected through the current lens.
     const H = innerHeight,
       gap = ((Math.tan((o.spread * Math.PI) / 180) / Math.tan((o.vfov * Math.PI) / 360)) * H) / 2 + 3,
-      a = dead || o.scope > 0.2 ? 0 : Math.max(0, 1 - me.ads * 2.4) * (1 - me.sprintT);
+      a = dead || this.hard || o.scope > 0.2 ? 0 : Math.max(0, 1 - me.ads * 2.4) * (1 - me.sprintT);
     this.set('x', gap.toFixed(1) + a.toFixed(2) + o.onFoe, () => {
       const x = q.x,
         L = 9 + H * 0.004,
@@ -300,18 +360,54 @@ export class Hud {
     });
     this.set('board', String(o.board), () => q.board.classList.toggle('hide', !o.board));
     if (o.board) {
-      const h = boardHtml(w, my);
+      const h = boardHtml(w, me);
       this.set('bh', h, () => {
         q.board.innerHTML = h;
       });
     }
-    this.radar(dt, w, me, o.yaw);
+    this.radar(dt, w, me, seen, o.yaw, o.marks);
   }
-  private radar(dt: number, w: World, me: Soldier, yaw: number) {
+  /** A, B and C under the score, filling with the colour of whoever is taking them. */
+  private zones(Z: Zone[], my: number, solo: boolean) {
+    const key = Z.map((z) => `${z.label}${z.owner}${z.hold.toFixed(2)}${z.contested}${z.next}`).join();
+    this.set('zn', key, () => {
+      const n = this.q.zones;
+      n.classList.toggle('hide', !Z.length);
+      n.innerHTML = Z.filter((z) => !z.next)
+        .map((z) => {
+          const own = z.owner < 0 || solo ? '' : z.owner === my ? 'ally' : 'foe',
+            lead = z.hold === 0 ? '' : (z.hold < 0 ? 0 : 1) === my ? 'ally' : 'foe';
+          return `<div class="${own}${z.contested ? ' hot' : ''}"><i class="${lead}" style="height:${Math.abs(z.hold) * 100}%"></i><b>${z.label}</b></div>`;
+        })
+        .join('');
+    });
+  }
+  private marks(L: Mark[]) {
+    const seen = new Set<string>();
+    for (const m of L) {
+      seen.add(m.id);
+      let e = this.markL.get(m.id);
+      if (!e) {
+        this.markL.set(m.id, (e = el('div', '', '<b></b><span></span>')));
+        this.q.marks.append(e);
+      }
+      if (e.className !== m.cls) e.className = m.cls;
+      if (e.children[0].textContent !== m.label) e.children[0].textContent = m.label;
+      if (e.children[1].textContent !== m.sub) e.children[1].textContent = m.sub;
+      e.style.transform = `translate(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(-50%,-50%)`;
+      e.style.opacity = m.a.toFixed(2);
+    }
+    for (const [id, e] of this.markL)
+      if (!seen.has(id)) {
+        e.remove();
+        this.markL.delete(id);
+      }
+  }
+  private radar(dt: number, w: World, me: Soldier, at: Soldier, yaw: number, marks: Mark[]) {
     const g = this.rctx,
       S = 408,
       C = S / 2,
-      Z = 5.4,
+      Z = Math.max(5.4, 175 / Math.max(this.reach, 1)), // small maps fill the dial
       K = this.K;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, S, S);
@@ -330,38 +426,40 @@ export class Hud {
     g.translate(C, C);
     g.rotate(yaw);
     g.scale(Z, Z);
-    g.translate(-me.pos.x, -me.pos.z);
+    g.translate(-at.pos.x, -at.pos.z);
     g.drawImage(this.map, -this.map.width / 2 / K, -this.map.height / 2 / K, this.map.width / K, this.map.height / K);
     g.restore();
     const cy = Math.cos(yaw),
       sy = Math.sin(yaw);
     for (const s of w.soldiers) {
-      if (!s.alive || s === me) continue;
+      if (!s.alive || s === at) continue;
+      const foe = w.foe(s, me);
+      if (foe && this.hard) continue;
       let a = 1;
-      if (s.team !== me.team) {
+      if (foe) {
         const p = (this.pings.get(s.id) || 0) - dt;
         this.pings.set(s.id, Math.max(0, p));
         if (p <= 0) continue;
         a = Math.min(1, p * 1.2);
       }
-      const dx = (s.pos.x - me.pos.x) * Z,
-        dz = (s.pos.z - me.pos.z) * Z;
+      const dx = (s.pos.x - at.pos.x) * Z,
+        dz = (s.pos.z - at.pos.z) * Z;
       let x = dx * cy - dz * sy,
         y = dx * sy + dz * cy;
       const m = C - 14,
         l = Math.max(Math.abs(x), Math.abs(y));
       if (l > m) {
-        if (s.team !== me.team) continue;
+        if (foe) continue;
         x *= m / l;
         y *= m / l;
       }
       g.globalAlpha = a;
-      g.fillStyle = s.team === me.team ? '#8fc1e3' : '#ff5b3d';
+      g.fillStyle = foe ? '#ff5b3d' : '#8fc1e3';
       g.strokeStyle = 'rgba(0,0,0,.6)';
       g.lineWidth = 2;
       g.save();
       g.translate(C + x, C + y);
-      if (s.team === me.team) {
+      if (!foe) {
         g.rotate(yaw - s.yaw);
         g.beginPath();
         g.moveTo(0, -10);
@@ -378,6 +476,31 @@ export class Hud {
       g.restore();
       g.globalAlpha = 1;
     }
+    g.font = '700 26px "Barlow Condensed", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 5;
+    for (const m of marks) {
+      const dx = (m.p.x - at.pos.x) * Z,
+        dz = (m.p.z - at.pos.z) * Z;
+      let x = dx * cy - dz * sy,
+        y = dx * sy + dz * cy;
+      const e = C - 20,
+        l = Math.max(Math.abs(x), Math.abs(y));
+      if (l > e) {
+        x *= e / l;
+        y *= e / l;
+      }
+      const small = m.cls.includes('case'),
+        t = small ? '◆' : m.label.length > 1 ? '●' : m.label;
+      g.globalAlpha = small ? 0.9 : 1;
+      g.fillStyle = m.cls.includes('ally') ? '#8fc1e3' : m.cls.includes('foe') ? '#ff5b3d' : '#f3f1ec';
+      g.strokeStyle = 'rgba(0,0,0,.75)';
+      g.strokeText(t, C + x, C + y);
+      g.fillText(t, C + x, C + y);
+    }
+    g.globalAlpha = 1;
+    g.lineWidth = 2;
     g.fillStyle = '#fff';
     g.strokeStyle = 'rgba(0,0,0,.8)';
     g.beginPath();

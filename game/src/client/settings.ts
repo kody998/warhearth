@@ -1,4 +1,6 @@
 import type { Quality } from './gfx/renderer';
+import { MODES, type ModeId } from '../sim/modes';
+import { MAPS, type MapId } from '../sim/map';
 export const ACTIONS = [
   'forward',
   'back',
@@ -11,6 +13,7 @@ export const ACTIONS = [
   'ads',
   'steady',
   'reload',
+  'use',
   'melee',
   'swap',
   'primary',
@@ -31,6 +34,7 @@ export const ACTION_NAMES: Record<Action, string> = {
   ads: 'Aim',
   steady: 'Hold breath (scoped)',
   reload: 'Reload',
+  use: 'Plant / cut charge',
   melee: 'Strike',
   swap: 'Switch weapon',
   primary: 'Primary weapon',
@@ -50,6 +54,7 @@ export const DEFAULT_KEYS: Record<Action, string[]> = {
   ads: ['Mouse2'],
   steady: ['ShiftLeft'],
   reload: ['KeyR'],
+  use: ['KeyF'],
   melee: ['KeyV', 'Mouse3'],
   swap: ['KeyQ', 'Wheel'],
   primary: ['Digit1'],
@@ -70,6 +75,7 @@ export const DEFAULT_PAD: Record<Action, number[]> = {
   ads: [6],
   steady: [10, 4],
   reload: [2],
+  use: [2],
   melee: [11, 5],
   swap: [3],
   primary: [14],
@@ -104,8 +110,17 @@ export interface Settings {
   pad: Record<Action, number[]>;
   loadout: 'rifleman' | 'marksman';
   team: 0 | 1;
+  /** Skill of the other side, 0 to 4. */
   difficulty: number;
-  score: number;
+  /** Skill of your own side. */
+  mates: number;
+  map: MapId;
+  mode: ModeId;
+  /** Soldiers on each side, you included. */
+  size: number;
+  hard: boolean;
+  /** Score, kill or round limit chosen for each mode. */
+  limits: Partial<Record<ModeId, number>>;
 }
 const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 export const DEFAULTS: Settings = {
@@ -136,7 +151,12 @@ export const DEFAULTS: Settings = {
   loadout: 'rifleman',
   team: 0,
   difficulty: 1,
-  score: 75,
+  mates: 1,
+  map: 'tallow',
+  mode: 'tdm',
+  size: 6,
+  hard: false,
+  limits: {},
 };
 const KEY = 'slagline.settings.1';
 const RANGE: Partial<Record<keyof Settings, [number, number]>> = {
@@ -152,8 +172,9 @@ const RANGE: Partial<Record<keyof Settings, [number, number]>> = {
   sfx: [0, 1],
   music: [0, 1],
   shake: [0, 1],
-  difficulty: [0, 3],
-  score: [10, 200],
+  difficulty: [0, 4],
+  mates: [0, 4],
+  size: [3, 8],
 };
 /** Reads saved settings, dropping anything missing, mistyped or out of range. */
 export function loadSettings(
@@ -175,7 +196,12 @@ export function loadSettings(
   for (const k of Object.keys(s) as (keyof Settings)[]) {
     const v = o[k];
     if (v === undefined || typeof v !== typeof s[k]) continue;
-    if (k === 'keys' || k === 'pad') {
+    if (k === 'limits') {
+      for (const m of MODES) {
+        const n = (v as Record<string, unknown>)?.[m.id];
+        if (m.limits.includes(n as number)) s.limits[m.id] = n as number;
+      }
+    } else if (k === 'keys' || k === 'pad') {
       for (const a of ACTIONS) {
         const l = (v as Record<string, unknown>)?.[a];
         if (Array.isArray(l) && l.every((x) => typeof x === (k === 'keys' ? 'string' : 'number')))
@@ -189,9 +215,14 @@ export function loadSettings(
   if (!['low', 'medium', 'high'].includes(s.quality)) s.quality = DEFAULTS.quality;
   if (!['rifleman', 'marksman'].includes(s.loadout)) s.loadout = 'rifleman';
   if (s.team !== 1) s.team = 0;
-  s.difficulty = Math.round(s.difficulty);
+  if (!Object.hasOwn(MAPS, s.map)) s.map = DEFAULTS.map;
+  if (!MODES.some((m) => m.id === s.mode)) s.mode = DEFAULTS.mode;
+  for (const k of ['difficulty', 'mates', 'size'] as const) s[k] = Math.round(s[k]);
   return s;
 }
+export const limitOf = (s: Settings, m: ModeId) => s.limits[m] ?? MODES.find((q) => q.id === m)!.limit;
+/** Two actions that never apply at the same moment may sit on one button. */
+export const mayShare = (a: Action, b: Action) => ['sprint,steady', 'reload,use'].includes([a, b].sort().join());
 export const saveSettings = (s: Settings) => {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));

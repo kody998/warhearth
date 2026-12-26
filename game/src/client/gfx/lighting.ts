@@ -23,11 +23,24 @@ const {
 } = S;
 /** Baked light: an HDR lightmap for big surfaces and an L1 probe lattice for everything else. */
 export class Baked {
-  lightmap: THREE.DataTexture;
+  lightmap!: THREE.DataTexture;
   probes: THREE.Data3DTexture[];
   private cpu: Float32Array;
   readonly envGain = uniform(1);
-  private constructor(lm: Uint16Array, w: number, h: number, pv: Uint16Array) {
+  private constructor() {
+    const { nx, ny, nz } = PROBES,
+      m = nx * ny * nz;
+    this.cpu = new Float32Array(m * 3);
+    this.probes = [0, 1, 2].map(() => {
+      const q = new THREE.Data3DTexture(new Uint16Array(m * 4) as never, nx, ny, nz);
+      q.format = THREE.RGBAFormat;
+      q.type = THREE.HalfFloatType;
+      q.minFilter = q.magFilter = THREE.LinearFilter;
+      return q;
+    });
+  }
+  /** Swaps in another map's light. The probe textures keep their identity, so guns and soldiers never need new materials. */
+  private fill(lm: Uint16Array, w: number, h: number, pv: Uint16Array) {
     const px = new Uint16Array(w * h * 4),
       n = w * h;
     for (let i = 0; i < n; i++) {
@@ -42,9 +55,8 @@ export class Baked {
     t.needsUpdate = true;
     const { nx, ny, nz } = PROBES,
       m = nx * ny * nz;
-    this.cpu = new Float32Array(m * 3);
-    this.probes = [0, 1, 2].map((c) => {
-      const d = new Uint16Array(m * 4);
+    this.probes.forEach((q, c) => {
+      const d = q.image.data as unknown as Uint16Array;
       for (let y = 0; y < ny; y++)
         for (let z = 0; z < nz; z++)
           for (let x = 0; x < nx; x++) {
@@ -53,14 +65,10 @@ export class Baked {
             for (let k = 0; k < 4; k++) d[o * 4 + k] = pv[(c * 4 + k) * m + s];
             this.cpu[s * 3 + c] = THREE.DataUtils.fromHalfFloat(pv[c * 4 * m + s]);
           }
-      const q = new THREE.Data3DTexture(d as never, nx, ny, nz);
-      q.format = THREE.RGBAFormat;
-      q.type = THREE.HalfFloatType;
-      q.minFilter = q.magFilter = THREE.LinearFilter;
       q.needsUpdate = true;
-      return q;
     });
   }
+  private static one: Baked | null = null;
   static async load(base: string, w: number, h: number) {
     const get = async (f: string) => {
       const r = await fetch(base + f);
@@ -79,7 +87,9 @@ export class Baked {
     };
     const [lm, pv] = await Promise.all([get('lightmap.bin'), get('probes.bin')]);
     if (lm.length !== w * h * 3) throw new Error('Lightmap is out of date; run npm run bake');
-    return new Baked(lm, w, h, pv);
+    const b = (Baked.one ??= new Baked());
+    b.fill(lm, w, h, pv);
+    return b;
   }
   /** Irradiance at P for a surface facing n, from the probe lattice. */
   probe(P: N, n: N): N {

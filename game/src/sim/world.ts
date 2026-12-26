@@ -23,6 +23,7 @@ import type { MapData } from './map';
 import { WEAPONS, damageAt, type WeaponId } from './weapons';
 import { BTN, type Cmd, type MatchOptions, type Phase, type SimEvent, type Surface, type Team } from './types';
 import { Soldier, RADIUS, STAND, CROUCH } from './soldier';
+import { makeRules, work, type Rules } from './modes';
 export const TICK = 1 / 120;
 const GRAV = 15.5,
   JUMP = 5.35;
@@ -62,6 +63,9 @@ export class World {
   winner: Team | -1 = -1;
   rng: Rng;
   col: Collision;
+  rules: Rules;
+  /** The soldier who won an everyone-for-themselves match, or -1. */
+  winnerId = -1;
   private bid = 1;
   constructor(
     public map: MapData,
@@ -70,6 +74,88 @@ export class World {
     this.rng = new Rng(opt.seed);
     this.col = new Collision(solidsOf(map));
     this.phaseEnd = opt.warmup;
+    this.rules = makeRules(this, opt.mode || 'tdm', opt.scoreLimit);
+  }
+  /** The single test for who may shoot whom. */
+  foe(a: Soldier, b: Soldier) {
+    return a !== b && (!!this.rules.def.solo || a.team !== b.team);
+  }
+  award(s: Soldier, pts: number, text: string) {
+    s.score += pts;
+    this.emit({ type: 'award', who: s.id, pts, text });
+  }
+  fullReserve(id: WeaponId) {
+    return WEAPONS[id].reserve;
+  }
+  /** Hands a soldier what the mode says they carry. */
+  gear(s: Soldier) {
+    const k = this.rules.kit(s);
+    s.arm(k?.ids, k?.ammo);
+  }
+  regear(s: Soldier) {
+    this.gear(s);
+    this.emit({ type: 'swap', who: s.id, weapon: s.slots[0].id });
+  }
+  /** Everybody is in place: lets the mode set out its objectives. */
+  ready() {
+    this.rules.begin();
+  }
+  endRound(winner: Team | -1, why: string) {
+    if (this.phase !== 'live') return;
+    if (winner >= 0) this.score[winner as Team]++;
+    this.emit({ type: 'round', n: this.rules.round, winner, why });
+    if (Math.max(...this.score) >= this.opt.scoreLimit) this.finish();
+    else {
+      this.phase = 'between';
+      this.phaseEnd = this.time + 5;
+      this.emit({ type: 'phase', phase: 'between' });
+    }
+  }
+  private nextRound() {
+    const r = this.rules;
+    r.round++;
+    if ((r.round - 1) % Math.max(1, this.opt.scoreLimit - 1) === 0) r.flip = !r.flip;
+    this.bullets.length = 0;
+    this.phase = 'warmup';
+    for (const s of this.soldiers) s.alive = false;
+    for (const s of this.soldiers) this.spawn(s);
+    this.phaseEnd = this.time + 4;
+    this.ready();
+    this.emit({ type: 'phase', phase: 'warmup' });
+  }
+  private finish() {
+    this.phase = 'over';
+    if (this.rules.def.solo) {
+      const L = [...this.soldiers].sort((a, b) => b.tally - a.tally);
+      this.winnerId = L.length > 1 && L[0].tally === L[1].tally ? -1 : L[0].id;
+      this.winner = -1;
+    } else this.winner = this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1;
+    this.phaseEnd = this.time + 9;
+    this.emit({ type: 'over', winner: this.winner, id: this.winnerId });
+    this.emit({ type: 'phase', phase: 'over' });
+  }
+  /** Did this soldier win? 1 yes, 0 drawn, -1 no. */
+  result(s: Soldier) {
+    if (this.rules.def.solo) return this.winnerId < 0 ? 0 : this.winnerId === s.id ? 1 : -1;
+    return this.winner < 0 ? 0 : this.winner === s.team ? 1 : -1;
+  }
+  /** Yours and the best rival's, whatever the mode counts. */
+  standing(s: Soldier): [number, number] {
+    if (!this.rules.def.solo) return [this.score[s.team], this.score[1 - s.team]];
+    return [s.tally, Math.max(0, ...this.soldiers.filter((o) => o !== s).map((o) => o.tally))];
+  }
+  /** The charge going off. Walls take most of it. */
+  blast(p: V3, by: Soldier) {
+    this.emit({ type: 'boom', p: { ...p } });
+    const c = add(p, v3(0, 0.6, 0));
+    for (const s of this.soldiers) {
+      if (!s.alive) continue;
+      const t = add(s.pos, v3(0, 1, 0)),
+        d = dist(c, t);
+      if (d > 13) continue;
+      const dmg = 260 * (1 - d / 13) * (this.col.blocked(c, t) ? 0.3 : 1);
+      if (dmg > 5) this.hurt(s, this.foe(by, s) ? by : s, dmg, 'torso', t, norm(sub(t, c)), 'blast', false);
+    }
   }
   emit(e: SimEvent) {
     this.events.push(e);
@@ -82,7 +168,6 @@ export class World {
   addSoldier(s: Soldier) {
     s.body = this.col.makeCapsule(RADIUS, STAND / 2 - RADIUS);
     s.bodyHalf = STAND / 2 - RADIUS;
-    s.arm();
     this.soldiers.push(s);
     this.spawn(s);
     return s;
@@ -100,16 +185,19 @@ export class World {
   }
 
   spawn(s: Soldier) {
-    const foes = this.soldiers.filter((o) => o.alive && o.team !== s.team),
-      mates = this.soldiers.filter((o) => o.alive && o.team === s.team && o !== s);
+    const R = this.rules,
+      solo = !!R.def.solo,
+      end = R.end(s.team),
+      foes = this.soldiers.filter((o) => o.alive && this.foe(o, s)),
+      mates = this.soldiers.filter((o) => o.alive && o !== s && !this.foe(o, s));
     let best = this.map.spawns[0],
       bs = -1e9;
     for (const sp of this.map.spawns) {
-      if (sp.team !== -1 && sp.team !== s.team) continue;
-      if (this.phase === 'warmup' && sp.team !== s.team) continue;
+      if (!solo && sp.team !== -1 && sp.team !== end) continue;
+      if (!solo && (this.phase === 'warmup' || R.def.rounds) && sp.team !== end) continue;
       const p = v3(...sp.p);
-      let v = this.rng.next() * 6 + (sp.team === s.team ? 14 : 0);
-      if (sp.team === -1) v += p.x * (s.team ? 1 : -1) * 0.22;
+      let v = this.rng.next() * 6 + (!solo && sp.team === end ? 14 : 0);
+      if (sp.team === -1 && !solo) v += p.x * (end ? 1 : -1) * 0.22;
       for (const f of foes) {
         const d = dist(p, f.pos);
         v -= d < 14 ? 70 : d < 30 ? (30 - d) * 1.6 : 0;
@@ -146,7 +234,11 @@ export class World {
     s.grounded = true;
     s.airTime = 0;
     s.breath = 1;
-    s.arm();
+    s.use = 0;
+    s.useKind = null;
+    s.stagger = 0;
+    s.order = null;
+    this.gear(s);
     this.syncBody(s, STAND);
     this.emit({ type: 'spawn', who: s.id });
   }
@@ -167,18 +259,24 @@ export class World {
       this.phase = 'live';
       this.phaseEnd = this.time + this.opt.timeLimit;
       this.emit({ type: 'phase', phase: 'live' });
-    } else if (live && (this.time >= this.phaseEnd || Math.max(...this.score) >= this.opt.scoreLimit)) {
-      this.phase = 'over';
-      this.winner = this.score[0] === this.score[1] ? -1 : this.score[0] > this.score[1] ? 0 : 1;
-      this.phaseEnd = this.time + 9;
-      this.emit({ type: 'over', winner: this.winner });
-      this.emit({ type: 'phase', phase: 'over' });
+    } else if (this.phase === 'between' && this.time >= this.phaseEnd) this.nextRound();
+    else if (live) {
+      this.rules.step(TICK);
+      if (this.phase === 'live' && this.time >= this.phaseEnd) {
+        if (this.rules.def.rounds) this.endRound(this.rules.timeUp() ?? -1, 'Out of time');
+        else this.finish();
+      } else if (this.phase === 'live' && !this.rules.def.rounds) {
+        const top = this.rules.def.solo ? Math.max(...this.soldiers.map((s) => s.tally)) : Math.max(...this.score);
+        if (top >= this.opt.scoreLimit) this.finish();
+      }
     }
     for (const s of this.soldiers) {
       if (!s.alive) {
-        if (this.phase !== 'over' && this.time >= s.respawnAt) this.spawn(s);
+        if (this.phase !== 'over' && !this.rules.def.rounds && this.time >= s.respawnAt) this.spawn(s);
         continue;
       }
+      work(this, this.rules, s, TICK);
+      if (s.stagger > 0) s.stagger = Math.max(0, s.stagger - TICK * 2.8);
       this.move(s, s.cmd);
       this.weapon(s, s.cmd);
       s.prevButtons = s.cmd.buttons;
@@ -191,7 +289,11 @@ export class World {
   // ---------------------------------------------------------------- movement
   private move(s: Soldier, c: Cmd) {
     const dt = TICK,
-      frozen = this.phase !== 'live' && !(this.phase === 'warmup' && s.isBot === false && this.opt.warmup > 900);
+      frozen =
+        s.use > 0 ||
+        (this.phase !== 'live' &&
+          this.phase !== 'between' &&
+          !(this.phase === 'warmup' && s.isBot === false && this.opt.warmup > 900));
     const b = c.buttons,
       hit = (k: number) => b & k && !(s.prevButtons & k);
     s.yaw = c.yaw;
@@ -255,7 +357,7 @@ export class World {
     }
     s.sprinting = !!(b & BTN.SPRINT) && canSprint && (s.grounded || s.sprinting);
     s.sprintT = approach(s.sprintT, s.sprinting ? 1 : 0, dt / (s.sprinting ? 0.14 : w.sprintOut));
-    s.wantCrouch = !!(b & BTN.CROUCH) || s.sliding > 0;
+    s.wantCrouch = !!(b & BTN.CROUCH) || s.sliding > 0 || s.use > 0;
     if (!s.wantCrouch && s.crouch > 0) {
       const up = this.col.cast(
         { x: s.pos.x, y: s.pos.y + s.height - 0.1, z: s.pos.z },
@@ -270,6 +372,7 @@ export class World {
       w.moveMul *
       lerp(1, w.adsMoveMul, s.ads);
     if (!s.sprinting && mz < -0.2) sp *= 0.86;
+    sp *= 1 - 0.34 * s.stagger;
     if (s.sliding > 0 && s.grounded) {
       s.sliding -= dt;
       const k = Math.exp(-1.45 * dt);
@@ -393,8 +496,8 @@ export class World {
       ? 'dirt'
       : this.col.cast({ x: s.pos.x, y: s.pos.y + 0.3, z: s.pos.z }, v3(0, -1, 0), 0.8)?.surface || 'concrete';
   }
-  /** The rail yard is ballast; everything else at ground level is paved. */ isDirt(p: V3) {
-    return p.y < 0.25 && p.z < -11.2;
+  isDirt(p: V3) {
+    return p.y < 0.25 && this.map.dirt(p.x, p.z);
   }
   private tryMantle(s: Soldier) {
     const f = v3(-Math.sin(s.yaw), 0, -Math.cos(s.yaw)),
@@ -476,13 +579,13 @@ export class World {
     s.steady = approach(s.steady, hold ? 1 : 0, dt * 5);
     if (this.phase === 'over') return;
     const live = this.phase === 'live' || this.opt.warmup > 900;
-    if (s.mantle) return;
+    if (s.mantle || s.use > 0) return;
     if (s.next < 0) {
       let to = -1;
       if (hit(BTN.SWAP)) to = s.cur ^ 1;
       if (hit(BTN.PRIMARY)) to = 0;
       if (hit(BTN.SECONDARY)) to = 1;
-      if (to >= 0 && to !== s.cur) {
+      if (to >= 0 && to !== s.cur && s.slots[to].id !== s.slots[s.cur].id) {
         s.next = to;
         s.wstate = 'lower';
         s.wt = 0;
@@ -623,7 +726,7 @@ export class World {
       const seg = mul(d, t);
       let bt = 2;
       for (const o of this.soldiers) {
-        if (!o.alive || o.id === b.who || b.hit.has(o.id) || o.team === this.soldiers[b.who].team) continue;
+        if (!o.alive || b.hit.has(o.id) || !this.foe(o, this.soldiers[b.who])) continue;
         const cx = o.pos.x - b.p.x,
           cz = o.pos.z - b.p.z,
           along = cx * d.x + cz * d.z;
@@ -684,7 +787,7 @@ export class World {
       bd = 2.1;
     const f = dirFrom(s.yaw, 0);
     for (const o of this.soldiers)
-      if (o.alive && o.team !== s.team) {
+      if (o.alive && this.foe(o, s)) {
         const d = sub(o.pos, s.pos),
           l = Math.hypot(d.x, d.z);
         if (
@@ -707,10 +810,12 @@ export class World {
     part: 'head' | 'torso' | 'limb',
     pos: V3,
     dir: V3,
-    weapon: WeaponId | 'melee',
+    weapon: WeaponId | 'melee' | 'blast',
     wall: boolean,
   ) {
     if (!s.alive || this.phase === 'over' || (this.time < s.protect && by !== s)) return;
+    if (by !== s) dmg = this.rules.damage(dmg, part, weapon) * (this.opt.hard ? 1.7 : 1);
+    s.stagger = Math.min(1, s.stagger + dmg / (part === 'limb' ? 45 : 60));
     s.health -= dmg;
     s.lastHurt = this.time;
     s.lastHurtBy = by.id;
@@ -723,14 +828,16 @@ export class World {
     s.health = 0;
     s.deaths++;
     s.streak = 0;
-    s.respawnAt = this.time + 3.6;
+    s.respawnAt = this.time + this.rules.respawn;
+    s.use = 0;
     if (by !== s) {
       by.kills++;
       by.streak++;
       by.score += part === 'head' ? 150 : 100;
       if (part === 'head') by.headshots++;
-      if (this.phase === 'live') this.score[by.team]++;
+      if (this.phase === 'live') this.rules.onKill(s, by, weapon);
     }
+    if (this.phase === 'live') this.rules.onDeath(s);
     this.emit({
       type: 'kill',
       who: s.id,

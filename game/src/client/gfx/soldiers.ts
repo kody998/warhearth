@@ -107,6 +107,9 @@ export class SoldierView {
   private kick = 0;
   private flinch = 0;
   private flinchDir = V();
+  private flinchHead = 0;
+  private flinchTwist = 0;
+  private flinchT = 9;
   private leanF = 0;
   private leanS = 0;
   doll: Ragdoll | null = null;
@@ -207,8 +210,12 @@ export class SoldierView {
   shot(w: WeaponId) {
     this.kick = w === 'sniper' ? 1.6 : 1;
   }
-  hit(dir: V3) {
-    this.flinch = 1;
+  /** Rocks the body away from the round: hard hits fold it, head hits snap the head back, limb hits drop that side. */
+  hit(dir: V3, dmg = 30, part = 'torso') {
+    this.flinch = Math.min(1.7, this.flinch * 0.5 + 0.55 + dmg / 55);
+    this.flinchHead = part === 'head' ? 1 : 0.35;
+    this.flinchTwist = (Math.random() < 0.5 ? -1 : 1) * (part === 'limb' ? 1.5 : 0.7);
+    this.flinchT = 0;
     const c = Math.cos(-this.root.rotation.y),
       s = Math.sin(-this.root.rotation.y);
     this.flinchDir.set(dir.x * c + dir.z * s, 0, -dir.x * s + dir.z * c);
@@ -301,7 +308,9 @@ export class SoldierView {
     this.slide = damp(this.slide, s.sliding > 0 ? 1 : 0, 12, dt);
     this.crouch = damp(this.crouch, s.crouch * (1 - this.slide), 16, dt);
     this.kick = damp(this.kick, 0, 14, dt);
-    this.flinch = damp(this.flinch, 0, 9, dt);
+    // Struck at once, held for a beat, then the body catches itself.
+    this.flinchT += dt;
+    this.flinch = damp(this.flinch, 0, this.flinchT < 0.07 ? 1.5 : 7.5, dt);
     this.pitchS = damp(this.pitchS, f.pitch, 30, dt);
     if (s.grounded && s.sliding <= 0) this.phase = (this.phase + dt / this.gait.period(sp, runW)) % 1;
     const g = this.gait.sample(this.phase, f.time + s.id * 1.7, this.vl, this.vf, this.pose),
@@ -358,13 +367,20 @@ export class SoldierView {
       ax(Y, bl * (1 - this.run * 0.6)),
       ax(X, -this.kick * 0.045),
     );
-    if (this.flinch > 0.01)
-      aimT.premultiply(ax(V(this.flinchDir.z, 0, -this.flinchDir.x).normalize(), this.flinch * 0.28));
+    const away = V(this.flinchDir.z, 0, -this.flinchDir.x).normalize();
+    if (this.flinch > 0.01) {
+      aimT.premultiply(ax(away, this.flinch * 0.3));
+      aimT.premultiply(ax(Y, this.flinch * 0.16 * this.flinchTwist));
+      b.Hips.P.y -= this.flinch * 0.05;
+      b.Hips.P.x += this.flinchDir.x * this.flinch * 0.05;
+      b.Hips.P.z += this.flinchDir.z * this.flinch * 0.05;
+    }
     const chest = aimT.multiply(Q().slerp(stance, 0.55));
     b.Spine2.D.copy(chest);
     b.Spine.D.copy(b.Hips.D).slerp(chest, 0.3);
     b.Spine1.D.copy(b.Hips.D).slerp(chest, 0.68);
     const look = muls(ax(X, -pitch * 0.95 + 0.04), ax(Z, 0.16 * (1 - this.run) * (w === 'pistol' ? 0.2 : 1)));
+    if (this.flinch > 0.01) look.premultiply(ax(away, this.flinch * 0.6 * this.flinchHead));
     b.Head.D.copy(look);
     b.Neck.D.copy(chest).slerp(look, 0.55);
     for (const n of ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftUpLeg', 'RightUpLeg'] as B[]) this.fk(n);

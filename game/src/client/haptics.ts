@@ -67,12 +67,24 @@ export class Haptics {
     this.pulse(1, 0.6, 420);
     this.pulse(0.5, 0, 500, 380);
   }
-  hit() {
-    this.pulse(0, 0.3, 26);
+  /** A round landing: a dull knock in the heavy motor, harder for harder hits. */
+  hit(dmg = 30, head = false) {
+    const k = Math.min(1, dmg / 70);
+    this.pulse(0.3 + 0.45 * k, 0.35 + (head ? 0.5 : 0.2), 38 + 34 * k, 12, 0.7);
   }
-  kill() {
-    this.pulse(0.25, 0.6, 45);
-    this.pulse(0.4, 0.3, 70, 85);
+  kill(head = false) {
+    this.pulse(0.85, head ? 1 : 0.6, 90, 12, 0.6);
+    this.pulse(0.5, 0.15, 130, 110);
+  }
+  blast(k: number) {
+    this.pulse(k, k, 260, 0, 0.5);
+    this.pulse(0.7 * k, 0.2 * k, 900, 160);
+  }
+  work() {
+    this.pulse(0.12, 0.4, 32);
+  }
+  tick() {
+    this.pulse(0, 0.18, 18);
   }
   land(v: number) {
     this.pulse(Math.min(1, v / 11), 0.15, 80 + v * 6);

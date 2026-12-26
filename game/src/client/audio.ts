@@ -375,18 +375,75 @@ export class Mixer {
   }
   // -------------------------------------------------------------- world
   impact(p: V3, s: Surface) {
+    if (s === 'flesh') return; // heard through body2, from the hit itself
     const d = this.dist(p);
     if (d > 34 || !this.limit('imp' + s, 0.02)) return;
     const k = s === 'brick' ? 'concrete' : s === 'cloth' ? 'dirt' : s,
       n = k === 'concrete' || k === 'metal' ? 4 : 3;
     this.play(`hit_${k}${pick(n)}`, {
       at: p,
-      gain: (s === 'flesh' ? 0.55 : 0.6) / (1 + (d / 6) ** 1.3),
+      gain: 0.62 / (1 + (d / 6) ** 1.3),
       rate: R(0.95, 1.06),
       lp: 15000 * Math.exp(-d / 40),
       wet: 0.2,
       delay: d / 343,
     });
+  }
+  /** A round striking a person. When it is your round it is mixed so the weight of it reaches you at any range. */
+  body2(p: V3, mine: boolean, killed: boolean, w: WeaponId | 'melee' | 'blast') {
+    const d = this.dist(p),
+      k = w === 'sniper' ? 1.35 : w === 'melee' ? 1.1 : w === 'pistol' ? 0.85 : 1;
+    if (!mine && d > 38) return;
+    this.play('hit_body' + this.take('body', 4), {
+      at: p,
+      gain:
+        (mine ? 0.5 / (1 + d / 45) + 0.4 / (1 + (d / 9) ** 1.3) : 0.75 / (1 + (d / 6) ** 1.3)) *
+        k *
+        (killed ? 1.15 : 1),
+      rate: R(0.95, 1.05) * (killed ? 0.92 : 1),
+      lp: mine ? 0 : 14000 * Math.exp(-d / 30),
+      wet: 0.05 + 0.1 * this.indoor,
+      delay: Math.min(0.06, d / 343),
+      bus: mine ? 'own' : undefined,
+      hrtf: !mine,
+    });
+  }
+  // -------------------------------------------------------------- objectives
+  blast(p: V3) {
+    const d = this.dist(p),
+      t = this.t(),
+      dip = this.world.gain;
+    this.play('blast', {
+      at: d < 6 ? null : p,
+      gain: 1.25 / (1 + d / 34),
+      delay: d / 343,
+      bus: 'own',
+      wet: 0.25,
+      hrtf: false,
+    });
+    dip.cancelScheduledValues(t);
+    dip.setTargetAtTime(0.12, t + d / 343, 0.01);
+    dip.setTargetAtTime(1, t + d / 343 + 0.5, 0.7);
+    this.duckMusic(0.2);
+  }
+  /** One click of the timer, heard from where it stands. */
+  tick(p: V3, hurry: number) {
+    const d = this.dist(p);
+    if (d < 42)
+      this.play('tick', { at: p, gain: (0.5 + 0.2 * hurry) / (1 + (d / 7) ** 1.4), rate: 1 + 0.08 * hurry, wet: 0.12 });
+  }
+  /** Hands on the charge. u is how far along the work is. */
+  work(kind: 'plant' | 'defuse', n: number, p: V3 | null) {
+    const k = kind === 'plant' ? ['arm0', 'arm1', 'arm2', 'arm1', 'arm2'] : ['arm1', 'snip', 'arm2', 'snip', 'arm1'];
+    this.play(k[n % k.length], { at: p, gain: p ? 0.5 / (1 + this.dist(p) / 4) : 0.34, rate: R(0.96, 1.04) });
+  }
+  lift(p: V3 | null) {
+    this.play('lift', { at: p, gain: p ? 0.6 / (1 + this.dist(p) / 5) : 0.42, rate: R(0.97, 1.03) });
+  }
+  /** News about the objective: a heavy latch going over, higher for good news. */
+  news(good: boolean) {
+    this.play('arm0', { gain: 0.4, rate: good ? 1.12 : 0.8, bus: 'ui' });
+    this.play('killmark', { gain: 0.2, rate: good ? 1 : 0.75, bus: 'ui', delay: 0.05 });
   }
   step(p: V3 | null, s: Surface, loud: number, foe = false) {
     const k = s === 'metal' ? 'metal' : s === 'dirt' ? 'dirt' : s === 'wood' ? 'wood' : 'concrete',
@@ -431,11 +488,12 @@ export class Mixer {
       });
   }
   hitmark(head: boolean) {
-    this.play('hitmark', { gain: 0.34, rate: R(0.96, 1.04), bus: 'ui' });
+    this.play('hitmark', { gain: 0.42, rate: R(0.94, 1.04), bus: 'ui' });
     if (head) this.play('hithead', { gain: 0.34, rate: R(0.98, 1.02), bus: 'ui' });
   }
   /** Points: a body and its kit going down, not a chime. */
   killmark(head: boolean) {
+    this.play('hitmark', { gain: 0.46, rate: R(0.82, 0.88), bus: 'ui' });
     this.play('killmark', { gain: 0.46, rate: R(0.98, 1.02), bus: 'ui', delay: 0.03 });
     if (head) this.play('hithead', { gain: 0.4, bus: 'ui' });
   }

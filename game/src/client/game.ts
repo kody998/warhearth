@@ -6,6 +6,7 @@ import { Post } from './gfx/post';
 import { Viewmodel } from './gfx/viewmodel';
 import { SoldierFactory, type SoldierView } from './gfx/soldiers';
 import { Effects } from './gfx/effects';
+import { Objects } from './gfx/objects';
 import { Match } from '../sim/match';
 import { TICK, SPEED } from '../sim/world';
 import type { MapData } from '../sim/map';
@@ -16,7 +17,8 @@ import { WEAPONS } from '../sim/weapons';
 import type { Input } from './input';
 import type { Haptics, TriggerFeel } from './haptics';
 import type { Mixer } from './audio';
-import { Hud } from './hud';
+import { Hud, type Mark } from './hud';
+import { Charge } from '../sim/modes';
 import { keyName, padName, type Action, type Settings } from './settings';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   lerp = THREE.MathUtils.lerp,
@@ -40,6 +42,7 @@ export class Stage {
   vm = new Viewmodel();
   men = new SoldierFactory();
   fx!: Effects;
+  obj = new Objects();
   post: Post | null = null;
   assets: Assets;
   private built = '';
@@ -53,6 +56,17 @@ export class Stage {
     this.cam.rotation.order = 'YXZ';
     this.scene.add(this.cam);
   }
+  /** Swaps the ground under everything else: guns, soldiers and effects stay loaded. */
+  async change(map: MapData) {
+    this.post?.dispose();
+    this.post = null;
+    this.built = '';
+    this.fx.clear();
+    this.level.dispose();
+    this.map = map;
+    this.level = await buildLevel(map, this.assets, this.scene, { shadow: PRESETS[this.quality].shadow, props: true });
+    this.fx.level = this.level;
+  }
   async load(map: MapData) {
     this.map = map;
     const P = PRESETS[this.quality];
@@ -60,12 +74,13 @@ export class Stage {
       buildLevel(map, this.assets, this.scene, { shadow: P.shadow, props: true }),
       this.vm.load(this.assets),
       this.men.load(this.assets),
+      this.obj.load(this.assets),
     ]);
     this.level = level;
     this.cam.add(this.vm.root);
     this.fx = new Effects(null as never, level, this.quality === 'high' ? 3 : this.quality === 'medium' ? 2 : 0);
     await this.fx.load(this.assets);
-    this.scene.add(this.fx.group);
+    this.scene.add(this.fx.group, this.obj.group);
   }
   resize() {
     const w = innerWidth,
@@ -155,6 +170,15 @@ export class Game {
   playing: boolean;
   private shots = 0;
   private lowBeep = 99;
+  /** Where each soldier was last struck, so a body falls away from the round that did it. */
+  private struck = new Map<number, { p: V3; t: number }>();
+  /** Whose shoulder the camera is on once you are out for the round. */
+  private watching: Soldier | null = null;
+  private watchAt = V();
+  private zoomKick = 0;
+  private tickT = 0;
+  private workN = 0;
+  private flipped = false;
   constructor(
     public st: Stage,
     public opt: MatchOptions,
@@ -171,6 +195,7 @@ export class Game {
     this.me = w.soldiers[Math.max(0, eyes)];
     st.fx.col = w.col;
     st.fx.clear();
+    st.obj.clear();
     st.fx.onShell = (p, n) => au?.shell(p, n);
     for (const s of w.soldiers) {
       const v = st.men.make(s.team);
@@ -208,6 +233,7 @@ export class Game {
       v.root.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose());
     }
     this.st.fx.clear();
+    this.st.obj.clear();
     this.au?.stopFoley();
     this.hap?.stop();
   }
@@ -233,7 +259,7 @@ export class Game {
       this.acc -= TICK;
       n++;
       w.soldiers.forEach((s, i) => Object.assign(this.a[i], this.b[i]));
-      if (I) me.cmd = I.command(me);
+      if (I) me.cmd = I.command(me, w.phase === 'live' && me.alive && !!w.rules.use(me));
       this.match.step();
       w.soldiers.forEach((s, i) => {
         const b = this.b[i],
@@ -280,7 +306,7 @@ export class Game {
             const m = v.muzzle.clone().applyMatrix4(v.root.matrixWorld);
             if (this.camPos.distanceTo(m) < 90) fx.muzzle(m, e.dir, e.weapon, false);
             au?.shotAt(e.weapon, e.origin, w.col.blocked(e.origin, this.camPos));
-            if (S[e.who].team !== me.team) this.hud?.ping(e.who);
+            if (w.foe(S[e.who], me)) this.hud?.ping(e.who);
           }
           break;
         }
@@ -296,7 +322,7 @@ export class Game {
             const from = m || V(e.from.x, e.from.y, e.from.z);
             fx.trail(from, e.to);
           }
-          if (S[e.who].team !== me.team && me.alive) {
+          if (w.foe(S[e.who], me) && me.alive) {
             const p = this.camPos,
               d = V(e.to.x - e.from.x, e.to.y - e.from.y, e.to.z - e.from.z),
               l = d.length();
@@ -324,9 +350,15 @@ export class Game {
           if (!e.exit) au?.impact(e.pos, e.surface);
           break;
         case 'hit':
-          this.views[e.who].hit(e.dir);
+          this.views[e.who].hit(e.dir, e.dmg, e.part);
+          this.struck.set(e.who, { p: { ...e.pos }, t: w.time });
           if (e.weapon === 'melee' && e.by !== e.who)
             fx.blood(V(e.pos.x, e.pos.y, e.pos.z), V(e.dir.x, e.dir.y, e.dir.z), 1);
+          if (e.by !== e.who && e.weapon !== 'blast') {
+            if (!mine(e.who) && this.camPos.distanceTo(e.pos as THREE.Vector3) < 60)
+              fx.slap(e.pos, e.dir, clamp(e.dmg / 40, 0.75, 1.7), e.killed);
+            au?.body2(e.pos, mine(e.by), e.killed, e.weapon);
+          }
           if (mine(e.who)) {
             this.hurtFx = Math.min(1, this.hurtFx + e.dmg / 55);
             hap?.hurt(e.dmg);
@@ -338,13 +370,18 @@ export class Game {
             this.punchV.z += (Math.random() - 0.5) * k * 2;
           } else if (!e.killed) au?.voice('hurt', e.pos);
           if (mine(e.by) && e.by !== e.who) {
+            const head = e.part === 'head';
             this.hud?.hit(e.killed);
+            // The view gives a little with every round that lands, and more when one finishes the job.
+            this.punchV.x += (e.killed ? 0.9 : 0.22) * this.s.shake;
+            this.punchV.z += (Math.random() - 0.5) * (e.killed ? 1.6 : 0.5) * this.s.shake;
             if (e.killed) {
-              au?.killmark(e.part === 'head');
-              hap?.kill();
+              this.zoomKick = 1;
+              au?.killmark(head);
+              hap?.kill(head);
             } else {
-              au?.hitmark(e.part === 'head');
-              hap?.hit();
+              au?.hitmark(head);
+              hap?.hit(e.dmg, head);
             }
           }
           break;
@@ -352,7 +389,21 @@ export class Game {
           const v = this.views[e.who],
             s = S[e.who],
             by = S[e.by];
-          const f = e.weapon === 'sniper' ? 7.5 : e.weapon === 'melee' ? 4 : e.weapon === 'pistol' ? 3.2 : 4;
+          const f =
+            e.weapon === 'blast'
+              ? 15
+              : e.weapon === 'sniper'
+                ? 11.5
+                : e.weapon === 'melee'
+                  ? 5
+                  : e.weapon === 'pistol'
+                    ? 4.6
+                    : 6.2;
+          const at = this.struck.get(e.who),
+            spot =
+              at && w.time - at.t < 0.05
+                ? at.p
+                : { x: s.pos.x, y: s.pos.y + s.height * (e.head ? 0.9 : 0.68), z: s.pos.z };
           if (mine(e.who)) {
             this.see(s, true);
             v.update(s, { dt: 0, time: this.time, pos: s.pos, yaw: s.yaw, pitch: s.pitch, near: false });
@@ -362,7 +413,7 @@ export class Game {
             hap?.death();
             au?.stopFoley();
           }
-          v.die(s, { x: s.pos.x, y: s.pos.y + s.height * (e.head ? 0.9 : 0.68), z: s.pos.z }, e.dir, f, w.col);
+          v.die(s, spot, e.dir, f, w.col);
           au?.voice('death', mine(e.who) ? null : s.pos);
           this.hud?.kill(w, s, by, e.weapon, e.head, me);
           if (mine(e.by) && e.by !== e.who)
@@ -387,6 +438,7 @@ export class Game {
             this.input?.reset(s.yaw);
             this.eyeY = s.eye().y;
             this.killer = -1;
+            this.watching = null;
             this.hurtFx = 0;
             this.punch.set(0, 0, 0);
             this.punchV.set(0, 0, 0);
@@ -398,7 +450,7 @@ export class Game {
           if (mine(e.who)) {
             au?.step(null, e.surface, e.loud);
             if (e.loud > 0.5) hap?.step(e.loud > 0.9);
-          } else au?.step(p, e.surface, e.loud, S[e.who].team !== me.team);
+          } else au?.step(p, e.surface, e.loud, w.foe(S[e.who], me));
           if (e.loud > 0.9 && e.surface !== 'metal' && this.camPos.distanceTo(p as THREE.Vector3) < 28)
             fx.dust(p, e.surface, 0.4);
           break;
@@ -452,19 +504,93 @@ export class Game {
           fx.dust(S[e.who].pos, e.surface, 1.4);
           break;
         case 'phase':
-          if (e.phase === 'live' && this.eyes >= 0) {
-            this.hud?.big('Take the yard', `First to ${this.opt.scoreLimit}`, 2.6);
+          if (this.eyes < 0) break;
+          if (e.phase === 'live') {
+            this.lowBeep = 99;
+            this.hud?.big(w.rules.def.name, this.goal(), 3);
+          }
+          if (e.phase === 'warmup') {
+            this.lastWarm = -1;
+            fx.clear();
+            if (this.flipped !== w.rules.flip) {
+              this.flipped = w.rules.flip;
+              this.hud?.pop(0, 'Sides swapped');
+            }
           }
           break;
+        case 'round':
+          if (this.eyes >= 0) {
+            const won = e.winner === me.team;
+            if (Math.max(...w.score) < this.opt.scoreLimit) {
+              this.hud?.big(
+                e.winner < 0 ? 'Round drawn' : won ? 'Round won' : 'Round lost',
+                `${e.why}. ${w.score[me.team]} to ${w.score[1 - me.team]}`,
+                4.4,
+              );
+              au?.news(won);
+            }
+          }
+          break;
+        case 'award':
+          if (mine(e.who)) this.hud?.pop(e.pts, e.text);
+          break;
+        case 'zone':
+          if (this.eyes < 0) break;
+          if (!e.label) {
+            this.hud?.big('Ground moved', '', 1.6);
+            au?.news(true);
+          } else if (e.team >= 0) {
+            if (w.rules.def.id === 'points') au?.news(e.team === me.team);
+          }
+          break;
+        case 'use':
+          this.workN = 0;
+          this.workT = 0;
+          break;
+        case 'item': {
+          const s = S[e.who] as Soldier | undefined,
+            own = !!s && mine(e.who),
+            good = !!s && s.team === me.team;
+          if (e.what === 'take' || e.what === 'return') au?.lift(own ? null : e.p);
+          if (own) hap?.work();
+          if (this.eyes < 0 || e.kind === 'case') break;
+          const who = own ? 'You' : (s?.name ?? '');
+          if (e.kind === 'can') {
+            const yours = e.team === me.team;
+            const t =
+              e.what === 'take'
+                ? `${who} took ${yours ? 'your' : 'their'} can`
+                : e.what === 'drop'
+                  ? `${yours ? 'Your' : 'Their'} can was dropped`
+                  : e.what === 'return'
+                    ? `${yours ? 'Your' : 'Their'} can is back`
+                    : `${who} brought it home`;
+            this.hud?.note(t, e.what === 'return' ? yours : good);
+            if (e.what === 'score' || e.what === 'take') au?.news(good);
+          } else if (e.what === 'plant') {
+            this.hud?.big('Charge set', good ? 'Guard it' : 'Cut it before it goes', 2.4);
+            au?.news(good);
+          } else if (e.what === 'drop' && good) this.hud?.note('The charge is down', false);
+          else if (e.what === 'take' && good) this.hud?.note(`${who} picked up the charge`, true);
+          break;
+        }
+        case 'boom': {
+          fx.blast(e.p);
+          au?.blast(e.p);
+          const d = this.camPos.distanceTo(e.p as THREE.Vector3),
+            k = clamp(1.25 - d / 42, 0.12, 1);
+          this.punchV.x += 7 * k * this.s.shake;
+          this.punchV.y += (Math.random() - 0.5) * 9 * k * this.s.shake;
+          this.punchV.z += (Math.random() - 0.5) * 12 * k * this.s.shake;
+          if (this.eyes >= 0) hap?.blast(k);
+          break;
+        }
         case 'over':
           if (this.eyes >= 0) {
-            const win = e.winner === me.team;
-            au?.track(e.winner < 0 ? 'lose' : win ? 'win' : 'lose', false);
-            this.hud?.big(
-              e.winner < 0 ? 'Stalemate' : win ? 'Yard taken' : 'Yard lost',
-              `${w.score[me.team]} to ${w.score[1 - me.team]}`,
-              8,
-            );
+            const r = w.result(me),
+              [a, b] = w.standing(me);
+            au?.track(r > 0 ? 'win' : 'lose', false);
+            this.hud?.big(r === 0 ? 'Stalemate' : r > 0 ? 'Ground taken' : 'Ground lost', `${a} to ${b}`, 8);
             this.ended = 1e-6;
           }
           break;
@@ -478,6 +604,95 @@ export class Game {
     v.x += this.me.vel.x;
     v.z += this.me.vel.z;
     fx.shell(p, v, big);
+  }
+  private workT = 0;
+  /** What to do, in one line, when play starts. */
+  private goal() {
+    const w = this.match.world,
+      R = w.rules,
+      n = this.opt.scoreLimit;
+    if (R instanceof Charge) return R.attackers === this.me.team ? 'Plant the charge at A or B' : 'Defend A and B';
+    if (R.def.id === 'elim') return 'One life. Last side standing';
+    if (R.def.id === 'fuel') return 'Bring their can home';
+    if (R.def.id === 'points') return `Hold A, B and C. First to ${n}`;
+    if (R.def.id === 'ground') return `Hold the marked ground. First to ${n}`;
+    if (R.def.id === 'salvage') return `Pick up what falls. First to ${n}`;
+    if (R.def.id === 'ladder') return `${n} rungs. Each kill is the next gun`;
+    return `First to ${n}`;
+  }
+  /** Everything worth finding, projected to the screen. Off-screen things sit at its edge. */
+  private marks(): Mark[] {
+    const w = this.match.world,
+      me = this.me,
+      R = w.rules,
+      cam = this.st.cam,
+      out: Mark[] = [],
+      add = (id: string, p: V3, up: number, label: string, cls: string, edge = true, far = true) => {
+        const q = V(p.x, p.y + up, p.z),
+          d = q.distanceTo(cam.position),
+          s = q.clone().applyMatrix4(cam.matrixWorldInverse),
+          back = s.z > -0.05;
+        q.project(cam);
+        let x = back ? -q.x : q.x,
+          y = back ? -q.y : q.y;
+        const lx = 0.9,
+          ly = 0.78,
+          over = Math.max(Math.abs(x) / lx, Math.abs(y) / ly);
+        if (back || over > 1) {
+          if (!edge) return;
+          const k = back ? 1 / Math.max(over, 0.001) : 1 / over;
+          x *= k;
+          y *= k;
+        }
+        // Fades under the sights so it never hides a target.
+        const mid = Math.hypot(x * cam.aspect, y),
+          a = me.alive && me.ads > 0.4 ? clamp((mid - 0.12) * 4, 0.12, 0.8) : clamp(0.35 + mid * 2.4, 0.35, 0.95);
+        out.push({
+          id,
+          x: ((x + 1) / 2) * innerWidth,
+          y: ((1 - y) / 2) * innerHeight,
+          label,
+          sub: far && d > 4 ? `${Math.round(d)} m` : '',
+          cls,
+          p,
+          a,
+        });
+      },
+      side = (t: number) => (t < 0 || R.def.solo ? '' : t === me.team ? 'ally' : 'foe');
+    const set = R instanceof Charge && R.charge?.state === 'set';
+    R.zones.forEach((z, i) => {
+      if (set) return;
+      add('z' + i + z.label, z.p, 1.7, z.label, side(z.owner) + (z.contested ? ' hot' : ''));
+    });
+    for (const i of R.items) {
+      const up = i.state === 'carried' ? 2.15 : 0.75,
+        mine = i.carrier === me.id;
+      if (mine || i.state === 'gone') continue;
+      if (i.kind === 'case') {
+        if (V(i.p.x, i.p.y, i.p.z).distanceTo(cam.position) < 32)
+          add('i' + i.id, i.p, 0.6, '◆', 'case ' + side(i.team), false, false);
+      } else if (i.kind === 'can') {
+        const own = i.team === me.team,
+          t =
+            i.state === 'home'
+              ? own
+                ? 'Your can'
+                : 'Take'
+              : i.state === 'down'
+                ? own
+                  ? 'Return'
+                  : 'Take'
+                : own
+                  ? 'Stop them'
+                  : 'Escort';
+        // A stolen can is only called out while someone on your side could see it.
+        if (i.state === 'carried' && own && w.time % 4 > 1.2) continue;
+        add('i' + i.id, i.p, up, t, side(i.team));
+      } else if (i.state === 'set')
+        add('i' + i.id, i.p, up, 'AB'[(R as Charge).site] || 'Charge', side(i.team) + ' hot');
+      else if (i.team === me.team) add('i' + i.id, i.p, up, i.state === 'down' ? 'Pick up' : 'Charge', 'ally');
+    }
+    return out;
   }
   private key(a: Action) {
     const I = this.input;
@@ -536,6 +751,13 @@ export class Game {
           K = L[this.killer];
         if (K && K !== me && this.deadT > 0.45)
           this.dieYaw += wrap(Math.atan2(c.x - K.pos.x, c.z - K.pos.z) - this.dieYaw) * (1 - Math.exp(-3.4 * dt));
+        const out = w.rules.def.rounds && w.phase === 'live' && this.deadT > 2.8;
+        if (out && (!this.watching?.alive || I?.pressed('fire'))) {
+          const mates = L.filter((s) => s.alive && s !== me && !w.foe(s, me)),
+            i = this.watching ? mates.indexOf(this.watching) : -1;
+          this.watching = mates[(i + 1) % Math.max(1, mates.length)] || null;
+          if (this.watching) this.watchAt.set(0, -99, 0);
+        }
         const e = Math.min(1, this.deadT / 0.6),
           back = lerp(0.5, 2.7, e * e * (3 - 2 * e)),
           at = c.clone().add(V(Math.sin(this.dieYaw) * back, 0.35 + e * 0.75, Math.cos(this.dieYaw) * back)),
@@ -549,6 +771,8 @@ export class Game {
         cam.position.copy(this.camPos);
         const t = c.sub(this.camPos);
         cam.rotation.set(Math.atan2(t.y + 0.15, Math.hypot(t.x, t.z)), Math.atan2(-t.x, -t.z), 0);
+        const W = this.watching;
+        if (W) this.shoulder(W, k, dt);
         this.camYaw = cam.rotation.y;
         this.camPitch = cam.rotation.x;
       }
@@ -560,7 +784,9 @@ export class Game {
           : Math.pow(d.zoom, me.ads * me.ads * (3 - 2 * me.ads)),
         kick = 1 + (me.sprintT * 0.035 + (me.sliding > 0 ? 0.06 : 0)) * (1 - me.ads),
         v0 = Math.atan(((Math.tan((this.s.fov * rad) / 2) * 9) / 16) * kick) * 2,
-        target = (2 * Math.atan(Math.tan(v0 / 2) / (me.alive ? z : 1))) / rad;
+        target =
+          (2 * Math.atan(Math.tan(v0 / 2) / (me.alive ? z * (1 + 0.035 * this.zoomKick * this.s.shake) : 1))) / rad;
+      this.zoomKick = damp(this.zoomKick, 0, 11, dt);
       cam.fov =
         d.scoped && me.ads > 0.62 !== this.scoped
           ? target
@@ -622,6 +848,9 @@ export class Game {
       }
       if (s.alive) this.pooled.delete(i);
     }
+    const R = w.rules;
+    st.obj.update(R.items, R.zones, L, me.team, !!R.def.solo, this.time, R instanceof Charge ? R.fuse() : 0);
+    this.charge(dt);
     const c = cam.position;
     st.shadows(c, cam.rotation.y);
     fx.update(dt, c);
@@ -652,12 +881,67 @@ export class Game {
         this.onOver();
       }
     } else if (this.eyes >= 0 && w.phase === 'live') {
-      const near = Math.max(...w.score) >= this.opt.scoreLimit - 8 || w.timeLeft() < 45;
+      const D = w.rules.def,
+        set = w.rules instanceof Charge && w.rules.charge?.state === 'set',
+        near = D.rounds
+          ? set || w.timeLeft() < 25
+          : Math.max(...w.standing(me)) >= this.opt.scoreLimit * 0.88 || w.timeLeft() < 45;
       if (near) this.au?.track('tension');
       const t = Math.ceil(w.timeLeft());
-      if (t <= 10 && t < this.lowBeep) {
+      if (!set && t <= 10 && t < this.lowBeep) {
         this.lowBeep = t;
         this.au?.uiSound('low');
+      }
+    }
+  }
+  /** Behind and above a team mate, looking where they look. */
+  private shoulder(s: Soldier, k: number, dt: number) {
+    const a = this.a[s.id],
+      b = this.b[s.id],
+      cam = this.st.cam,
+      yaw = a.yaw + wrap(b.yaw - a.yaw) * k,
+      pit = clamp(lerp(a.pitch, b.pitch, k), -0.6, 0.5),
+      head = V(lerp(a.x, b.x, k), lerp(a.y + a.h, b.y + b.h, k) + 0.18, lerp(a.z, b.z, k)),
+      cut = this.watchAt.y < -50;
+    this.dieYaw = cut ? yaw : this.dieYaw + wrap(yaw - this.dieYaw) * (1 - Math.exp(-9 * dt));
+    this.camPitch = cut ? pit : damp(this.camPitch, pit, 9, dt);
+    const y = this.dieYaw,
+      p = this.camPitch,
+      d = V(
+        Math.sin(y) * Math.cos(p) + Math.cos(y) * 0.28,
+        -Math.sin(p) + 0.12,
+        Math.cos(y) * Math.cos(p) - Math.sin(y) * 0.28,
+      ).normalize(),
+      h = this.match.world.col.cast(head, d, 2.5),
+      at = head.addScaledVector(d, h ? Math.max(0.25, h.t - 0.22) : 2.3);
+    if (cut) this.watchAt.copy(at);
+    else this.watchAt.lerp(at, 1 - Math.exp(-18 * dt));
+    this.camPos.copy(this.watchAt);
+    cam.position.copy(this.watchAt);
+    cam.rotation.set(p - 0.04, y, 0);
+  }
+  /** Timer clicks from the charge, and the sounds of hands working on it. */
+  private charge(dt: number) {
+    const w = this.match.world,
+      R = w.rules;
+    if (!(R instanceof Charge) || w.phase === 'over') return;
+    const f = R.fuse();
+    if (f > 0 && R.charge) {
+      this.tickT -= dt;
+      if (this.tickT <= 0) {
+        const hurry = 1 - f / 40;
+        this.tickT = f > 20 ? 1 : f > 10 ? 0.5 : f > 4 ? 0.25 : 0.125;
+        this.au?.tick(R.charge.p, hurry);
+        if (this.eyes >= 0 && this.camPos.distanceTo(R.charge.p as THREE.Vector3) < 6) this.hap?.tick();
+      }
+    }
+    const s = w.soldiers.find((q) => q.alive && q.use > 0);
+    if (s?.useKind) {
+      this.workT -= dt;
+      if (this.workT <= 0) {
+        this.workT = 0.62;
+        this.au?.work(s.useKind, this.workN++, s === this.me ? null : s.pos);
+        if (s === this.me) this.hap?.work();
       }
     }
   }
@@ -688,7 +972,10 @@ export class Game {
     if (me.alive && I) {
       if (I.device === 'mouse' && !I.locked) hint = 'Click to take control';
       else if (warm) hint = '';
-      else if (me.slot.ammo === 0 && me.slot.reserve === 0) hint = `${this.key('swap')}Out of ammunition`;
+      else if (me.use <= 0 && w.phase === 'live' && w.rules.use(me))
+        hint = `${this.key('use')}Hold to ${w.rules.use(me)!.kind === 'plant' ? 'plant the charge' : 'cut the charge'}`;
+      else if (me.slot.ammo === 0 && me.slot.reserve === 0)
+        hint = w.rules.def.armed ? `${this.key('melee')}Strike` : `${this.key('swap')}Out of ammunition`;
       else if (me.slot.ammo <= d.mag * 0.2 && me.wstate === 'ready' && me.slot.reserve > 0)
         hint = `${this.key('reload')}Reload`;
       else if (this.scoped && me.breath > 0.95 && me.steady < 0.1 && this.time < 90)
@@ -701,7 +988,7 @@ export class Game {
         p = this.camPitch,
         dir = { x: -Math.sin(y) * Math.cos(p), y: Math.sin(p), z: -Math.cos(y) * Math.cos(p) };
       for (const s of w.soldiers) {
-        if (!s.alive || s.team === me.team) continue;
+        if (!s.alive || !w.foe(s, me)) continue;
         const dx = s.pos.x - e.x,
           dy = s.pos.y + 1.1 - e.y,
           dz = s.pos.z - e.z,
@@ -718,17 +1005,23 @@ export class Game {
     }
     const K = w.soldiers[this.killer];
     const t = Math.max(0, me.respawnAt - w.time);
+    const back = w.rules.def.rounds ? 'Out until the next round' : `Back in ${Math.ceil(t)}`;
     const dead =
-      me.alive || w.phase === 'over'
+      me.alive || w.phase === 'over' || w.phase === 'between' || this.watching
         ? ''
         : K && K !== me
-          ? `Killed by ${K.name}|${K.def.name}, ${Math.ceil(K.health)} health left. Back in ${Math.ceil(t)}`
-          : `You fell|Back in ${Math.ceil(t)}`;
+          ? `Killed by ${K.name}|${K.def.name}, ${Math.ceil(K.health)} health left. ${back}`
+          : `You fell|${back}`;
     if (warm) {
       const s = Math.ceil(w.timeLeft());
       if (s !== this.lastWarm) {
         this.lastWarm = s;
-        h.big(s > 0 ? String(s) : 'Go', 'Brennick Yard', 1.05);
+        const R = w.rules;
+        h.big(
+          s > 0 ? String(s) : 'Go',
+          R.def.rounds ? `Round ${R.round}. ${this.goal()}` : `${R.def.name} at ${this.st.map.name}`,
+          1.05,
+        );
         this.au?.uiSound('low');
       }
     }
@@ -743,6 +1036,10 @@ export class Game {
       dead,
       fps: this.fpsText,
       limit: this.opt.scoreLimit,
+      status: this.watching ? `Watching ${this.watching.name}` : w.phase === 'live' ? w.rules.status(me) : '',
+      marks: w.phase === 'over' ? [] : this.marks(),
+      work: me.use > 0 ? { text: me.useKind === 'plant' ? 'Planting' : 'Cutting', k: me.use } : null,
+      watching: this.watching,
     });
   }
   private foe = false;

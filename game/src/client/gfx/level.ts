@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { S, type N } from './tsl';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { MapData, Mat } from '../../sim/map';
-import { facesOf, GROUND, LIGHT, type Face } from '../../shared/faces';
+import { facesOf, LIGHT, type Face } from '../../shared/faces';
 import { quat } from '../../sim/collision-math';
 import sky from '../../sim/sky.json';
 import { type Assets, noiseTexture, BASE } from './assets';
@@ -41,7 +41,7 @@ const RECIPE: Record<
   Mat,
   { m: number; bevel: number; ns: number; tint: [number, number, number]; rough?: number; wear?: number }
 > = {
-  brick: { m: 1.7, bevel: 0.02, ns: 1.2, tint: [0.74, 0.7, 0.7] },
+  brick: { m: 1.28, bevel: 0.02, ns: 1.2, tint: [0.74, 0.7, 0.7] },
   concrete: { m: 2.6, bevel: 0.025, ns: 0.9, tint: [0.95, 0.94, 0.92] },
   slab: { m: 2.3, bevel: 0.02, ns: 1, tint: [0.9, 0.9, 0.9] },
   plaster: { m: 2.1, bevel: 0.02, ns: 1, tint: [1.02, 0.98, 0.9] },
@@ -67,6 +67,8 @@ export interface Level {
   lampGlow: THREE.Object3D[];
   sunShadow: N;
   domeRot: number;
+  /** Takes everything of this map off the scene and the graphics card. Shared textures and models stay loaded. */
+  dispose(): void;
 }
 /** Which edges of a face are real corners (1) rather than seams with a neighbour or a wall it runs into (0). */
 function freeEdges(map: MapData, faces: Face[]) {
@@ -124,6 +126,8 @@ function freeEdges(map: MapData, faces: Face[]) {
     return [test(0, 0.5, -1, 0), test(1, 0.5, 1, 0), test(0.5, 0, 0, -1), test(0.5, 1, 0, 1)].map((b) => (b ? 1 : 0));
   });
 }
+let sharedNoise: THREE.Texture | null = null,
+  sharedEnv: Promise<THREE.DataTexture> | null = null;
 export async function buildLevel(
   map: MapData,
   A: Assets,
@@ -133,14 +137,15 @@ export async function buildLevel(
   const { faces, width, height } = facesOf(map),
     group = new THREE.Group();
   scene.add(group);
-  const noise = noiseTexture();
+  const noise = (sharedNoise ??= noiseTexture());
   const mats = [...new Set(faces.map((f) => f.mat))].filter((m) => m !== 'ground') as Mat[];
-  const [baked, sets, asphalt, rubble, hdr, dome] = await Promise.all([
-    Baked.load(BASE + 'assets/light/', width, height),
+  const [baked, sets, asphalt, rubble, mud, hdr, dome] = await Promise.all([
+    Baked.load(`${BASE}assets/light/${map.id}/`, width, height),
     Promise.all(mats.map((m) => A.set(m))),
     A.set('asphalt'),
     A.set('rubble'),
-    new HDRLoader().loadAsync(BASE + 'assets/sky/env.hdr'),
+    map.deck ? A.set('mud') : null,
+    (sharedEnv ??= new HDRLoader().loadAsync(BASE + 'assets/sky/env.hdr')),
     A.image('assets/sky/dome.webp', false),
   ]);
   setBaked(baked);
@@ -261,7 +266,7 @@ export async function buildLevel(
       group.add(mesh);
     }
   });
-  // ---- ground: ballast to the north, cracked asphalt to the south, puddles in the low spots ----
+  // ---- ground: cracked asphalt with ballast or silt where the map has it, puddles in the low spots ----
   {
     const g = geo([0], true),
       m = new MapMaterial(),
@@ -271,9 +276,10 @@ export async function buildLevel(
       n2 = nz(p, 0.13).toVar(),
       n3 = nz(p, 0.9).toVar();
     const gravel = clamp(
-      smoothstep(-10.4, -12.2, wp.z.add(n2.r.sub(0.5).mul(3))).add(
-        smoothstep(0.72, 0.84, n1.g.add(n2.b.mul(0.16))).mul(0.85),
-      ),
+      (map.deck
+        ? step(abs(wp.x), 5.2)
+        : smoothstep(map.dirtZ + 0.2, map.dirtZ - 1.6, wp.z.add(n2.r.sub(0.5).mul(3)))
+      ).add(smoothstep(0.72, 0.84, n1.g.add(n2.b.mul(0.16))).mul(0.85)),
       0,
       1,
     ).toVar();
@@ -281,34 +287,43 @@ export async function buildLevel(
       R = p.div(1.9);
     const h = texture(asphalt.arm, U).r;
     const w = smoothstep(0.35, 0.65, gravel.add(h.oneMinus().mul(0.4)).sub(n3.r.sub(0.5).mul(0.35))).toVar();
-    const wet = smoothstep(0.63, 0.7, n1.r.mul(0.72).add(n2.g.mul(0.28)))
-        .mul(w.oneMinus().mul(0.85).add(0.12))
+    // The chamber floor never dried out, so water stands wherever it is low.
+    const low = map.deck ? step(abs(wp.x), 5.2) : float(0);
+    const wet = smoothstep(
+        float(0.63).add(low.mul(0.02)),
+        float(0.7).add(low.mul(0.09)),
+        n1.r.mul(0.72).add(n2.g.mul(0.28)),
+      )
+        .mul(w.oneMinus().mul(0.85).add(0.12).max(low))
         .mul(
-          smoothstep(-9.4, -10.4, wp.z)
-            .add(smoothstep(9.4, 10.4, wp.z))
-            .add(smoothstep(17.4, 18.4, abs(wp.x)))
-            .clamp(0, 1),
+          map.deck
+            ? step(abs(wp.x), 5.2).mul(0.55).add(0.45)
+            : smoothstep(-9.4, -10.4, wp.z)
+                .add(smoothstep(9.4, 10.4, wp.z))
+                .add(smoothstep(17.4, 18.4, abs(wp.x)))
+                .clamp(0, 1),
         )
         .toVar(),
       pool = smoothstep(0.45, 0.85, wet.add(n3.g.mul(0.12))).toVar();
+    const loose = mud || rubble;
     const aa = texture(asphalt.arm, U),
-      ra = texture(rubble.arm, R),
+      ra = texture(loose.arm, R),
       arm = mix(aa, ra, w).toVar();
     m.colorNode = Fn(() => {
       const a = texture(asphalt.diff, U).rgb.mul(vec3(1.35, 1.3, 1.24)),
-        b = texture(rubble.diff, R).rgb.mul(vec3(0.62, 0.57, 0.52));
+        b = texture(loose.diff, R).rgb.mul(mud ? vec3(0.62, 0.58, 0.5) : vec3(0.62, 0.57, 0.52));
       let c: N = mix(a, b, w);
       c = c.mul(mix(0.66, 1.28, n1.b)).mul(mix(0.86, 1.12, n2.r));
       const oil = smoothstep(0.7, 0.86, n2.g.add(n3.b.mul(0.12)));
       c = c.mul(mix(float(1), float(0.6), oil.mul(w.oneMinus())));
       return vec4(c.mul(mix(float(1), float(0.42), wet)), 1);
     })();
-    m.roughnessNode = mix(mix(arm.g, float(0.42), wet), float(0.045), pool);
+    m.roughnessNode = mix(mix(arm.g, float(0.5), wet), float(0.06), pool);
     m.metalnessNode = float(0);
     m.aoNode = mix(arm.r, float(1), pool);
     m.normalNode = normalize(
       mix(
-        normalMap(mix(texture(asphalt.nor, U), texture(rubble.nor, R), w) as N, vec2(1.05)),
+        normalMap(mix(texture(asphalt.nor, U), texture(loose.nor, R), w) as N, vec2(1.05)),
         transformNormalToView(vec3(0, 1, 0)),
         pool.mul(0.96),
       ),
@@ -373,7 +388,7 @@ export async function buildLevel(
     s.renderOrder = -10;
     s.frustumCulled = false;
     s.onBeforeRender = () => {};
-    scene.add(s);
+    if (!scene.getObjectByName('sky')) scene.add(s);
   }
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = hdr;
@@ -405,8 +420,10 @@ export async function buildLevel(
       .setPosition(sun.position)
       .invert();
     const b = new THREE.Box3();
-    for (const x of [-46, 46])
-      for (const y of [0, 12]) for (const z of [-32, 32]) b.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(vw));
+    const X = map.bounds.x + 1,
+      Z = map.bounds.z + 1;
+    for (const x of [-X, X])
+      for (const y of [0, 12]) for (const z of [-Z, Z]) b.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(vw));
     c.left = b.min.x;
     c.right = b.max.x;
     c.bottom = b.min.y;
@@ -435,7 +452,20 @@ export async function buildLevel(
   (sun.shadow as N).shadowNode = sunShadow.mul(shadowNode(dyn, dyn.shadow));
   scene.add(sun, sun.target);
   dyn.updateMatrixWorld();
-  return { group, sun, dyn, baked, noise, lampGlow: [], sunShadow, domeRot };
+  const dispose = () => {
+    scene.remove(group, sun, sun.target);
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      // Model geometry belongs to the asset cache; only what this map built goes.
+      if (!m.name.startsWith('prop:')) m.geometry.dispose();
+      else (m as THREE.InstancedMesh).dispose?.();
+      (m.material as THREE.Material).dispose();
+    });
+    for (const l of [sun, dyn]) l.shadow.map?.dispose();
+    baked.lightmap.dispose();
+  };
+  return { group, sun, dyn, baked, noise, lampGlow: [], sunShadow, domeRot, dispose };
 }
 async function placeProps(map: MapData, A: Assets, group: THREE.Group, statics: (o: THREE.Object3D) => void) {
   const file: Record<string, [string, string?]> = {

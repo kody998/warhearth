@@ -6,9 +6,10 @@ import { Menu } from './menu';
 import { Input } from './input';
 import { Haptics } from './haptics';
 import { Mixer } from './audio';
-import { loadSettings, type Settings } from './settings';
+import { limitOf, loadSettings, type Settings } from './settings';
 import { buildMap } from '../sim/map';
 import { Match } from '../sim/match';
+import { modeOf } from '../sim/modes';
 import { BASE } from './gfx/assets';
 import type { MatchOptions } from '../sim/types';
 
@@ -16,15 +17,6 @@ const q = new URLSearchParams(location.search);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const hudRoot = document.getElementById('hud')!;
 const uiRoot = document.getElementById('ui')!;
-
-/** Slow camera moves over the yard while bots fight below the menu. */
-const VIEWS: [number, number, number, number, number, number, number][] = [
-  // x, y, z, yaw°, pitch°, drift along view-right in m/s, seconds
-  [-39, 3.4, 17, -78, -5, 0.35, 15],
-  [-9, 4.9, -6.9, -128, -13, 0.25, 14],
-  [-20, 5.6, 16.5, -52, -14, 0.4, 15],
-  [-37, 2.2, -18.5, -84, 1, 0.12, 13],
-];
 
 async function boot() {
   const settings = loadSettings();
@@ -51,13 +43,14 @@ async function boot() {
 
   const { r, api } = await createRenderer(canvas, q.has('gl'));
   menu.api = api;
-  const map = buildMap();
-  const hud = new Hud(hudRoot, map);
+  let map = buildMap(settings.map);
+  const hud = new Hud(hudRoot);
+  hud.setMap(map, settings.hard);
   stage = new Stage(r, (q.get('q') as Quality) || settings.quality);
   stage.assets.onProgress = (done, total, name) => progress(Math.min(0.9, (done / Math.max(total, 60)) * 0.9), name);
   mixer = new Mixer(settings);
   const sound = mixer.load(BASE).catch((e) => console.warn('Sound failed to load', e));
-  await Promise.all([stage.load(map), Match.load()]);
+  await Promise.all([stage.load(map), Match.load(map.id)]);
   progress(0.93, 'Sound');
   await sound;
   progress(0.96, 'Shaders');
@@ -66,12 +59,16 @@ async function boot() {
 
   const options = (demo: boolean): MatchOptions => ({
     seed: (Math.random() * 1e9) | 0,
-    difficulty: demo ? 2 : settings.difficulty,
-    scoreLimit: demo ? 999 : settings.score,
-    timeLimit: demo ? 3600 : 600,
+    map: map.id,
+    mode: demo ? 'tdm' : settings.mode,
+    difficulty: demo ? 3 : settings.difficulty,
+    mates: demo ? 3 : settings.mates,
+    hard: !demo && settings.hard,
+    scoreLimit: demo ? 9999 : limitOf(settings, settings.mode),
+    timeLimit: demo ? 3600 : modeOf(settings.mode).time,
     playerLoadout: settings.loadout,
     playerTeam: settings.team,
-    teamSize: 6,
+    teamSize: demo ? 6 : settings.size,
     warmup: demo ? 0 : 4,
   });
 
@@ -86,16 +83,44 @@ async function boot() {
     menu.main();
     mixer!.track('menu');
   }
-  function start() {
+  let busy = false;
+  /** Only the ground, its light and its nav mesh change between maps, so this takes a moment rather than a full load. */
+  async function travel() {
+    if (map.id === settings.map) return;
+    const bar = menu.load(),
+      next = buildMap(settings.map);
+    game?.dispose();
+    game = null;
+    bar(0.2, next.name);
+    await Promise.all([Match.load(next.id), stage!.change(next)]);
+    bar(0.85, 'Shaders');
+    map = next;
+    stage!.setup(stage!.quality);
+    await r.compileAsync(stage!.scene, stage!.cam);
+    tour = tourT = 0;
+  }
+  async function start() {
+    if (busy) return;
+    busy = true;
+    try {
+      await travel();
+    } catch (e) {
+      console.error(e);
+      menu.error('Could not load the map', String((e as Error)?.message || e));
+      return;
+    } finally {
+      busy = false;
+    }
     game?.dispose();
     hud.clear();
+    hud.setMap(map, settings.hard);
     game = new Game(stage!, options(false), settings, input, haptics, mixer, hud, 0);
     game.onOver = () => {
       live = false;
       input.enabled = false;
       input.release();
       hud.show(false);
-      menu.end(game!.match.world, game!.me.team);
+      menu.end(game!.match.world, game!.me);
     };
     live = true;
     mixer!.track('start', false);
@@ -161,11 +186,12 @@ async function boot() {
   }
   function fly(dt: number) {
     tourT += dt;
-    let v = VIEWS[tour];
+    const views = map.views;
+    let v = views[tour % views.length];
     if (tourT > v[6]) {
       tourT = 0;
-      tour = (tour + 1) % VIEWS.length;
-      v = VIEWS[tour];
+      tour = (tour + 1) % views.length;
+      v = views[tour];
     }
     const yaw = (v[3] * Math.PI) / 180;
     const c = stage!.cam;

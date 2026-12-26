@@ -18,9 +18,11 @@ import {
 } from './math';
 import { type World, TICK } from './world';
 import { Nav } from './nav';
+import { Cover, type Nook } from './cover';
+import type { Order } from './modes';
 import type { Soldier } from './soldier';
 import { BTN, type SimEvent } from './types';
-import type { Poi } from './map';
+import type { Poi } from './mapkit';
 export interface Skill {
   name: string;
   react: number;
@@ -32,8 +34,14 @@ export interface Skill {
   sight: number;
   burst: number;
   comp: number;
+  /** 0 to 1: how often a bot makes the clever choice (cover, flanks, angles, patience). */
+  wits: number;
+  /** Seconds before a team mate's sighting reaches this bot. */
+  radio: number;
+  /** Share of fights in which it goes for the head. */
+  head: number;
 }
-/** Recruit → Elite. Reaction in seconds, aim error in degrees. */
+/** Recruit → Merciless. Reaction in seconds, aim error in degrees. */
 export const SKILLS: Skill[] = [
   {
     name: 'Recruit',
@@ -46,6 +54,9 @@ export const SKILLS: Skill[] = [
     sight: 55,
     burst: 0.6,
     comp: 0.45,
+    wits: 0.12,
+    radio: 4,
+    head: 0,
   },
   {
     name: 'Regular',
@@ -58,6 +69,9 @@ export const SKILLS: Skill[] = [
     sight: 75,
     burst: 0.8,
     comp: 0.65,
+    wits: 0.45,
+    radio: 2,
+    head: 0.04,
   },
   {
     name: 'Veteran',
@@ -70,6 +84,9 @@ export const SKILLS: Skill[] = [
     sight: 95,
     burst: 1,
     comp: 0.8,
+    wits: 0.75,
+    radio: 1.1,
+    head: 0.12,
   },
   {
     name: 'Elite',
@@ -82,8 +99,30 @@ export const SKILLS: Skill[] = [
     sight: 120,
     burst: 1.15,
     comp: 0.92,
+    wits: 0.95,
+    radio: 0.6,
+    head: 0.28,
+  },
+  {
+    name: 'Merciless',
+    react: 0.14,
+    err0: 2.3,
+    errMin: 0.27,
+    settle: 5,
+    turn: 13,
+    fov: 1.45,
+    sight: 130,
+    burst: 1.25,
+    comp: 0.97,
+    wits: 1,
+    radio: 0.3,
+    head: 0.45,
   },
 ];
+/** What one side knows. Sightings go in as they happen and reach team mates after a moment, like a shouted callout. */
+export class Squad {
+  seen = new Map<number, { p: V3; t: number; by: number }>();
+}
 interface Memory {
   aware: number;
   seen: number;
@@ -91,8 +130,9 @@ interface Memory {
   pos: V3;
   vel: V3;
   head: boolean;
+  /** Heard about, not seen or heard first hand. */
+  tip: boolean;
 }
-const laneOf = (z: number) => (z < -10.5 ? 0 : z > 9.5 ? 2 : 1);
 type Mode = 'roam' | 'hold' | 'engage' | 'hunt' | 'cover';
 export class Bot {
   mode: Mode = 'roam';
@@ -130,7 +170,16 @@ export class Bot {
   private sprintOk = true;
   private wanderT = 0;
   private repathT = 0;
-  /** Flank preference for this life: rail yard, hall, or street. */ private lane = 0;
+  /** Flank preference for this life: north, middle or south. */ private lane = 0;
+  /** Where the eyes rest while moving: the far end of what can be seen along the route. */ private gaze: V3 | null =
+    null;
+  private goHead = false;
+  private lost = -9;
+  private chaseT = 0;
+  private spot: { key: string; until: number } | null = null;
+  private shotsHere = 0;
+  private holdLook: V3 | null = null;
+  private using = false;
   skill: Skill;
   constructor(
     private w: World,
@@ -138,6 +187,8 @@ export class Bot {
     public s: Soldier,
     private rng: Rng,
     skill: Skill,
+    private squad: Squad | null = null,
+    private cover: Cover | null = null,
   ) {
     const j = () => 0.85 + rng.next() * 0.3;
     this.skill = {
@@ -149,8 +200,12 @@ export class Bot {
     };
     this.think = rng.next() * 0.1;
   }
+  private laneOf(z: number) {
+    const b = this.w.map.bounds.z;
+    return z < -b * 0.34 ? 0 : z > b * 0.31 ? 2 : 1;
+  }
   get sniper() {
-    return this.s.loadout === 'marksman';
+    return this.s.slots[0]?.id === 'sniper';
   }
 
   hear(e: SimEvent) {
@@ -162,20 +217,22 @@ export class Bot {
       m.aware = Math.max(m.aware, 0.75);
       m.pos = this.fuzz(o.pos, 2.2);
       m.seen = this.w.time;
+      m.tip = false;
       this.alert = { p: m.pos, t: this.w.time };
       this.think = Math.min(this.think, 0.03);
       return;
     }
     if (e.type !== 'shot' && e.type !== 'step') return;
     const o = this.w.soldiers[e.who];
-    if (o.team === s.team || !o.alive) return;
+    if (!this.w.foe(o, s) || !o.alive) return;
     const d = dist(o.pos, s.pos),
       r = e.type === 'shot' ? 48 : 15 * e.loud;
     if (d > r) return;
     const m = this.recall(o);
     if (m.visible) return;
     if (this.rng.next() > (e.type === 'shot' ? 0.5 : 0.35)) return;
-    m.pos = this.fuzz(o.pos, d * 0.14);
+    m.pos = this.fuzz(o.pos, d * (0.2 - 0.1 * this.skill.wits));
+    m.tip = false;
     m.seen = Math.max(m.seen, this.w.time - (e.type === 'shot' ? 1.5 : 0.5));
     m.aware = Math.max(m.aware, 0.35);
     if (!this.alert || this.w.time - this.alert.t > 1 || dist(this.alert.p, s.pos) > d)
@@ -187,7 +244,10 @@ export class Bot {
   private recall(o: Soldier) {
     let m = this.mem.get(o.id);
     if (!m)
-      this.mem.set(o.id, (m = { aware: 0, seen: -99, visible: false, pos: { ...o.pos }, vel: v3(), head: false }));
+      this.mem.set(
+        o.id,
+        (m = { aware: 0, seen: -99, visible: false, pos: { ...o.pos }, vel: v3(), head: false, tip: false }),
+      );
     return m;
   }
 
@@ -216,6 +276,11 @@ export class Bot {
       this.last = { ...s.pos };
       this.stuck = 0;
       this.crouch = false;
+      this.gaze = null;
+      this.spot = null;
+      this.holdLook = null;
+      this.shotsHere = 0;
+      this.using = false;
       this.pickLane();
     }
     this.pitch += w.foldRecoil(s);
@@ -236,7 +301,7 @@ export class Bot {
       look = dirFrom(this.yaw, 0),
       k = this.skill;
     for (const o of w.soldiers) {
-      if (o.team === s.team || o === s) continue;
+      if (!w.foe(o, s)) continue;
       const m = this.recall(o);
       if (!o.alive) {
         m.visible = false;
@@ -268,10 +333,42 @@ export class Bot {
         m.aware = Math.min(1, m.aware + (dt / k.react) * noticing);
         m.pos = { ...o.pos };
         m.vel = { ...o.vel };
+        m.tip = false;
         if (m.aware >= 0.35) m.seen = w.time;
+        if (m.aware >= 1) this.squad?.seen.set(o.id, { p: { ...o.pos }, t: w.time, by: s.id });
       } else if (w.time - m.seen > 1.2) m.aware = Math.max(0, m.aware - dt * 0.12);
       m.visible = vis;
     }
+    if (this.squad)
+      for (const [id, r] of this.squad.seen) {
+        const age = w.time - r.t;
+        if (r.by === s.id || age < k.radio || age > 5 || !w.soldiers[id].alive) continue;
+        const m = this.recall(w.soldiers[id]);
+        if (m.visible || m.seen >= r.t) continue;
+        m.pos = this.fuzz(r.p, 1.5 + k.radio);
+        m.seen = r.t;
+        m.tip = true;
+        m.aware = Math.max(m.aware, 0.34);
+      }
+    this.look();
+  }
+  /** Walks the route ahead with the eyes and stops at the last place in view: that is the corner someone will come round. */
+  private look() {
+    const s = this.s,
+      eye = s.eye();
+    this.gaze = null;
+    if (this.pi >= this.path.length || this.skill.wits < this.rng.next() * 0.3) return;
+    const reach = 5 + 13 * this.skill.wits;
+    let g: V3 | null = null;
+    for (let r = 3; r <= reach; r += 2.5) {
+      const p = add(this.ahead(r), v3(0, 1.45, 0));
+      if (this.w.col.blocked(eye, p)) {
+        g = p;
+        break;
+      }
+      g = p;
+    }
+    this.gaze = g;
   }
 
   private decide() {
@@ -290,7 +387,7 @@ export class Bot {
         (s.lastHurtBy === id && t - s.lastHurt < 2 ? 2 : 0) +
         (o.health < 60 ? 0.5 : 0);
       for (const mate of w.soldiers)
-        if (mate.team === s.team && mate !== s && mate.alive && (mate as Soldier & { aimAt?: number }).aimAt === id)
+        if (mate !== s && mate.alive && !w.foe(mate, s) && (mate as Soldier & { aimAt?: number }).aimAt === id)
           v -= 0.5;
       if (v > bs) {
         bs = v;
@@ -299,68 +396,130 @@ export class Bot {
     }
     if (best !== this.target) {
       if (best >= 0) {
-        this.err = 1;
+        // Turning onto someone who was already half expected starts closer to on target than a surprise does.
+        this.err = Math.min(
+          1,
+          0.45 + Math.abs(wrap(anglesTo(s.eye(), this.w.soldiers[best].pos).yaw - this.yaw)) * 1.2,
+        );
         this.lockT = 0;
         this.newError();
         this.burst = 0;
         this.rest = 0;
+        this.goHead = this.rng.next() < this.skill.head;
+      } else {
+        this.lost = t;
+        this.chaseT = 0;
       }
       this.target = best;
     }
     (s as Soldier & { aimAt?: number }).aimAt = best;
-    const lowAmmo = s.slot.ammo === 0 || s.wstate === 'reload';
-    const hurt = s.health < 45 && t - s.lastHurt < 2.5;
-    const threat = this.lastThreat();
+    const k = this.skill,
+      dry = s.slot.ammo === 0 || s.wstate === 'reload',
+      empty = s.slots.every((q) => q.ammo + q.reserve === 0),
+      threat = this.lastThreat(),
+      order = (s.order = w.phase === 'live' ? w.rules.order(s) : null),
+      rush = order?.rush ?? 0;
+    this.using = false;
     if (this.target >= 0) {
-      if ((lowAmmo && s.slots[s.cur ^ 1].ammo === 0) || (hurt && this.rng.next() < 0.22)) {
-        if (t - this.coverT > 4 && this.takeCover(this.mem.get(this.target)!.pos)) return;
+      const m = this.mem.get(this.target)!,
+        d = dist(m.pos, s.pos);
+      let seen = 0;
+      for (const q of this.mem.values()) if (q.visible && q.aware > 0.6) seen++;
+      const losing = s.health < 30 + 32 * k.wits && t - s.lastHurt < 1.2 && w.soldiers[this.target].health > s.health,
+        back =
+          !empty &&
+          rush < 0.8 &&
+          ((dry && (d > 6 || s.slots[s.cur ^ 1].ammo === 0)) ||
+            losing ||
+            (seen > 1 && d > 9 && this.rng.next() < k.wits * 0.5) ||
+            (this.sniper && s.needBolt && d > 10 && this.rng.next() < k.wits * 0.5));
+      if (back && this.mode !== 'cover' && t - this.coverT > 2.6 && this.rng.next() < 0.12 + 0.88 * k.wits)
+        if (this.takeCover(m.pos)) return;
+      if (this.mode !== 'cover' || t - this.coverT > 1.8 || this.pi >= this.path.length) {
+        if (this.mode !== 'engage') this.shotsHere = s.shotsFired;
+        this.mode = 'engage';
       }
-      if (this.mode !== 'cover' || t - this.coverT > 1.6) this.mode = 'engage';
+      if (rush >= 0.6 && order && this.pi >= this.path.length) this.go(order.p);
       return;
     }
+    // Nobody in sight. Mend and reload first if somebody was just there.
     if (this.mode === 'cover') {
-      if (t - this.coverT < 5 && (s.wstate === 'reload' || s.health < 70)) return;
+      const mend = s.health < 55 + 30 * k.wits && t - s.lastHurt < 6,
+        load = s.wstate === 'reload' || (s.slot.ammo < s.def.mag * 0.5 && s.slot.reserve > 0);
+      if (t - this.coverT < 6.5 && (mend || load) && rush < 0.8) return;
       this.mode = 'roam';
       this.goal = null;
       this.path = [];
+      // Come back from a different place than the one they saw me leave.
+      if (threat && t - threat.seen < 9 && rush < 0.5 && this.rng.next() < k.wits && this.repeek(threat.pos)) return;
     }
-    if (threat && t - threat.seen < 7 && threat.aware > 0.3 && !(this.mode === 'hold' && this.sniper)) {
+    if (this.mode === 'engage') {
+      // They stepped out of view. Hold the corner a moment, or go after them.
+      this.mode = 'roam';
+      this.path = [];
+      this.goal = null;
+      if (threat && !threat.tip && rush < 0.5 && !empty) {
+        const wait = this.sniper || this.rng.next() < 0.25 + 0.35 * k.wits;
+        if (wait) {
+          this.mode = 'hold';
+          this.holdLook = { ...threat.pos };
+          this.holdT = t + (this.sniper ? 2.5 : 0.8) + this.rng.next() * 1.8;
+          this.crouch = this.rng.next() < 0.3;
+          return;
+        }
+      }
+    }
+    const near = threat ? dist(threat.pos, s.pos) : 99,
+      mates = threat && threat.tip ? this.chasing(threat.pos) : 0,
+      chase =
+        !!threat &&
+        t - threat.seen < 7 &&
+        threat.aware > 0.3 &&
+        !(this.mode === 'hold' && (this.sniper || t < this.holdT)) &&
+        (threat.tip ? near < 22 && mates < 2 : true) &&
+        (order ? near < 16 - 14 * rush : true);
+    if (chase) {
       if (
         s.slot.ammo < s.def.mag * 0.35 &&
         s.slot.reserve > 0 &&
-        t - threat.seen > 0.6 &&
+        t - threat!.seen > 0.6 &&
         s.wstate === 'ready' &&
-        t - this.coverT > 4
-      ) {
-        this.takeCover(threat.pos);
+        t - this.coverT > 4 &&
+        this.takeCover(threat!.pos)
+      )
         return;
-      }
       if (this.mode !== 'hunt' || t > this.repathT) {
-        this.repathT = t + 1.1 + this.rng.next() * 0.5;
-        if (this.sniper && dist(threat.pos, s.pos) > 25) {
+        this.repathT = t + 1.2 + this.rng.next() * 0.6;
+        if (this.sniper && near > 18) {
           this.mode = 'hold';
           this.path = [];
           this.goal = null;
+          this.holdLook = { ...threat!.pos };
           this.holdT = t + 3;
-        } else if (this.go(threat.pos)) this.mode = 'hunt';
+        } else if (this.approach(threat!.pos)) this.mode = 'hunt';
       }
-      if (this.mode === 'hunt' && dist2d(threat.pos, s.pos) < 1.6) {
-        threat.seen = -99;
-        threat.aware = 0;
+      if (this.mode === 'hunt' && dist2d(threat!.pos, s.pos) < 1.8) {
+        threat!.seen = -99;
+        threat!.aware = 0;
         this.mode = 'roam';
         this.goal = null;
       }
       return;
     }
-    if (this.mode === 'engage' || this.mode === 'hunt') {
+    if (this.mode === 'hunt') {
       this.mode = 'roam';
       this.goal = null;
+    }
+    if (order) {
+      this.obey(order);
+      return;
     }
     if (this.mode === 'hold') {
       if (t < this.holdT) return;
       this.mode = 'roam';
       this.goal = null;
       this.poi = null;
+      this.holdLook = null;
     }
     if (!this.goal || this.pi >= this.path.length) {
       if (this.poi && this.goal && dist2d(this.goal, s.pos) < 1.6) {
@@ -368,13 +527,14 @@ export class Bot {
           stay =
             kind === 'sniper'
               ? this.sniper
-                ? 9 + this.rng.next() * 9
-                : 1.5
+                ? 7 + this.rng.next() * 9
+                : 1.2
               : kind === 'hold'
-                ? 3 + this.rng.next() * 5
-                : this.rng.next() * 1.6;
+                ? 2 + this.rng.next() * 4 * (0.5 + k.wits)
+                : this.rng.next() * 1.4;
         if (stay > 0.8) {
           this.mode = 'hold';
+          this.holdLook = null;
           this.holdT = t + stay;
           this.crouch = kind !== 'hot' && this.rng.next() < 0.55;
           this.goal = null;
@@ -384,9 +544,190 @@ export class Bot {
       this.pickGoal();
     }
   }
+  /** Does the job the mode has handed out. */
+  private obey(o: Order) {
+    const s = this.s,
+      t = this.w.time,
+      d = dist2d(s.pos, o.p),
+      level = Math.abs(s.pos.y - o.p.y) < 1.7,
+      fresh = this.spot?.key !== o.key,
+      there = this.pi >= this.path.length;
+    if (o.act === 'use') {
+      if (d < o.r && level) {
+        this.mode = 'hold';
+        this.path = [];
+        this.goal = null;
+        this.crouch = true;
+        this.using = true;
+        this.holdLook = null;
+        this.holdT = t + 0.5;
+        this.spot = { key: o.key, until: t + 9 };
+        return;
+      }
+      if (fresh || there || !this.goal || dist(this.goal, o.p) > 2.5) {
+        this.spot = { key: o.key, until: t + 9 };
+        this.mode = 'roam';
+        if (!this.go(this.scatter(o.p, o.r * 0.6))) this.go(o.p);
+      }
+      return;
+    }
+    if (o.act === 'grab') {
+      if (fresh || there || !this.goal || dist(this.goal, o.p) > 1.2) {
+        this.spot = { key: o.key, until: t + 9 };
+        this.mode = 'roam';
+        this.poi = null;
+        if (!this.go(o.p)) this.pickGoal();
+      }
+      return;
+    }
+    if (o.act === 'go') {
+      const inside = d < o.r * 0.85 && level;
+      if (inside && this.mode === 'hold' && t < this.holdT) return;
+      if (inside && there) {
+        this.mode = 'hold';
+        this.holdLook = this.watch(o);
+        this.holdT = t + 1.2 + this.rng.next() * 2;
+        this.crouch = this.rng.next() < 0.6;
+        this.goal = null;
+        this.spot = { key: o.key, until: t + 9 };
+        return;
+      }
+      if (fresh || there || !this.goal) {
+        this.spot = { key: o.key, until: t + 9 };
+        this.mode = 'roam';
+        this.poi = null;
+        const n = this.nook(o.p, 0, o.r * 0.8, o.face, false);
+        if (!n || !this.go(n.p)) if (!this.go(this.scatter(o.p, o.r * 0.6))) this.go(o.p);
+      }
+      return;
+    }
+    // Guard: a covered place near by, facing where trouble comes from. Move on after a while.
+    if (!fresh && t < this.spot!.until) {
+      if (there && this.mode !== 'hold') {
+        this.mode = 'hold';
+        this.holdLook = this.watch(o);
+        this.holdT = this.spot!.until;
+        this.crouch = this.rng.next() < 0.5;
+        this.goal = null;
+      } else if (this.mode === 'hold' && this.rng.next() < 0.03) this.holdLook = this.watch(o);
+      return;
+    }
+    this.spot = { key: o.key, until: t + 7 + this.rng.next() * 8 };
+    this.mode = 'roam';
+    this.poi = null;
+    const n = this.nook(o.p, 1.5, o.r, o.face, true);
+    if (!n || !this.go(n.p)) this.go(this.scatter(o.p, o.r * 0.7));
+  }
+  private scatter(p: V3, r: number) {
+    return add(p, v3((this.rng.next() - 0.5) * r * 2, 0, (this.rng.next() - 0.5) * r * 2));
+  }
+  /** Something worth watching from an objective: the way in, or the thing itself. */
+  private watch(o: Order): V3 | null {
+    const s = this.s;
+    if (o.act === 'guard' && this.rng.next() < 0.35 && dist(o.p, s.pos) > 3) return { ...o.p };
+    const back = o.face ? this.nav.path(s.pos, o.face) : null;
+    if (!back || back.length < 2) return o.face || null;
+    let left = 6 + this.rng.next() * 5,
+      p = back[0];
+    for (let i = 1; i < back.length; i++) {
+      const d = dist(p, back[i]);
+      if (d >= left) return mad(p, norm(sub(back[i], p)), left);
+      left -= d;
+      p = back[i];
+    }
+    return p;
+  }
+  /** The best covered place between r0 and r1 of p. */
+  private nook(p: V3, r0: number, r1: number, face: V3 | undefined, spread: boolean): Nook | null {
+    if (!this.cover) return null;
+    let best: Nook | null = null,
+      bv = -1e9;
+    for (const n of this.cover.near(p, r1)) {
+      if (Math.abs(n.p.y - p.y) > 1.7 && !spread) continue;
+      const d = dist(n.p, p);
+      if (d < r0) continue;
+      let v = this.rng.next() * (2.2 - this.skill.wits) - dist(n.p, this.s.pos) * 0.03;
+      if (face) v += [0, 1.3, 0.5][Cover.from(n, face)];
+      if (n.lo) v += 0.4;
+      for (const m of this.w.soldiers) {
+        const g = (m as Soldier & { goalAt?: V3 }).goalAt;
+        if (m !== this.s && m.alive && !this.w.foe(m, this.s) && (dist(m.pos, n.p) < 2.4 || (g && dist(g, n.p) < 2.4)))
+          v -= 2.5;
+      }
+      if (v > bv) {
+        bv = v;
+        best = n;
+      }
+    }
+    return best;
+  }
+  private chasing(p: V3) {
+    let n = 0;
+    for (const m of this.w.soldiers) {
+      const g = (m as Soldier & { goalAt?: V3 }).goalAt;
+      if (m !== this.s && m.alive && !this.w.foe(m, this.s) && g && dist(g, p) < 5) n++;
+    }
+    return n;
+  }
+  /** Goes for a known enemy, round the side when there is a way that keeps out of their view. */
+  private approach(p: V3) {
+    const s = this.s,
+      d = dist(p, s.pos);
+    if (this.cover && d > 11 && this.rng.next() < this.skill.wits * (this.chasing(p) ? 0.9 : 0.5)) {
+      const from = add(p, v3(0, 1.5, 0)),
+        base = Math.atan2(s.pos.z - p.z, s.pos.x - p.x);
+      let best: V3[] | null = null,
+        bl = d * 2.1 + 6,
+        tries = 0;
+      const L = this.cover.near(p, 13);
+      for (let i = 0; i < 26 && tries < 5 && L.length; i++) {
+        const n = L[this.rng.int(L.length)],
+          a = Math.abs(wrap(Math.atan2(n.p.z - p.z, n.p.x - p.x) - base));
+        if (a < 0.8 || a > 2.4 || dist(n.p, p) < 5 || !this.w.col.blocked(add(n.p, v3(0, 1.4, 0)), from)) continue;
+        tries++;
+        const p1 = this.nav.path(s.pos, n.p),
+          p2 = p1 && this.nav.path(n.p, p);
+        if (!p1 || !p2) continue;
+        const l = Nav.length(p1) + Nav.length(p2);
+        if (l < bl) {
+          bl = l;
+          best = [...p1, ...p2.slice(1)];
+        }
+      }
+      if (best) {
+        this.path = best;
+        this.pi = 1;
+        this.goal = best[best.length - 1];
+        (s as Soldier & { goalAt?: V3 }).goalAt = this.goal;
+        this.repathT = this.w.time + 3.5;
+        return true;
+      }
+    }
+    return this.go(p);
+  }
+  /** After mending: look at the same spot from a few steps to the side. */
+  private repeek(p: V3) {
+    if (!this.cover) return false;
+    const from = add(p, v3(0, 1.4, 0));
+    let best: Nook | null = null,
+      bv = 0.4;
+    for (const n of this.cover.near(this.s.pos, 6.5)) {
+      const d = dist(n.p, this.s.pos);
+      if (d < 1.6 || this.w.col.blocked(add(n.p, v3(0, 1.6, 0)), from)) continue;
+      const v = this.rng.next() + [0, 1.2, 0.2][Cover.from(n, p)] - d * 0.05;
+      if (v > bv) {
+        bv = v;
+        best = n;
+      }
+    }
+    if (!best || !this.go(best.p)) return false;
+    this.mode = 'hunt';
+    this.repathT = this.w.time + 2.4;
+    return true;
+  }
   private pickLane() {
     const n = [0, 0, 0];
-    for (const o of this.w.soldiers) if (o !== this.s && o.alive && o.team === this.s.team) n[laneOf(o.pos.z)]++;
+    for (const o of this.w.soldiers) if (o.alive && !this.w.foe(o, this.s) && o !== this.s) n[this.laneOf(o.pos.z)]++;
     const v = n.map((k, i) => (i === 1 ? 0.4 : 0) - k * 0.5 + this.rng.next() * 1.6);
     this.lane = v.indexOf(Math.max(...v));
   }
@@ -418,16 +759,16 @@ export class Bot {
         this.rng.next() * 16 -
         d * 0.22 -
         dist(q, front) * 0.16 +
-        (laneOf(q.z) === this.lane ? 15 : 0) +
-        (q.y > 2 ? 15 : 0);
+        (this.laneOf(q.z) === this.lane ? 15 : 0) +
+        (q.y > 2 && w.map.deck === 0 ? 15 : 0);
       if (p.kind === 'sniper') v += this.sniper ? 22 : -5;
       if (p.kind === 'hold') v += this.sniper ? 4 : 1;
       if (p.kind === 'hot') v += this.sniper ? -8 : 5;
       for (const b of w.soldiers)
         if (
           b !== s &&
-          b.team === s.team &&
           b.alive &&
+          !w.foe(b, s) &&
           (b as Soldier & { goalAt?: V3 }).goalAt &&
           dist((b as Soldier & { goalAt?: V3 }).goalAt!, q) < 4
         )
@@ -452,7 +793,7 @@ export class Bot {
       x = 0,
       z = 0;
     for (const o of this.w.soldiers)
-      if (o.alive && o.team !== this.s.team) {
+      if (o.alive && this.w.foe(o, this.s)) {
         x += o.pos.x;
         z += o.pos.z;
         n++;
@@ -470,24 +811,26 @@ export class Bot {
     (this.s as Soldier & { goalAt?: V3 }).goalAt = q;
     return true;
   }
+  /** The nearest place that puts something solid between me and them, that I can reach without crossing their view for long. */
   private takeCover(from: V3) {
     const s = this.s,
       w = this.w,
       eye = add(from, v3(0, 1.6, 0));
     let best: V3[] | null = null,
-      bl = 14;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * 6.283 + this.rng.next(),
-        r = 2 + (i % 3) * 2.6;
-      const q = this.nav.near(v3(s.pos.x + Math.cos(a) * r, s.pos.y, s.pos.z + Math.sin(a) * r), {
-        x: 0.5,
-        y: 0.8,
-        z: 0.5,
-      });
-      if (!q || !w.col.blocked(add(q, v3(0, 1.0, 0)), eye)) continue;
-      const p = this.nav.path(s.pos, q);
+      bl = 13,
+      tries = 0;
+    const L = (this.cover?.near(s.pos, 8.5) || [])
+      .map((n) => ({ n, k: Cover.from(n, from), d: dist(n.p, s.pos) }))
+      .filter((q) => q.d > 0.9)
+      .sort((a, b) => a.d - a.k * 1.2 - (b.d - b.k * 1.2));
+    for (const { n, k } of L) {
+      if (tries > 7) break;
+      if (!w.col.blocked(add(n.p, v3(0, 1.0, 0)), eye)) continue;
+      tries++;
+      const p = this.nav.path(s.pos, n.p);
       if (!p) continue;
-      const l = Nav.length(p) + (w.col.blocked(add(q, v3(0, 1.6, 0)), eye) ? 0 : 2);
+      const tall = w.col.blocked(add(n.p, v3(0, 1.6, 0)), eye),
+        l = Nav.length(p) + (tall ? 0 : 1.5) - k * 0.6 + (dist(n.p, from) < 5 ? 5 : 0);
       if (l < bl) {
         bl = l;
         best = p;
@@ -529,18 +872,35 @@ export class Bot {
     const moving =
       this.pi < this.path.length &&
       this.mode !== 'hold' &&
-      (this.mode !== 'engage' || (this.sniper ? false : dist(tm?.pos || s.pos, s.pos) > 24));
+      (this.mode !== 'engage' ||
+        (s.order?.rush ?? 0) >= 0.6 ||
+        (this.sniper ? false : dist(tm?.pos || s.pos, s.pos) > 24));
     if (moving) {
       let p = this.path[this.pi];
       while (dist2d(p, s.pos) < 0.4 && Math.abs(p.y - s.pos.y) < 1.3 && ++this.pi < this.path.length)
         p = this.path[this.pi];
+      // Knocked off the route onto a lower level: find another way.
+      if (
+        this.pi < this.path.length &&
+        p.y - s.pos.y > 1.7 &&
+        dist2d(p, s.pos) < 1.4 &&
+        s.grounded &&
+        this.goal &&
+        t > this.wanderT
+      ) {
+        this.wanderT = t + 1;
+        this.go(this.goal);
+        p = this.path[this.pi] || p;
+      }
       if (this.pi < this.path.length) dir = norm(v3(p.x - s.pos.x, 0, p.z - s.pos.z));
     }
     const remain = dir && this.goal ? dist2d(this.goal, s.pos) : 0;
     if (to && tm && to.alive) {
       // Engaged: converge on the target, lead it, fire in bursts.
-      const d = dist(to.pos, s.pos),
-        eye = s.eye();
+      const at = tm.visible ? to.pos : tm.pos,
+        d = dist(at, s.pos),
+        eye = s.eye(),
+        dry = s.slots.every((q) => q.ammo === 0) && s.slots.every((q) => q.reserve === 0);
       this.lockT += TICK;
       if (tm.visible) this.err = Math.max(0, this.err - this.err * k.settle * TICK * (s.ads > 0.8 ? 1.25 : 0.8));
       this.err = Math.min(
@@ -550,23 +910,25 @@ export class Bot {
       if (this.rng.next() < TICK * 1.6) this.newError();
       let crowd = 0;
       for (const o of w.soldiers)
-        if (o !== s && o.isBot && o.team === s.team && o.alive && (o as Soldier & { aimAt?: number }).aimAt === to.id)
+        if (o !== s && o.isBot && !w.foe(o, s) && o.alive && (o as Soldier & { aimAt?: number }).aimAt === to.id)
           crowd++;
       const errDeg =
         (k.errMin + (k.err0 - k.errMin) * this.err) *
         (1 + crowd * 0.22) *
-        (this.sniper && primary ? 0.55 : 1) *
+        (def.id === 'sniper' ? 0.55 : 1) *
         clamp(12 / d, 0.55, 1.6);
       const lead = d / def.velocity + 0.02,
         aimH = tm.head
           ? to.height - 0.17
           : this.sniper
             ? to.height * 0.72
-            : to.height * (0.66 + 0.1 * Math.sin(this.lockT * 2)),
+            : this.goHead
+              ? to.height - 0.2
+              : to.height * (0.66 + 0.1 * Math.sin(this.lockT * 2)),
         aim = v3(
-          to.pos.x + to.vel.x * lead,
-          to.pos.y + aimH + 0.5 * def.drop * lead * lead,
-          to.pos.z + to.vel.z * lead,
+          at.x + (tm.visible ? to.vel.x * lead : 0),
+          at.y + aimH + 0.5 * def.drop * lead * lead,
+          at.z + (tm.visible ? to.vel.z * lead : 0),
         ),
         a = anglesTo(eye, aim),
         E = (errDeg * Math.PI) / 180;
@@ -574,14 +936,15 @@ export class Bot {
       wantPitch = a.pitch + this.errP * E - s.recP * k.comp;
       turn = k.turn * 1.6;
       const off = Math.hypot(wrap(a.yaw - s.aimYaw()), a.pitch - s.aimPitch()),
-        size = Math.atan2(this.sniper && primary ? 0.24 : 0.42, d) + E * 0.8;
-      const wantAds = primary ? (this.sniper ? d > 5 : d > 5.5) : d > 9;
+        size = Math.atan2(def.id === 'sniper' ? 0.24 : 0.42, d) + E * 0.8;
+      const wantAds = def.id === 'sniper' ? d > 5 : def.id === 'rifle' ? d > 5.5 : d > 9;
       if (wantAds) b |= BTN.ADS;
-      const ready = !wantAds || s.ads > (this.sniper ? 0.98 : 0.75);
-      if (this.sniper && s.ads > 0.9) b |= BTN.STEADY;
-      if (d < 1.9 && s.meleeCd <= 0) b |= BTN.MELEE;
+      const ready = !wantAds || s.ads > (def.scoped ? 0.98 : 0.75);
+      if (def.scoped && s.ads > 0.9) b |= BTN.STEADY;
+      if (d < (dry ? 2.3 : 1.9) && s.meleeCd <= 0) b |= BTN.MELEE;
       this.rest -= TICK;
-      if (tm.visible && ready && off < size && s.wstate === 'ready' && this.rest <= 0) {
+      const shown = tm.visible || t - tm.seen < 0.1 + 0.22 * k.wits;
+      if (shown && ready && off < size && s.wstate === 'ready' && this.rest <= 0) {
         if (def.auto) {
           if (this.burst <= 0) this.burst = (d < 12 ? 9 : d < 28 ? 5 : 3) * k.burst * (0.7 + this.rng.next() * 0.7);
           b |= BTN.FIRE;
@@ -592,26 +955,37 @@ export class Bot {
           if (this.semi <= 0) {
             b |= BTN.FIRE;
             this.semi = def.bolt ? 0.1 : (0.16 + 0.12 * this.rng.next()) * (1.7 - k.burst * 0.6);
-            if (this.sniper && primary) this.rest = 0.15;
+            if (def.bolt) this.rest = 0.15;
+            if (s.slots[0].id === 'pistol' && s.slot.ammo + s.slot.reserve < 3) this.rest = 0.2;
           }
         }
       }
-      if (s.slot.ammo === 0 && primary && s.slots[1].ammo > 0 && d < 22 && s.next < 0) b |= BTN.SECONDARY;
+      if (primary && s.slots[1].ammo > 0 && s.next < 0 && s.slots[1].id !== def.id)
+        if ((s.slot.ammo === 0 && d < 22) || (def.bolt && s.needBolt && d < 6 + 5 * k.wits)) b |= BTN.SECONDARY;
       // Footwork: strafe in the open, close distance indoors, plant for long shots.
       this.strafeT -= TICK;
       if (this.strafeT <= 0) {
-        this.strafeT = 0.35 + this.rng.next() * 0.8;
-        this.strafe = this.rng.pick([-1, -1, 1, 1, 0]);
-        this.crouch = d > 16 && this.rng.next() < 0.3;
+        this.strafeT = 0.28 + this.rng.next() * (1.1 - 0.5 * k.wits);
+        this.strafe = this.rng.next() < 0.25 * (1 - k.wits) ? 0 : -this.strafe || this.rng.pick([-1, 1]);
+        if (this.rng.next() < 0.25) this.strafe = -this.strafe;
+        this.crouch = this.rng.next() < (d > 16 ? 0.3 : 0.16 * k.wits);
       }
-      const side = this.sniper && primary && d > 14 ? 0 : this.strafe * (d > 35 ? 0.4 : 1);
-      if (dir && this.mode !== 'engage') {
+      const side = def.scoped && d > 14 ? 0 : this.strafe * (d > 35 ? 0.4 : 1);
+      if (dry && s.order?.act !== 'use') {
+        // Out of everything: close in and swing.
+        const r = this.local(norm(v3(at.x - s.pos.x, 0, at.z - s.pos.z)));
+        mx = r.x + side * 0.35;
+        mz = r.z;
+        b &= ~BTN.ADS;
+        if (d > 4) b |= BTN.SPRINT;
+        this.crouch = false;
+      } else if (dir && (this.mode !== 'engage' || (s.order?.rush ?? 0) >= 0.6)) {
         const r = this.local(dir);
         mx = r.x;
         mz = r.z;
       } else {
         mx = side;
-        mz = d < 5 ? -0.4 : d > 16 && !this.sniper && d < 34 ? 0.35 : 0;
+        mz = d < 5 ? -0.4 : d > 16 && !def.scoped && d < 34 && k.wits < 0.6 ? 0.35 : 0;
         if (this.offLedge(mx, mz)) {
           mx = -mx;
           mz = 0;
@@ -621,13 +995,15 @@ export class Bot {
       }
     } else {
       this.burst = 0;
-      if (!primary && s.next < 0 && s.wstate === 'ready') b |= BTN.PRIMARY;
+      if (this.using && w.phase === 'live') b |= BTN.USE;
+      if (!primary && s.next < 0 && s.wstate === 'ready' && s.slots[0].ammo + s.slots[0].reserve > 0) b |= BTN.PRIMARY;
       const threat = this.lastThreat(),
         hot = threat && t - threat.seen < 5;
       if (
         s.wstate === 'ready' &&
         primary &&
-        s.slot.ammo < def.mag * 0.6 &&
+        !this.using &&
+        s.slot.ammo < def.mag * (0.45 + 0.25 * k.wits) &&
         s.slot.reserve > 0 &&
         (!hot || this.mode === 'cover') &&
         t - s.lastShot > 1.2
@@ -639,16 +1015,15 @@ export class Bot {
         this.scan = this.rng.gauss() * (this.mode === 'hold' ? 0.42 : 0.3);
       }
       if (dir) {
-        const ahead = this.ahead(5.5),
-          a = anglesTo(s.eye(), add(ahead, v3(0, 1.5, 0)));
-        wantYaw = a.yaw + this.scan * (remain > 10 ? 0.5 : 1);
+        const a = anglesTo(s.eye(), this.gaze || add(this.ahead(5.5), v3(0, 1.5, 0)));
+        wantYaw = a.yaw + this.scan * (this.gaze ? 0.35 : remain > 10 ? 0.5 : 1);
         wantPitch = clamp(a.pitch, -0.6, 0.6);
         if (hot) {
           const h = anglesTo(s.eye(), add(threat!.pos, v3(0, 1.3, 0)));
           if (Math.abs(wrap(h.yaw - a.yaw)) < 1.5 || dist(threat!.pos, s.pos) < 9) {
             wantYaw = h.yaw + this.scan * 0.3;
             wantPitch = clamp(h.pitch, -0.7, 0.7);
-            if (dist(threat!.pos, s.pos) < 14 && this.mode === 'hunt') b |= BTN.ADS;
+            if (dist(threat!.pos, s.pos) < 14 && this.mode === 'hunt' && !threat!.tip) b |= BTN.ADS;
           }
         }
         const r = this.local(dir);
@@ -657,7 +1032,10 @@ export class Bot {
         if (
           r.z > 0.8 &&
           s.wstate !== 'reload' &&
-          (!hot || this.mode === 'cover' || dist(threat!.pos, s.pos) > 18) &&
+          (!hot ||
+            this.mode === 'cover' ||
+            (s.order?.rush ?? 0) >= 0.6 ||
+            dist(threat!.pos, s.pos) > 12 + 8 * k.wits) &&
           remain > 3
         )
           b |= BTN.SPRINT;
@@ -673,13 +1051,16 @@ export class Bot {
         if (s.sliding > 0) b |= BTN.CROUCH;
       } else {
         const p = this.poi,
-          look = this.alert && t - this.alert.t < 4 ? this.alert.p : p ? v3(p.look[0], 0, p.look[1]) : null;
+          look =
+            this.alert && t - this.alert.t < 3
+              ? this.alert.p
+              : this.holdLook || (p ? v3(p.look[0], s.pos.y, p.look[1]) : null);
         if (look) {
           const a = anglesTo(s.eye(), add(look, v3(0, 1.3, 0)));
           wantYaw = a.yaw + this.scan;
           wantPitch = clamp(a.pitch, -0.7, 0.5);
         }
-        if (this.sniper && this.mode === 'hold') {
+        if ((this.sniper || (this.holdLook && t - this.lost < 3)) && this.mode === 'hold' && !this.using) {
           b |= BTN.ADS;
           turn *= 0.5;
         }

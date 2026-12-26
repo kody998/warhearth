@@ -332,7 +332,7 @@ export class Effects {
   density = 1;
   constructor(
     public col: Collision,
-    private level: Level,
+    public level: Level,
     private lights: number,
   ) {}
   async load(A: Assets) {
@@ -591,13 +591,13 @@ export class Effects {
       return;
     }
     if (sf === 'metal') {
-      const m = Math.ceil(R(15, 8) * k * den);
+      const m = Math.ceil(R(21, 12) * k * den);
       for (let i = 0; i < m; i++)
         this.spark.add({
           p: P.clone().addScaledVector(Nn, 0.01),
           v: out(6.5 * k, 3.4),
-          s: R(0.013, 0.007),
-          life: R(0.42, 0.1),
+          s: R(0.015, 0.008),
+          life: R(0.5, 0.12),
           g: 11,
           drag: 1.2,
           st: 0.022,
@@ -614,17 +614,17 @@ export class Effects {
       this.puff(P.clone().addScaledVector(Nn, 0.04), out(0.7, 0.2), c, L, 0.05, 0.5, 0.5, 0.22);
     } else {
       const dirt = sf === 'dirt',
-        m = Math.ceil((dirt ? 4 : 3) * den * k);
+        m = Math.ceil((dirt ? 5 : 4) * den * k);
       for (let i = 0; i < m; i++)
         this.puff(
           P.clone().addScaledVector(Nn, 0.05),
           out((dirt ? 2.4 : 1.9) * k, 0.35).add(V(0, dirt ? 1 : 0.2, 0)),
           c,
           L,
-          R(0.13, 0.06) * k,
-          R(1.5, 0.8) * k,
-          R(1.25, 0.55),
-          dirt ? 0.6 : 0.5,
+          R(0.16, 0.08) * k,
+          R(1.9, 1) * k,
+          R(1.7, 0.7),
+          dirt ? 0.66 : 0.56,
           { drag: 4 },
         );
       this.puff(
@@ -634,19 +634,19 @@ export class Effects {
           .add(V(0, dirt ? 1.4 : 0, 0)),
         c,
         L,
-        0.05,
-        1.4 * k,
-        0.3,
-        0.7,
+        0.06,
+        1.9 * k,
+        0.34,
+        0.8,
         { drag: 6 },
       );
-      const b = Math.ceil(R(9, 5) * k * den);
+      const b = Math.ceil(R(14, 8) * k * den);
       for (let i = 0; i < b; i++)
         this.bits.add({
           p: P.clone().addScaledVector(Nn, 0.02),
-          v: out(3.6 * k, 1.7).add(V(0, 0.9, 0)),
-          s: R(sf === 'wood' ? 0.07 : 0.06, 0.018),
-          life: R(1, 0.45),
+          v: out(4.4 * k, 2.1).add(V(0, 1.2, 0)),
+          s: R(sf === 'wood' ? 0.09 : 0.075, 0.02),
+          life: R(1.2, 0.55),
           g: 9.8,
           drag: 0.4,
           spin: S1() * 14,
@@ -684,18 +684,129 @@ export class Effects {
         P,
         Nn,
         sf === 'metal' ? 1 : sf === 'wood' ? 2 : 0,
-        (sf === 'metal' ? 0.1 : sf === 'dirt' ? 0.13 : 0.17) * k * R(1.15, 0.85),
+        (sf === 'metal' ? 0.11 : sf === 'dirt' ? 0.14 : 0.2) * k * R(1.15, 0.85),
       );
+  }
+  /** The blow itself, on top of the blood: dust and lint beaten out of clothing and webbing, which is what reads at range. */
+  slap(p: V3, dir: V3, k: number, killed: boolean) {
+    const P = V(p.x, p.y, p.z),
+      D = V(dir.x, dir.y, dir.z),
+      L = this.light(P),
+      c = [0.3, 0.27, 0.22],
+      n = Math.ceil((killed ? 5 : 3) * this.density);
+    for (let i = 0; i < n; i++)
+      this.puff(
+        P.clone().addScaledVector(D, -0.12),
+        D.clone()
+          .multiplyScalar(-R(1.7, 0.5) * k)
+          .add(V(S1() * 1.1, S1() * 0.9 + 0.2, S1() * 1.1)),
+        c,
+        L,
+        R(0.12, 0.06) * k,
+        R(1.5, 0.9) * k,
+        R(0.62, 0.3),
+        0.42,
+        { drag: 6 },
+      );
+    for (let i = 0; i < 5 * k * this.density; i++)
+      this.bits.add({
+        p: P.clone().addScaledVector(D, -0.1),
+        v: D.clone()
+          .multiplyScalar(-R(2.4, 0.6))
+          .add(V(S1() * 1.8, R(1.9, 0), S1() * 1.8)),
+        s: R(0.045, 0.014),
+        life: R(0.8, 0.35),
+        g: 7,
+        drag: 1.8,
+        frame: (Math.random() * 4) | 0,
+        spin: S1() * 10,
+        c: [0.1 * L, 0.1 * L, 0.075 * L],
+      });
+  }
+  /** The charge going off. */
+  blast(p: V3) {
+    const P = V(p.x, p.y + 0.4, p.z),
+      L = this.light({ x: p.x, y: p.y + 1.2, z: p.z }),
+      den = Math.max(0.6, this.density),
+      up = () => V(S1(), R(1, 0.05), S1()).normalize();
+    this.pointLight({ x: p.x, y: p.y + 1.4, z: p.z }, 900);
+    for (let i = 0; i < 6; i++)
+      this.flash.add({
+        p: P.clone().add(V(S1() * 0.7, R(1), S1() * 0.7)),
+        s: R(6, 3.4),
+        life: R(0.12, 0.07),
+        frame: (Math.random() * 4) | 0,
+        c: [15, 10, 5],
+      });
+    // Fire that goes to soot, then a column that hangs about.
+    for (let i = 0; i < 26 * den; i++)
+      this.puff(P.clone(), up().multiplyScalar(R(15, 4)), [4.5, 1.7, 0.45], 1.4, 0.5, R(3.4, 1.8), R(0.36, 0.18), 0.8, {
+        drag: 5.5,
+      });
+    for (let i = 0; i < 34 * den; i++)
+      this.puff(
+        P.clone().add(V(S1(), R(0.8), S1())),
+        up().multiplyScalar(R(11, 2)),
+        [0.16, 0.145, 0.13],
+        L,
+        0.7,
+        R(5.5, 2.8),
+        R(4.2, 1.8),
+        0.72,
+        { drag: 2.6 },
+      );
+    for (let i = 0; i < 22 * den; i++) {
+      const a = R(6.283);
+      this.puff(
+        V(p.x + Math.cos(a), p.y + 0.15, p.z + Math.sin(a)),
+        V(Math.cos(a) * R(13, 7), R(1.2), Math.sin(a) * R(13, 7)),
+        [0.42, 0.38, 0.32],
+        L,
+        0.5,
+        R(3, 1.8),
+        R(1.8, 0.9),
+        0.5,
+        { drag: 3.4 },
+      );
+    }
+    for (let i = 0; i < 60 * den; i++)
+      this.bits.add({
+        p: P.clone(),
+        v: up().multiplyScalar(R(19, 5)),
+        s: R(0.2, 0.04),
+        life: R(2.4, 1),
+        g: 9.8,
+        drag: 0.3,
+        spin: S1() * 16,
+        frame: (Math.random() * 4) | 0,
+        c: [0.2 * L, 0.18 * L, 0.16 * L],
+      });
+    for (let i = 0; i < 90 * den; i++)
+      this.spark.add({
+        p: P.clone(),
+        v: up().multiplyScalar(R(24, 8)),
+        s: R(0.03, 0.012),
+        life: R(1.1, 0.3),
+        g: 11,
+        drag: 1,
+        st: 0.03,
+        c: [14, 6.5, 1.8],
+        a: 1,
+      });
+    const f = this.col.cast({ x: p.x, y: p.y + 0.5, z: p.z }, { x: 0, y: -1, z: 0 }, 2);
+    if (f)
+      for (let i = 0; i < 3; i++)
+        this.decal(V(f.p.x + S1() * 0.5, f.p.y, f.p.z + S1() * 0.5), V(f.n.x, f.n.y, f.n.z), 0, R(4, 2.4));
   }
   blood(p: THREE.Vector3, d: THREE.Vector3, k: number) {
     const L = this.light(p),
       c = [0.06, 0.004, 0.0035];
-    for (let i = 0; i < 4 * this.density; i++)
+    for (let i = 0; i < 6 * this.density; i++)
       this.puff(
         p.clone(),
         d
           .clone()
-          .multiplyScalar(R(2.6, 0.4) * k)
+          .multiplyScalar(R(3.6, 0.5) * k)
           .add(V(S1() * 0.5, S1() * 0.45, S1() * 0.5)),
         c,
         L,
@@ -718,12 +829,12 @@ export class Effects {
       0.24,
       0.5,
     );
-    for (let i = 0; i < 9 * this.density; i++)
+    for (let i = 0; i < 15 * this.density; i++)
       this.bits.add({
         p: p.clone(),
         v: d
           .clone()
-          .multiplyScalar(R(4.2, 0.8) * k)
+          .multiplyScalar(R(5.6, 0.9) * k)
           .add(V(S1() * 1.2, R(1.8, -0.4), S1() * 1.2)),
         s: R(0.032, 0.01),
         life: R(0.65, 0.3),
@@ -733,8 +844,8 @@ export class Effects {
         spin: S1() * 8,
         c: [0.05 * L, 0.003 * L, 0.0025 * L],
       });
-    const h = this.col.cast(p, d, 3.2);
-    if (h && h.surface !== 'flesh') this.decal(V(h.p.x, h.p.y, h.p.z), V(h.n.x, h.n.y, h.n.z), 3, R(0.75, 0.35) * k);
+    const h = this.col.cast(p, d, 4.2);
+    if (h && h.surface !== 'flesh') this.decal(V(h.p.x, h.p.y, h.p.z), V(h.n.x, h.n.y, h.n.z), 3, R(0.95, 0.5) * k);
     else {
       const f = this.col.cast({ x: p.x + d.x * 0.8, y: p.y, z: p.z + d.z * 0.8 }, { x: 0, y: -1, z: 0 }, 2.6);
       if (f) this.decal(V(f.p.x, f.p.y, f.p.z), V(f.n.x, f.n.y, f.n.z), 3, R(0.55, 0.25));

@@ -1,5 +1,5 @@
 // Path-traces indirect light for the level: lightmaps for large surfaces, L1 probes for everything else.
-// Usage: npm run bake [-- samples]. Writes public/assets/light/{lightmap,probes}.bin.gz (byte-planed half floats).
+// Usage: npm run bake -- <map> [samples]. Writes public/assets/light/<map>/{lightmap,probes}.bin (gzipped, byte-planed half floats).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { cpus } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -8,14 +8,15 @@ import { gzipSync } from 'node:zlib';
 import { BufferGeometry, BufferAttribute, Ray, Vector3, DoubleSide, DataUtils } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import sharp from 'sharp';
-import { buildMap } from '../src/sim/map';
+import { buildMap, type MapId } from '../src/sim/map';
 import { solidsOf } from '../src/sim/solids';
 import { facesOf, PROBES, LIGHT, type Face } from '../src/shared/faces';
 import { quat } from '../src/sim/collision-math';
 import { TEXTURES } from './asset-config.mjs';
 type C = [number, number, number];
-const SPP = +(process.argv[2] || (isMainThread ? 0 : workerData.spp) || 64);
-const map = buildMap(),
+const ID = (isMainThread ? process.argv[2] || 'brennick' : workerData.id) as MapId,
+  SPP = +((isMainThread ? process.argv[3] : workerData.spp) || 64);
+const map = buildMap(ID),
   { faces, width, height } = facesOf(map);
 const SURF: Record<string, C> = {
   metal: [0.16, 0.13, 0.11],
@@ -42,11 +43,17 @@ function scene(alb: Record<string, C>) {
     if (f.mat !== 'ground' && Math.min(f.w, f.h) < 0.1) continue;
     const V = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
     if (f.mat === 'ground') {
-      for (const [z0, z1, m] of [
-        [-32, -10.6, 'rubble'],
-        [-10.6, 32, 'asphalt'],
-      ] as const)
-        quad(new Vector3(-60, 0, z1), new Vector3(120, 0, 0), new Vector3(0, 0, z0 - z1), alb[m]);
+      for (const [x0, x1, z0, z1, m] of map.deck
+        ? ([
+            [-60, -5, -40, 40, 'asphalt'],
+            [-5, 5, -40, 40, 'mud'],
+            [5, 60, -40, 40, 'asphalt'],
+          ] as const)
+        : ([
+            [-60, 60, -32, map.dirtZ, 'rubble'],
+            [-60, 60, map.dirtZ, 32, 'asphalt'],
+          ] as const))
+        quad(new Vector3(x0, 0, z1), new Vector3(x1 - x0, 0, 0), new Vector3(0, 0, z0 - z1), alb[m]);
     } else quad(V(f.o), V(f.u), V(f.v), alb[f.mat]);
   }
   const n = map.boxes.filter((b) => !b.ghost).length;
@@ -439,7 +446,7 @@ if (!isMainThread) {
     tex = 0;
   await new Promise<void>((res, rej) => {
     for (let i = 0; i < Math.min(cpus().length, 8); i++) {
-      const w = new Worker(fileURLToPath(import.meta.url), { workerData: { alb, hdr, skyRot, spp: SPP } });
+      const w = new Worker(fileURLToPath(import.meta.url), { workerData: { alb, hdr, skyRot, spp: SPP, id: ID } });
       w.on('error', rej);
       w.on('message', (r) => {
         if (r.out) {
@@ -505,7 +512,8 @@ if (!isMainThread) {
     }
     return gzipSync(h, { level: 9 });
   };
-  mkdirSync('public/assets/light', { recursive: true });
+  const out = `public/assets/light/${ID}`;
+  mkdirSync(out, { recursive: true });
   const rgb = new Float32Array(width * height * 3);
   for (let i = 0; i < width * height; i++) for (let c = 0; c < 3; c++) rgb[c * width * height + i] = lm[i * 4 + c];
   const pv = new Float32Array(q.nx * q.ny * q.nz * 12);
@@ -513,8 +521,8 @@ if (!isMainThread) {
     for (let i = 0; i < q.nx * q.ny * q.nz; i++) pv[c * q.nx * q.ny * q.nz + i] = pr[i * 13 + c];
   const a = pack(rgb),
     b = pack(pv);
-  writeFileSync('public/assets/light/lightmap.bin', a);
-  writeFileSync('public/assets/light/probes.bin', b);
+  writeFileSync(`${out}/lightmap.bin`, a);
+  writeFileSync(`${out}/probes.bin`, b);
   console.log(
     'done',
     (((Date.now() - t0) / 1000) | 0) + 's',

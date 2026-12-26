@@ -56,6 +56,7 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Security Light](https://polyhaven.com/a/security_light) by Maximilian Schuster, CC0.
 - [Trashbag](https://polyhaven.com/a/trashbag) by Benny Weimer, CC0.
 - [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) by Rahul Chaudhary, CC0.
+- [Vintage Radio Transceiver](https://polyhaven.com/a/vintage_radio_transceiver) by Mateusz Sadek, CC0. Used as the charge in Search and Destroy.
 - [Metal Jerrycan Green](https://polyhaven.com/a/metal_jerrycan_green) by Ulan Cabanilla, CC0.
 - [Weed Plant 02](https://polyhaven.com/a/weed_plant_02) by Rob Tuytel, Rico Cilliers, CC0.
 - [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, CC0.

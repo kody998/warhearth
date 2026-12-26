@@ -265,7 +265,7 @@ export class Input {
       bp = 0;
     const e = me.eye();
     for (const o of w.soldiers) {
-      if (!o.alive || o.team === me.team) continue;
+      if (!o.alive || !w.foe(o, me)) continue;
       const t = { x: o.pos.x, y: o.pos.y + o.height * 0.68, z: o.pos.z },
         dx = t.x - e.x,
         dy = t.y - e.y,
@@ -306,7 +306,7 @@ export class Input {
     return on && !was;
   }
   /** Buttons for this frame; one-frame taps are kept until the simulation has seen them. */
-  command(me: Soldier) {
+  command(me: Soldier, canUse = false) {
     const s = this.s,
       B = BTN;
     let b = 0;
@@ -346,7 +346,10 @@ export class Input {
       b |= B.SPRINT;
       if (pad && this.crouchT && me.sliding <= 0 && !crE && me.crouch > 0.5) this.crouchT = false;
     }
-    if (this.is('reload')) b |= B.RELOAD;
+    const use = canUse && this.is('use');
+    if (use) b |= B.USE;
+    // Both sit on one pad button: next to an objective it works on the objective.
+    if (this.is('reload') && !use) b |= B.RELOAD;
     if (this.is('melee')) b |= B.MELEE;
     if (this.is('steady')) b |= B.STEADY;
     if (this.is('swap')) b |= B.SWAP;

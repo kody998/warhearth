@@ -205,6 +205,15 @@ drop = [clip(APP + f'boots-leather-jump-0{i}.wav', t, .45, .9, [(35, -20), (70, 
 for i, m in enumerate(MEAT):
     put(f'hit_flesh{i}', lay(.35, (m, 0), (boot[i] * .5, 0), (sling[i] * .5, .03), pk=.9))
 
+# A round striking a person: the slap on cloth and webbing first, then the weight of the body taking it.
+SLAP = [(120, -24), (400, -2), (1500, 2), (6000, 0), (14000, -8)]
+DEEP = [(38, -18), (62, 4), (140, 5), (320, 0), (900, -8), (3000, -20)]
+for i in range(4):
+    m, d = MEAT[i % 3], drop[i % 3]
+    b = lay(.42, (eq(pitch(m, .74), DEEP) * 1.5, .0015), (eq(d[int(np.argmax(np.abs(d) > .3)):], DEEP) * .9, .003), (eq(m, SLAP) * .8, 0),
+            (pitch(m, 1.0 + .05 * i) * .8, .001), (cracks[i][:int(.006 * SR)] * np.linspace(1, 0, int(.006 * SR)) * .5, 0), (sling[i] * .45, .035), pk=.95)
+    put(f'hit_body{i}', fade(level(b, -13), .0002, .16), 96)
+
 # ------------------------------------------------------------------ feet and bodies
 def steps(k, files, q, tex, heel):
     for i, f in enumerate(files):
@@ -253,15 +262,35 @@ put('ui_ok', lay(.2, (sw(O + 'x_lightswitch/light_switch_turn_on.mp3', .088), 0)
 put('ui_back', lay(.2, (sw(O + 'x_lightswitch/light_switch_turn_off.mp3', .088), 0), pk=.6))
 put('lowbeep', lay(.2, (sw(O + 'x_clicks/click.3.ogg', .06), 0), pk=.7))
 
+# ------------------------------------------------------------------ the charge, and things carried
+# Blast: a heavy rifle's muzzle blast slowed until it is as big as a demolition charge, a real distant explosion for the
+# roll that follows it, and broken masonry coming down.
+far = eq(load(O + '*Distant*Explosion.wav', True), [(26, 0), (60, 4), (160, 3), (500, 0), (2000, 2), (8000, 0)])
+bang = mono(take('Tikka/W_29P', .5815, .9))
+rain = [load(f, True) for f in (BRK + 'rock_falling_01.ogg', BRK + 'rock_falling_03.ogg', BRK + 'rock_falling_05.ogg', BRK + 'metal_falling_02.ogg')]
+b = np.zeros(int(4.2 * SR))
+at(b, norm(squeeze(norm(eq(pitch(bang, .42), [(24, -18), (40, 5), (90, 5), (300, 0), (1500, 0), (6000, 2)]), 1), -26, 3.5, .08)), 0, 1)
+at(b, norm(squeeze(norm(pitch(bang, .8), 1), -24, 3, .03)), 0, .7)
+at(b, norm(far)[:int(3.6 * SR)], .03, .8)
+for x, t, v in zip(rain, (.32, .62, 1.05, .8), (.34, .28, .2, .14)):
+    at(b, norm(x)[:int(1.6 * SR)], t, v)
+put('blast', fade(level(eq(b, [(12, -60), (26, -24), (42, 0), (16000, 0)]), -9, .98), .0002, 1.2), 144)
+put('tick', lay(.12, (hit(O + 'x_clicks/click.1.ogg', .016, .05, .9, [(300, -20), (900, 0), (16000, 0)]), 0), (hit(EC, 2.064, .05, .4), .001), pk=.8))
+put('arm0', lay(.6, (seat, 0), (clip(BRK + 'metal_hit_05.ogg', .002, .2, .35, tail=.12), .002), (sling[0] * 1.5, .03), (cloth[1], .1)))
+put('arm1', lay(.5, (BK[1] * .5, 0), (sling[2], .02), (hit(O + 'x_metal_interactions/metal_interactions/metal_button_press1.wav', .005, .2, .6), .14)))
+put('arm2', lay(.4, (sw(O + 'x_lightswitch/light_switch_turn_on.mp3', .088), 0), (hit(EC, 2.064, .1, .5), .16)))
+put('snip', lay(.3, (hit(RL, 1.184, .1, .8), 0), (hit(O + 'x_clicks/click.3.ogg', .06, .06, .6, [(300, -20), (900, 0), (16000, 0)]), .03)))
+put('lift', lay(.5, (clip(BRK + 'metal_hit_02.ogg', .002, .3, .4, [(90, -20), (220, 0), (3000, -2), (12000, -10)], tail=.2), 0), (sling[3] * 1.6, .01), (seat * .5, .02)))
+
 # ------------------------------------------------------------------ spaces
 # Yard: what open ground really gave back to a gunshot, with the gunshot's own colour divided out.
 x = load(G + '1911/A_34P.wav')
 k = start(x, 1.5424)
 n = 1 << 17
 pad = lambda y: np.pad(y, ((0, n - len(y)), (0, 0)))
-hit, land = x[k:k + int(.03 * SR)], x[k + int(.055 * SR):k + int(1.5 * SR)]
+blow, land = x[k:k + int(.03 * SR)], x[k + int(.055 * SR):k + int(1.5 * SR)]
 f = np.fft.rfftfreq(n, 1 / SR)
-mag = np.abs(np.fft.rfft(pad(hit), axis=0)).mean(1)
+mag = np.abs(np.fft.rfft(pad(blow), axis=0)).mean(1)
 q = np.geomspace(60, 16000, 60)
 sm = np.interp(np.log(np.maximum(f, 20)), np.log(q), [np.sqrt((mag[(f > a / 1.2) & (f < a * 1.2)] ** 2).mean()) for a in q])
 shape = 1 / np.maximum(sm, sm.max() * .03)

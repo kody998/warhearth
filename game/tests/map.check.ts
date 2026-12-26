@@ -11,7 +11,7 @@ beforeAll(async () => {
   const s = solidsOf(map);
   col = new Collision(s);
   const t = performance.now();
-  nav = new Nav(s);
+  nav = new Nav(s, map);
   console.log('navmesh ms', (performance.now() - t) | 0);
 });
 describe('Brennick Yard', () => {

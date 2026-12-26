@@ -63,6 +63,10 @@ const plate = (g: CanvasRenderingContext2D, w: number, h: number, bg: string, fg
   g.lineWidth = h * 0.035;
   g.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
 };
+const house = (g: CanvasRenderingContext2D, w: number, h: number, t: string) => {
+  plate(g, w, h, '#1d2f45', '#e6e1d3');
+  line(g, t, w / 2, h * 0.5, w * 0.5, h * 0.62);
+};
 const ART: Record<string, Art> = {
   foundry: {
     kind: 'paint',
@@ -108,6 +112,34 @@ const ART: Record<string, Art> = {
     draw(g, w, h) {
       plate(g, w, h, '#1d2f45', '#e6e1d3');
       line(g, 'BAY 2', w / 2, h * 0.5, w * 0.72, h * 0.62);
+    },
+  },
+  tallow: {
+    kind: 'paint',
+    draw(g, w, h) {
+      g.fillStyle = '#e9e2d2';
+      line(g, 'TALLOW LOCK', w / 2, h * 0.5, w * 0.94, h * 0.82);
+    },
+  },
+  west: { kind: 'enamel', draw: (g, w, h) => house(g, w, h, 'W') },
+  east: { kind: 'enamel', draw: (g, w, h) => house(g, w, h, 'E') },
+  /** Depth board: a mark every ten centimetres, a figure every half metre. */
+  gauge: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      g.fillStyle = '#e6e1d3';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#15130f';
+      for (let i = 0; i < 22; i++) if (i % 2) g.fillRect(0, h - ((i + 1) * h) / 22, w * (i % 5 ? 0.3 : 0.46), h / 22);
+      for (let i = 1; i < 5; i++) line(g, (i / 2).toFixed(1), w * 0.7, h - (i * h * 5) / 22, w * 0.42, h * 0.085);
+    },
+  },
+  sluice: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#d8a018', '#15130f');
+      line(g, 'SLUICE', w / 2, h * 0.36, w * 0.76, h * 0.36);
+      line(g, 'MIND YOUR HEAD', w / 2, h * 0.7, w * 0.76, h * 0.17);
     },
   },
   corvane: {
@@ -286,94 +318,11 @@ export async function buildDressing(
       }
     }
   };
-  pipe(
-    [
-      [-16.4, 0, 9.42],
-      [-16.4, 4.75, 9.42],
-      [16.3, 4.75, 9.42],
-      [16.3, 0, 9.42],
-    ],
-    0.11,
-    mats[0],
-  );
-  pipe(
-    [
-      [-15.8, 5.15, 9.4],
-      [15.9, 5.15, 9.4],
-    ],
-    0.06,
-    mats[1],
-  );
-  pipe(
-    [
-      [-16.62, 3.3, -9.6],
-      [-16.62, 3.3, -4.6],
-      [-16.62, 7.4, -4.6],
-      [-16.62, 7.4, 8.4],
-    ],
-    0.09,
-    mats[1],
-  );
-  pipe(
-    [
-      [16.6, 0, 8.4],
-      [16.6, 7.2, 8.4],
-      [16.6, 7.2, -5.6],
-    ],
-    0.12,
-    mats[0],
-  );
-  pipe(
-    [
-      [-0.6, 3.1, -0.6],
-      [-0.6, 6.0, -0.6],
-      [-0.6, 6.0, 8.62],
-      [-0.6, 7.6, 8.62],
-      [-14.6, 7.6, 8.62],
-    ],
-    0.13,
-    mats[1],
-  );
-  pipe(
-    [
-      [1.7, 3.0, -0.6],
-      [1.7, 6.9, -0.6],
-      [1.7, 6.9, -9.6],
-    ],
-    0.1,
-    mats[0],
-  );
-  pipe(
-    [
-      [-15.6, 0, -10.42],
-      [-15.6, 7.7, -10.42],
-      [15.4, 7.7, -10.42],
-    ],
-    0.12,
-    mats[0],
-  );
-  pipe(
-    [
-      [7.32, 0, 28.8],
-      [7.32, 6.2, 28.8],
-      [7.32, 6.2, 20.4],
-    ],
-    0.07,
-    mats[0],
-  );
+  for (const p of map.pipes) pipe(p.pts, p.r, mats[p.m]);
   const cable = new LitMaterial();
   cable.color.setRGB(0.02, 0.02, 0.022);
   cable.roughness = 0.7;
-  for (const [a, b, sag] of [
-    [[-12, 8.6, 9.3], [-6.8, 6.9, 19.8], 0.7],
-    [[-11.5, 8.6, 9.3], [-6.4, 6.9, 19.8], 0.9],
-    [[9, 8.6, 9.3], [6.6, 6.9, 19.8], 0.6],
-    [[-16.8, 8.6, -9.6], [-44.8, 3.9, -24], 2.2],
-    [[16.8, 8.6, -9.4], [44.8, 3.9, -22], 2.4],
-    [[17, 8.6, 8.6], [44.8, 3.9, 24], 2.2],
-    [[-17, 8.6, 8.6], [-44.8, 3.9, 22], 2.1],
-    [[-4, 8.6, -10.3], [-2, 3.9, -30.8], 1.4],
-  ] as [number[], number[], number][]) {
+  for (const [a, b, sag] of map.cables) {
     const pts = Array.from({ length: 17 }, (_, i) => {
       const t = i / 16;
       return new THREE.Vector3(

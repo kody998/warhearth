@@ -1,5 +1,7 @@
 import type { V3 } from './math';
 import type { WeaponId, LoadoutId } from './weapons';
+import type { MapId } from './mapkit';
+import type { ModeId } from './modes';
 export type Team = 0 | 1;
 export type Surface = 'concrete' | 'brick' | 'metal' | 'wood' | 'dirt' | 'cloth' | 'flesh';
 export const BTN = {
@@ -14,6 +16,7 @@ export const BTN = {
   SWAP: 256,
   PRIMARY: 512,
   SECONDARY: 1024,
+  USE: 2048,
 } as const;
 /** The only thing a player or bot can send to the simulation. A network layer would carry exactly this. */
 export interface Cmd {
@@ -42,13 +45,13 @@ export type SimEvent =
       pos: V3;
       dir: V3;
       killed: boolean;
-      weapon: WeaponId | 'melee';
+      weapon: WeaponId | 'melee' | 'blast';
     }
   | {
       type: 'kill';
       who: number;
       by: number;
-      weapon: WeaponId | 'melee';
+      weapon: WeaponId | 'melee' | 'blast';
       head: boolean;
       dist: number;
       wall: boolean;
@@ -61,11 +64,32 @@ export type SimEvent =
   | { type: 'mantle'; who: number; height: number }
   | { type: 'spawn'; who: number }
   | { type: 'phase'; phase: Phase }
-  | { type: 'over'; winner: Team | -1 };
-export type Phase = 'warmup' | 'live' | 'over';
+  /** winner is a side; in everyone-for-themselves modes `id` is the soldier who won. */
+  | { type: 'over'; winner: Team | -1; id: number }
+  | { type: 'round'; n: number; winner: Team | -1; why: string }
+  | { type: 'award'; who: number; pts: number; text: string }
+  | { type: 'zone'; label: string; team: Team | -1; by: Team | -1 }
+  | {
+      type: 'item';
+      what: 'take' | 'drop' | 'return' | 'score' | 'plant' | 'defuse';
+      kind: 'charge' | 'can' | 'case';
+      who: number;
+      team: Team;
+      p: V3;
+    }
+  | { type: 'use'; who: number; kind: 'plant' | 'defuse'; time: number }
+  | { type: 'boom'; p: V3 };
+export type Phase = 'warmup' | 'live' | 'between' | 'over';
 export interface MatchOptions {
+  map?: MapId;
+  mode?: ModeId;
   seed: number;
+  /** Skill of the other side, 0 to 4. */
   difficulty: number;
+  /** Skill of your own side; the same as theirs when left out. */
+  mates?: number;
+  /** Hard rules: guns hit harder, no radar pings, no crosshair. */
+  hard?: boolean;
   scoreLimit: number;
   timeLimit: number;
   playerLoadout: LoadoutId;

@@ -58,6 +58,7 @@ export const MODELS = {
   crate_mil: ph('wooden_military_crate', { ratio: 0.2, err: 0.01 }),
   crate_old: ph('old_military_crate', { ratio: 0.35, parts: { crate_old: '_a$' } }),
   ammo_box: ph('ammo_box', { tex: 512, ratio: 0.6 }),
+  charge: ph('vintage_radio_transceiver', { tex: 512, ratio: 0.25 }),
   crate_wood: ph('wooden_crate_02', { ratio: 0.5 }),
   tyre: ph('old_tyre', { tex: 512, ratio: 0.7, keep: true }),
   utility_box_a: ph('utility_box_01', { ratio: 0.6 }),

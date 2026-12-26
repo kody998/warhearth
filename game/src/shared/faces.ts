@@ -15,10 +15,16 @@ export interface Face {
   box: number;
   lm: { x: number; y: number; nx: number; ny: number } | null;
 }
-export const GROUND = { x0: -46, z0: -32, w: 92, d: 64 },
-  LM_WIDTH = 2048;
+export const LM_WIDTH = 2048;
+/** The lit ground plane: the playable area and a little beyond it. */
+export const groundOf = (map: MapData) => {
+  const x = map.deck ? map.bounds.x + 8 : map.bounds.x + 1,
+    z = map.deck ? map.bounds.z + 8 : map.bounds.z + 1;
+  return { x0: -x, z0: -z, w: x * 2, d: z * 2 };
+};
 const DENS = 8;
 export function facesOf(map: MapData): { faces: Face[]; width: number; height: number } {
+  const GROUND = groundOf(map);
   const faces: Face[] = [
     {
       mat: 'ground',

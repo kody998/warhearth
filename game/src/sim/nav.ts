@@ -2,6 +2,7 @@ import { init, NavMeshQuery, type NavMesh } from '@recast-navigation/core';
 import { generateSoloNavMesh } from '@recast-navigation/generators';
 import { quat } from './collision-math';
 import type { Solid } from './solids';
+import type { MapData } from './mapkit';
 import { type V3, v3, dist } from './math';
 const EXT = { x: 1.2, y: 1.4, z: 1.2 };
 /** Turns the collision solids into a triangle soup, so bots walk on exactly what the physics stands on. */
@@ -58,7 +59,7 @@ export class Nav {
   static init() {
     return (Nav.ready ??= init());
   }
-  constructor(solids: Solid[]) {
+  constructor(solids: Solid[], map: Pick<MapData, 'bounds' | 'drops'>) {
     const { pos, idx } = soup(solids),
       cs = 0.16,
       ch = 0.1;
@@ -74,9 +75,16 @@ export class Nav {
       minRegionArea: 20,
       mergeRegionArea: 30,
       bounds: [
-        [-46, -1, -32],
-        [46, 9, 32],
+        [-map.bounds.x - 1, -1, -map.bounds.z - 1],
+        [map.bounds.x + 1, 9, map.bounds.z + 1],
       ],
+      offMeshConnections: map.drops.map(([a, b]) => ({
+        startPosition: v3(...a),
+        endPosition: v3(...b),
+        radius: 0.6,
+        bidirectional: false,
+        flags: 1,
+      })),
     });
     if (!r.success) throw new Error('navmesh: ' + r.error);
     this.mesh = r.navMesh;

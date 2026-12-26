@@ -1,6 +1,7 @@
 import { type V3, v3 } from './math';
 import { type WeaponId, type LoadoutId, WEAPONS, LOADOUTS } from './weapons';
 import type { Cmd, Team, HitPart } from './types';
+import type { Order } from './modes';
 import type RAPIER from '@dimforge/rapier3d-compat';
 export const RADIUS = 0.33,
   STAND = 1.8,
@@ -74,6 +75,14 @@ export class Soldier {
   spawnT = -9;
   protect = 0;
   lastSeenT = -99;
+  /** Kills, rungs or bullets that count towards an everyone-for-themselves win. */
+  tally = 0;
+  /** 0 to 1 while planting or cutting a charge. */
+  use = 0;
+  useKind: 'plant' | 'defuse' | null = null;
+  /** How badly the last hits have broken this soldier's stride, fading in about a third of a second. */
+  stagger = 0;
+  order: Order | null = null;
   cmd: Cmd = { mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0 };
   prevButtons = 0;
   body!: RAPIER.Collider;
@@ -94,13 +103,18 @@ export class Soldier {
   get height() {
     return STAND + (CROUCH - STAND) * this.crouch;
   }
-  arm() {
-    const l = LOADOUTS[this.loadout];
-    this.slots = [l.primary, l.secondary].map((id) => ({ id, ammo: WEAPONS[id].mag, reserve: WEAPONS[id].reserve }));
+  arm(ids?: [WeaponId, WeaponId], ammo?: [number, number][]) {
+    const l = LOADOUTS[this.loadout],
+      own = ids || [l.primary, l.secondary];
+    this.slots = own.map((id, i) => ({
+      id,
+      ammo: ammo ? ammo[i][0] : WEAPONS[id].mag,
+      reserve: ammo ? ammo[i][1] : WEAPONS[id].reserve,
+    }));
     this.cur = 0;
     this.next = -1;
     this.wstate = 'raise';
-    this.wdur = WEAPONS[l.primary].raise;
+    this.wdur = WEAPONS[own[0]].raise;
     this.wt = 0;
     this.needBolt = false;
   }

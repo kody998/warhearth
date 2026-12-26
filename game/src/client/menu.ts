@@ -5,6 +5,8 @@ import {
   DEFAULT_KEYS,
   DEFAULT_PAD,
   keyName,
+  limitOf,
+  mayShare,
   padName,
   saveSettings,
   type Action,
@@ -15,9 +17,19 @@ import type { Haptics } from './haptics';
 import type { Mixer } from './audio';
 import { SKILLS } from '../sim/bots';
 import { FACTIONS } from '../sim/match';
+import { MAPS, buildMap, type MapId } from '../sim/map';
+import { MODES, modeOf, type ModeId } from '../sim/modes';
+import type { Soldier } from '../sim/soldier';
 import { WEAPONS, LOADOUTS } from '../sim/weapons';
 import type { World } from '../sim/world';
 import CREDITS from '../../CREDITS.md?raw';
+const SKILL_NOTES = [
+  'Slow to react, misses often, rarely uses cover.',
+  'Holds angles, misses under pressure.',
+  'Uses cover, checks corners, calls out what it sees.',
+  'Quick and accurate. Flanks, trades and works the objective.',
+  'Reads your last position, pre-aims it and rarely gives a second chance.',
+];
 export interface MenuHooks {
   deploy(): void;
   resume(): void;
@@ -35,7 +47,7 @@ export class Menu {
   private repDir = '';
   private back: (() => void) | null = null;
   api = '';
-  private result: { w: World; my: number } | null = null;
+  private result: { w: World; me: Soldier } | null = null;
   private node: HTMLElement | null = null;
   constructor(
     private root: HTMLElement,
@@ -168,90 +180,159 @@ export class Menu {
     }
     return g;
   }
-  deploy() {
+  /** Map, mode, rules, bots and side on one screen. Changing the mode redraws it, because each mode has its own rules. */
+  deploy(keep = '') {
     const s = this.s,
-      n = this.open('deploy', false, () => this.main());
+      old = this.name === 'deploy' ? (this.node?.scrollTop ?? 0) : 0,
+      n = this.open('deploy', true, () => this.main()),
+      map = buildMap(s.map),
+      mode = modeOf(s.mode),
+      redo = (k: string) => this.deploy(k);
     n.append(
       el(
         'header',
         '',
-        '<h2>Brennick Yard</h2><p class="lede">A dead steelworks on the border line. Six against six, first side to the kill limit takes the yard.</p>',
+        `<h2>${esc(mode.name)}</h2><p class="lede">${esc(mode.blurb)} ${esc(map.name)}: ${esc(map.blurb)}</p>`,
       ),
     );
     const c = el('div', 'cols'),
       a = el('div'),
       b = el('div');
-    const grp = (t: string, x: HTMLElement) => {
+    const grp = (t: string, x: HTMLElement, cols = 0) => {
       const g = el('section', 'group', `<h3>${t}</h3>`);
+      if (cols) x.classList.add('grid', 'c' + cols);
+      x.dataset.g = t;
       g.append(x);
       return g;
     };
     const wp = (l: 'rifleman' | 'marksman') => WEAPONS[LOADOUTS[l].primary];
     a.append(
       grp(
-        'Loadout',
+        'Map',
         this.choice(
-          [
-            ['rifleman', wp('rifleman').name, wp('rifleman').blurb],
-            ['marksman', wp('marksman').name, wp('marksman').blurb],
-          ],
-          () => s.loadout,
+          (Object.keys(MAPS) as MapId[]).map((id) => [id, buildMap(id).name] as [MapId, string]),
+          () => s.map,
           (v) => {
-            s.loadout = v as Settings['loadout'];
+            s.map = v;
+            redo('Map');
           },
         ),
       ),
       grp(
-        'Side',
+        'Mode',
         this.choice(
-          [
-            [0, FACTIONS[0].name, 'Starts west, by the brick row.'],
-            [1, FACTIONS[1].name, 'Starts east, by the rail spur.'],
-          ],
-          () => s.team,
+          MODES.map((m) => [m.id, m.name] as [ModeId, string]),
+          () => s.mode,
           (v) => {
-            s.team = v as 0 | 1;
+            s.mode = v;
+            redo('Mode');
+          },
+        ),
+        3,
+      ),
+      grp(
+        mode.unit,
+        this.choice(
+          mode.limits.map((v) => [v, String(v)] as [number, string]),
+          () => limitOf(s, mode.id),
+          (v) => {
+            s.limits[mode.id] = v;
           },
         ),
       ),
     );
-    const DESC = [
-      'Slow to react, misses often.',
-      'Holds angles, misses under pressure.',
-      'Uses cover, checks corners.',
-      'Quick and accurate. Expect to die.',
-    ];
+    if (!mode.armed)
+      a.append(
+        grp(
+          'Loadout',
+          this.choice(
+            [
+              ['rifleman', wp('rifleman').name, wp('rifleman').blurb],
+              ['marksman', wp('marksman').name, wp('marksman').blurb],
+            ],
+            () => s.loadout,
+            (v) => {
+              s.loadout = v as Settings['loadout'];
+            },
+          ),
+        ),
+      );
+    const skills = (get: () => number, set: (v: number) => void) =>
+      this.choice(
+        SKILLS.map((k, i) => [i, k.name] as [number, string]),
+        get,
+        set,
+      );
+    const about = el('p', 'note', esc(SKILL_NOTES[s.difficulty]));
+    const foe = grp(
+      mode.solo ? 'Bot skill' : 'Enemy skill',
+      skills(
+        () => s.difficulty,
+        (v) => {
+          s.difficulty = v;
+          about.textContent = SKILL_NOTES[v];
+        },
+      ),
+      5,
+    );
+    foe.append(about);
+    b.append(foe);
+    if (!mode.solo)
+      b.append(
+        grp(
+          'Team-mate skill',
+          skills(
+            () => s.mates,
+            (v) => {
+              s.mates = v;
+            },
+          ),
+          5,
+        ),
+      );
     b.append(
       grp(
-        'Bot skill',
-        (() => {
-          const g = this.choice(
-            SKILLS.map((k, i) => [i, k.name, DESC[i]] as [number, string, string]),
-            () => s.difficulty,
-            (v) => {
-              s.difficulty = v;
-            },
-          );
-          g.style.cssText = 'grid-auto-flow:row;grid-template-columns:1fr 1fr';
-          return g;
-        })(),
+        mode.solo ? 'Soldiers' : 'Soldiers a side',
+        this.choice(
+          (mode.solo ? [3, 4, 6] : [3, 4, 6, 8]).map(
+            (v) => [v, String(mode.solo ? Math.min(12, v * 2) : v)] as [number, string],
+          ),
+          () => (mode.solo ? Math.min(6, s.size) : s.size),
+          (v) => {
+            s.size = v;
+          },
+        ),
       ),
       grp(
-        'Kill limit',
+        'Rules',
         this.choice(
           [
-            [30, '30'],
-            [50, '50'],
-            [75, '75'],
-            [100, '100'],
+            [0, 'Standard', 'Radar shows gunfire. Crosshair on.'],
+            [1, 'Hard', 'Fewer hits to kill. No crosshair, no pings.'],
           ],
-          () => s.score,
+          () => +s.hard,
           (v) => {
-            s.score = v;
+            s.hard = !!v;
           },
         ),
       ),
     );
+    if (!mode.solo)
+      b.append(
+        grp(
+          'Side',
+          this.choice(
+            [
+              [0, FACTIONS[0].name, map.sides[0]],
+              [1, FACTIONS[1].name, map.sides[1]],
+            ],
+            () => s.team,
+            (v) => {
+              s.team = v as 0 | 1;
+            },
+          ),
+        ),
+      );
     c.append(a, b);
     n.append(c);
     const f = this.foot([
@@ -261,7 +342,9 @@ export class Menu {
     const go = this.btn('Drop in', 'btn go', () => this.hooks.deploy());
     f.prepend(go);
     n.append(f);
-    go.focus({ preventScroll: true });
+    const back = keep && (n.querySelector(`[data-g="${keep}"] [aria-pressed="true"]`) as HTMLElement | null);
+    (back || go).focus({ preventScroll: true });
+    if (keep) n.scrollTop = old;
   }
   pause() {
     const n = this.open('pause', false, () => this.hooks.resume());
@@ -281,12 +364,24 @@ export class Menu {
       ? [
           ['Move', ['forward', 'left', 'back', 'right'].map((a) => keyName(s.keys[a as Action][0])).join(' ')],
           ...(
-            ['sprint', 'jump', 'crouch', 'fire', 'ads', 'steady', 'reload', 'melee', 'swap', 'scores'] as Action[]
+            [
+              'sprint',
+              'jump',
+              'crouch',
+              'fire',
+              'ads',
+              'steady',
+              'reload',
+              'melee',
+              'swap',
+              'use',
+              'scores',
+            ] as Action[]
           ).map((a) => [ACTION_NAMES[a], s.keys[a].slice(0, 2).map(keyName).join(' / ')] as [string, string]),
         ]
-      : (['sprint', 'jump', 'crouch', 'fire', 'ads', 'steady', 'reload', 'melee', 'swap', 'scores'] as Action[]).map(
-          (a) => [ACTION_NAMES[a], s.pad[a].map((b) => padName(b, this.input.sony)).join(' / ')],
-        );
+      : (
+          ['sprint', 'jump', 'crouch', 'fire', 'ads', 'steady', 'reload', 'melee', 'swap', 'use', 'scores'] as Action[]
+        ).map((a) => [ACTION_NAMES[a], s.pad[a].map((b) => padName(b, this.input.sony)).join(' / ')]);
     const w = el(
       'div',
       'rows',
@@ -308,21 +403,35 @@ export class Menu {
     );
     (m.children[0] as HTMLElement).focus({ preventScroll: true });
   }
-  end(w: World, my: number) {
-    this.result = { w, my };
+  end(w: World, me: Soldier) {
+    this.result = { w, me };
     const n = this.open('result', true, () => this.hooks.quit()),
-      me = w.soldiers.find((s) => !s.isBot),
-      won = w.winner === my;
+      r = w.result(me),
+      [mine, best] = w.standing(me),
+      D = w.rules.def,
+      count = (v: number, t: string) => `${v} ${t}${v === 1 ? '' : 's'}`;
+    let line: string;
+    if (D.solo) {
+      const top = w.soldiers.find((s) => s.id === w.winnerId);
+      line =
+        r > 0
+          ? `You finished on ${mine}, next best ${best}.`
+          : `${top ? esc(top.name) : 'Nobody'} finished first. You had ${mine}.`;
+    } else
+      line =
+        r === 0
+          ? `Level at ${mine}.`
+          : `${FACTIONS[w.winner as 0 | 1].name} take ${esc(w.map.name)}, ${Math.max(mine, best)} to ${Math.min(mine, best)}.`;
     n.append(
       el(
         'header',
         '',
-        `<h2>${w.winner < 0 ? 'Stalemate' : won ? 'Yard taken' : 'Yard lost'}</h2><p class="lede">${w.winner < 0 ? 'Neither side holds Brennick.' : `${FACTIONS[w.winner as 0 | 1].name} holds Brennick, ${Math.max(...w.score)} to ${Math.min(...w.score)}.`}${me ? ` You: ${me.kills} ${me.kills === 1 ? 'kill' : 'kills'}, ${me.deaths} ${me.deaths === 1 ? 'death' : 'deaths'}, ${me.headshots} to the head.` : ''}</p>`,
+        `<h2>${r === 0 ? 'Stalemate' : r > 0 ? 'Ground taken' : 'Ground lost'}</h2><p class="lede">${esc(D.name)}. ${line} You: ${count(me.kills, 'kill')}, ${count(me.deaths, 'death')}, ${me.headshots} to the head.</p>`,
       ),
     );
     const b = el('div', 'rows');
     b.style.maxWidth = '1160px';
-    b.innerHTML = boardHtml(w, my);
+    b.innerHTML = boardHtml(w, me);
     n.append(b);
     const f = this.foot([['ok', 'Select']]);
     const again = this.btn('Go again', 'btn go', () => this.hooks.again()),
@@ -540,8 +649,7 @@ export class Menu {
                   return;
                 }
                 const map = s[kind === 'key' ? 'keys' : 'pad'] as Record<Action, (string | number)[]>;
-                const share = (x: Action, y: Action) => [x, y].sort().join() === 'sprint,steady';
-                for (const o of ACTIONS) if (o !== a && !share(o, a)) map[o] = map[o].filter((v) => v !== c);
+                for (const o of ACTIONS) if (o !== a && !mayShare(o, a)) map[o] = map[o].filter((v) => v !== c);
                 map[a] = [c];
                 done(kind === 'key' ? 'keys' : 'pad');
                 setTimeout(draw, 0);
@@ -613,7 +721,7 @@ export class Menu {
   deviceChanged() {
     if (this.name === 'main') this.main();
     else if (this.name === 'pause') this.pause();
-    else if (this.name === 'result' && this.result) this.end(this.result.w, this.result.my);
+    else if (this.name === 'result' && this.result) this.end(this.result.w, this.result.me);
     this.first();
   }
   // -------------------------------------------------------------- pad navigation

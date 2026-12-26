@@ -1,8 +1,10 @@
 import { World } from './world';
 import { Nav } from './nav';
-import { Bot, SKILLS } from './bots';
+import { Bot, SKILLS, Squad } from './bots';
+import { Cover } from './cover';
+import { modeOf } from './modes';
 import { Soldier } from './soldier';
-import { buildMap, type MapData } from './map';
+import { buildMap, type MapData, type MapId } from './map';
 import { Collision, solidsOf } from './collision';
 import type { MatchOptions, Team } from './types';
 import type { LoadoutId } from './weapons';
@@ -41,27 +43,43 @@ export const FACTIONS = [
   { name: 'Corvane Accord', short: 'ACCORD' },
   { name: 'Ostrik Front', short: 'FRONT' },
 ] as const;
-let shared: { map: MapData; nav: Nav } | null = null;
+interface Ground {
+  map: MapData;
+  nav: Nav;
+  cover: Cover;
+}
+const shared = new Map<MapId, Ground>();
 /** One match: the world, its bots, and at most one human slot (id 0). Runs headless; a server could host it unchanged. */
 export class Match {
   world: World;
   bots: Bot[] = [];
   nav: Nav;
-  static async load() {
+  static async load(id: MapId = 'brennick') {
     await Promise.all([Collision.init(), Nav.init()]);
-    if (!shared) {
-      const map = buildMap();
-      shared = { map, nav: new Nav(solidsOf(map)) };
+    let g = shared.get(id);
+    if (!g) {
+      const map = buildMap(id),
+        solids = solidsOf(map),
+        nav = new Nav(solids, map),
+        col = new Collision(solids);
+      g = { map, nav, cover: new Cover(nav, col, map.bounds) };
+      col.world.free();
+      shared.set(id, g);
     }
-    return shared;
+    return g;
   }
   constructor(
     public opt: MatchOptions,
     human = true,
   ) {
-    if (!shared) throw new Error('Match.load() first');
-    this.nav = shared.nav;
-    const w = (this.world = new World(shared.map, opt));
+    const g = shared.get(opt.map || 'brennick');
+    if (!g) throw new Error('Match.load() first');
+    this.nav = g.nav;
+    const w = (this.world = new World(g.map, opt)),
+      mode = modeOf(opt.mode || 'tdm'),
+      squads = [new Squad(), new Squad()],
+      mine = opt.playerTeam,
+      foes = (1 - mine) as Team;
     const names = NAMES.map((l) => {
       const a = [...l];
       for (let i = a.length - 1; i > 0; i--) {
@@ -72,13 +90,20 @@ export class Match {
     });
     let id = 0;
     if (human) w.addSoldier(new Soldier(id++, opt.playerTeam, 'You', false, opt.playerLoadout));
-    for (let i = 0; i < opt.teamSize; i++)
-      for (const t of [0, 1] as Team[]) {
-        if (human && i === 0 && t === opt.playerTeam) continue;
-        const lo: LoadoutId = i === opt.teamSize - 1 ? 'marksman' : 'rifleman',
-          s = w.addSoldier(new Soldier(id++, t, names[t][i], true, lo));
-        this.bots.push(new Bot(w, this.nav, s, w.rng, SKILLS[opt.difficulty]));
-      }
+    const bot = (t: Team, i: number, n: number) => {
+      const lo: LoadoutId = n > 2 && i === n - 1 ? 'marksman' : 'rifleman',
+        s = w.addSoldier(new Soldier(id++, t, names[t][i % 12] + (i > 11 ? ' II' : ''), true, lo)),
+        skill = SKILLS[!mode.solo && t === mine ? (opt.mates ?? opt.difficulty) : opt.difficulty];
+      this.bots.push(new Bot(w, this.nav, s, w.rng, skill, mode.solo ? null : squads[t], g.cover));
+    };
+    if (mode.solo) {
+      // Everyone but you wears the other side's colours, so there is never a doubt about whom to shoot.
+      const n = Math.min(12, opt.teamSize * 2) - (human ? 1 : 0);
+      for (let i = 0; i < n; i++) bot(foes, i, 99);
+    } else
+      for (let i = 0; i < opt.teamSize; i++)
+        for (const t of [0, 1] as Team[]) if (!(human && i === 0 && t === mine)) bot(t, i, opt.teamSize);
+    w.ready();
   }
   step() {
     for (const b of this.bots) b.update();
