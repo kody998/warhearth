@@ -106,6 +106,16 @@ export const MODELS = {
   sandbags: sk('sandbags', { split: true, only: 3 }),
   freight_car: sk('freight_car', { ratio: 0.5, err: 0.008 }),
   brick_building: sk('brick_building', { scale: 0.01, tex: 2048, ratio: 0.14, err: 0.02 }),
+  // --- the houses on Corrow Close ---
+  sofa: ph('sofa_02', { tex: 512, ratio: 1 }),
+  bed: ph('old_bed_frame', { tex: 512, ratio: 0.12, err: 0.01 }),
+  cabinet: ph('painted_wooden_cabinet', { tex: 512, ratio: 1 }),
+  picnic: ph('wooden_picnic_table', { tex: 512, ratio: 0.4 }),
+  lamppost: ph('street_lamp_01', { tex: 512, ratio: 0.2, err: 0.01 }),
+  gnome: ph('garden_gnome', { tex: 512, ratio: 0.12, err: 0.01 }),
+  shelf: ph('Shelf_01', { tex: 512, ratio: 1 }),
+  table: ph('painted_wooden_table', { tex: 512, ratio: 1 }),
+  trunk: ph('dead_tree_trunk_02', { tex: 512, ratio: 0.06, err: 0.02 }),
   // --- characters: skeleton kept ---
   soldier_a: sk('soldier_a', { skinned: true }),
   soldier_b: sk('soldier_b', { skinned: true }),
@@ -127,4 +137,9 @@ export const TEXTURES = {
   green: 'green_metal_rust',
   planks: 'wood_planks_dirt',
   shutter: 'painted_metal_shutter',
+  tiles: 'grey_roof_tiles_02',
+  render: 'worn_mossy_plasterwall',
+  turf: 'grass_ground',
+  pave: 'concrete_pavement',
+  paper: 'decrepit_wallpaper',
 };

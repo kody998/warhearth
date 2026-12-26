@@ -50,3 +50,54 @@ describe('Brennick Yard', () => {
     expect(Math.abs(d(0) - d(1))).toBeLessThan(8);
   });
 });
+
+describe.each(['tallow', 'corrow'] as const)('%s', (id) => {
+  const m = buildMap(id),
+    solids = solidsOf(m);
+  let n: Nav, c: Collision;
+  beforeAll(() => {
+    c = new Collision(solids);
+    n = new Nav(solids, m);
+  });
+  const goals = () => [
+    ...m.pois.map((p) => p.p),
+    ...m.sites.map((p) => p.p),
+    ...m.points.map((p) => p.p),
+    ...m.grounds.map((p) => p.p),
+  ];
+  it('lets both sides walk to every position and objective', () => {
+    const bad: string[] = [];
+    for (const team of [0, 1]) {
+      const from = v3(...m.spawns.find((s) => s.team === team)!.p);
+      for (const p of goals()) if (!n.path(from, v3(...p))) bad.push(`${team} -> ${p}`);
+    }
+    expect(bad).toEqual([]);
+  });
+  it('has room to move at every spawn', () => {
+    const body = c.makeCapsule(RADIUS, STAND / 2 - RADIUS),
+      bad: string[] = [];
+    for (const s of m.spawns)
+      for (const [dx, dz] of [
+        [0.3, 0],
+        [-0.3, 0],
+        [0, 0.3],
+        [0, -0.3],
+      ]) {
+        body.setTranslation({ x: s.p[0], y: s.p[1] + STAND / 2 + 0.05, z: s.p[2] });
+        const go = c.move(body, v3(dx, 0, dz));
+        if (Math.hypot(go.x, go.z) < 0.25) bad.push(`${s.p} dir ${dx},${dz}`);
+      }
+    expect(bad).toEqual([]);
+  });
+  it('gives neither side a view of the other from its own spawn', () => {
+    const open: string[] = [];
+    for (const a of m.spawns.filter((s) => s.team === 0))
+      for (const b of m.spawns.filter((s) => s.team === 1)) {
+        const from = v3(a.p[0], a.p[1] + 1.65, a.p[2]),
+          d = v3(b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]),
+          l = Math.hypot(d.x, d.y, d.z);
+        if (!c.cast(from, v3(d.x / l, d.y / l, d.z / l), l)) open.push(`${a.p} > ${b.p}`);
+      }
+    expect(open).toEqual([]);
+  });
+});

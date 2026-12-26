@@ -57,6 +57,15 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Trashbag](https://polyhaven.com/a/trashbag) by Benny Weimer, CC0.
 - [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) by Rahul Chaudhary, CC0.
 - [Vintage Radio Transceiver](https://polyhaven.com/a/vintage_radio_transceiver) by Mateusz Sadek, CC0. Used as the charge in Search and Destroy.
+- [Sofa 02](https://polyhaven.com/a/sofa_02) by Kirill Sannikov, CC0.
+- [Old Bed Frame](https://polyhaven.com/a/old_bed_frame) by Luca B, CC0.
+- [Painted Wooden Cabinet](https://polyhaven.com/a/painted_wooden_cabinet) by Kirill Sannikov, CC0.
+- [Wooden Picnic Table](https://polyhaven.com/a/wooden_picnic_table) by Ulan Cabanilla, CC0.
+- [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) by Josh Dean, CC0.
+- [Garden Gnome](https://polyhaven.com/a/garden_gnome) by Bhargav Kubal, CC0.
+- [Shelf 01](https://polyhaven.com/a/Shelf_01) by Gabriel Radić, CC0.
+- [Painted Wooden Table](https://polyhaven.com/a/painted_wooden_table) by Kirill Sannikov, CC0.
+- [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) by Jenelle van Heerden and Rico Cilliers, CC0.
 - [Metal Jerrycan Green](https://polyhaven.com/a/metal_jerrycan_green) by Ulan Cabanilla, CC0.
 - [Weed Plant 02](https://polyhaven.com/a/weed_plant_02) by Rob Tuytel, Rico Cilliers, CC0.
 - [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, CC0.
@@ -71,6 +80,11 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Corrugated Iron 02](https://polyhaven.com/a/corrugated_iron_02) by Jenelle van Heerden, Sergej Majboroda, CC0.
 - [Brown Mud 03](https://polyhaven.com/a/brown_mud_03) by Rob Tuytel, CC0.
 - [Worn Plaster Wall](https://polyhaven.com/a/worn_plaster_wall) by Dimitrios Savva, CC0.
+- [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) by Rob Tuytel, CC0.
+- [Worn Mossy Plasterwall](https://polyhaven.com/a/worn_mossy_plasterwall) by Amal Kumar, CC0.
+- [Grass Ground](https://polyhaven.com/a/grass_ground) by Charlotte Baglioni, CC0.
+- [Concrete Pavement](https://polyhaven.com/a/concrete_pavement) by Charlotte Baglioni, CC0.
+- [Decrepit Wallpaper](https://polyhaven.com/a/decrepit_wallpaper) by Rob Tuytel, CC0.
 - [Concrete Slab Wall 02](https://polyhaven.com/a/concrete_slab_wall_02) by Amal Kumar, CC0.
 - [Worn Corrugated Iron](https://polyhaven.com/a/worn_corrugated_iron) by Jenelle van Heerden, Dimitrios Savva, CC0.
 - [Rusty Metal 05](https://polyhaven.com/a/rusty_metal_05) by Amal Kumar, CC0.

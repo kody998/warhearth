@@ -15,7 +15,12 @@ export type Mat =
   | 'shutter'
   | 'asphalt'
   | 'rubble'
-  | 'mud';
+  | 'mud'
+  | 'tiles'
+  | 'render'
+  | 'turf'
+  | 'pave'
+  | 'paper';
 export type N3 = [number, number, number];
 /** ghost: drawn, never collides. hidden: collides, never drawn. clip: blocks bodies, not bullets, never drawn. */
 export interface Box {
@@ -53,7 +58,7 @@ export interface Poi {
   kind: 'hot' | 'sniper' | 'hold';
   look: [number, number];
 }
-export type MapId = 'brennick' | 'tallow';
+export type MapId = 'brennick' | 'tallow' | 'corrow';
 /** A place a mode can care about. */
 export interface Spot {
   p: N3;
@@ -69,6 +74,8 @@ export interface MapData {
   dirt: (x: number, z: number) => boolean;
   /** North of this line the ground is drawn as ballast. */
   dirtZ: number;
+  /** A closed road: a turning circle at x, z with a green in the middle, a pavement round it and a road leading in from the south. */
+  close?: { x: number; z: number; r: number; green: number; road: number; path: number };
   /** Height of the raised ground on a two-level map, 0 when there is none. */
   deck: number;
   /** Search and Destroy: the attackers always come from the west. */
@@ -164,6 +171,15 @@ export const PROP_SHAPES: Record<string, Shape[]> = {
   pallet_a: [B([1.18, 0.14, 1.18], 'wood')],
   pallet_b: [B([1.18, 0.14, 1.18], 'wood')],
   sandbags: [],
+  sofa: [B([1.75, 0.45, 0.75], 'cloth'), B([1.75, 0.75, 0.2], 'cloth', [0, 0.38, -0.3])],
+  bed: [B([0.9, 0.5, 1.95], 'metal')],
+  cabinet: [B([1.15, 1.18, 0.55], 'wood')],
+  picnic: [B([0.9, 0.75, 2.2], 'wood')],
+  lamppost: [C(0.3, 3.8, 'metal')],
+  gnome: [],
+  shelf: [B([1, 2.05, 0.26], 'wood')],
+  table: [B([2.3, 0.94, 0.9], 'wood')],
+  trunk: [B([3.8, 0.75, 0.75], 'wood')],
   freight_car: [
     B([2.9, 3.1, 8.3], 'wood', [0, 2.6, 0]),
     { c: [0, 0.55, 0], s: [2.4, 1.1, 8.2], surf: 'metal', clip: true },
@@ -177,7 +193,8 @@ export interface Open {
   win?: boolean;
   door?: boolean;
 }
-export function kit() {
+/** trim: what window and door frames are made of. */
+export function kit(trim: Mat = 'rust') {
   const boxes: Box[] = [],
     props: Prop[] = [],
     lamps: Lamp[] = [],
@@ -202,6 +219,11 @@ export function kit() {
     asphalt: 'concrete',
     rubble: 'dirt',
     mud: 'dirt',
+    tiles: 'concrete',
+    render: 'concrete',
+    turf: 'dirt',
+    pave: 'concrete',
+    paper: 'concrete',
   };
   /** x,z centre; y is the base. */ const box = (
     mat: Mat,
@@ -263,8 +285,8 @@ export function kit() {
           [u0, u0 + 0.06],
           [u1 - 0.06, u1],
         ])
-          seg(p, q, v0, v1, 'rust', 0.08, G);
-        seg(u0, u1, v1 - 0.06, v1, 'rust', 0.08, G);
+          seg(p, q, v0, v1, trim, 0.08, G);
+        seg(u0, u1, v1 - 0.06, v1, trim, 0.08, G);
         if (o.y > 3) {
           const n = Math.max(2, Math.round(o.w / 0.8));
           for (let k = 1; k < n; k++)
@@ -277,8 +299,8 @@ export function kit() {
           [u0 - f, u0],
           [u1, u1 + f],
         ])
-          seg(p, q, v0, v1, 'rust', t + 0.08, G);
-        seg(u0 - f, u1 + f, v1, v1 + 0.22, 'rust', t + 0.1, G);
+          seg(p, q, v0, v1, trim, t + 0.08, G);
+        seg(u0 - f, u1 + f, v1, v1 + (trim === 'rust' ? 0.22 : 0.1), trim, t + 0.1, G);
       }
     }
   };

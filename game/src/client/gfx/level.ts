@@ -9,6 +9,7 @@ import { type Assets, noiseTexture, BASE } from './assets';
 import { Baked, LitMaterial, MapMaterial, setBaked } from './lighting';
 const {
   Fn,
+  length,
   texture,
   uv,
   attribute,
@@ -56,6 +57,11 @@ const RECIPE: Record<
   asphalt: { m: 3, bevel: 0, ns: 1, tint: [1, 1, 1] },
   rubble: { m: 2, bevel: 0, ns: 1, tint: [1, 1, 1] },
   mud: { m: 1.3, bevel: 0, ns: 1, tint: [1, 1, 1] },
+  tiles: { m: 1.5, bevel: 0.01, ns: 1.2, tint: [0.8, 0.8, 0.82] },
+  render: { m: 3.1, bevel: 0.012, ns: 1, tint: [1.18, 1.14, 1.04] },
+  turf: { m: 2.4, bevel: 0, ns: 1, tint: [1, 1, 1] },
+  pave: { m: 1.8, bevel: 0.01, ns: 1, tint: [0.95, 0.95, 0.95] },
+  paper: { m: 2.5, bevel: 0, ns: 0.8, tint: [1.05, 1, 0.92] },
 };
 import { buildDressing, lampGlass } from './dressing';
 export interface Level {
@@ -139,12 +145,14 @@ export async function buildLevel(
   scene.add(group);
   const noise = (sharedNoise ??= noiseTexture());
   const mats = [...new Set(faces.map((f) => f.mat))].filter((m) => m !== 'ground') as Mat[];
-  const [baked, sets, asphalt, rubble, mud, hdr, dome] = await Promise.all([
+  const [baked, sets, asphalt, rubble, mud, turf, pave, hdr, dome] = await Promise.all([
     Baked.load(`${BASE}assets/light/${map.id}/`, width, height),
     Promise.all(mats.map((m) => A.set(m))),
     A.set('asphalt'),
     A.set('rubble'),
     map.deck ? A.set('mud') : null,
+    map.close ? A.set('turf') : null,
+    map.close ? A.set('pave') : null,
     (sharedEnv ??= new HDRLoader().loadAsync(BASE + 'assets/sky/env.hdr')),
     A.image('assets/sky/dome.webp', false),
   ]);
@@ -275,11 +283,22 @@ export async function buildLevel(
     const n1 = nz(p, 0.031).toVar(),
       n2 = nz(p, 0.13).toVar(),
       n3 = nz(p, 0.9).toVar();
+    // A closed road, as distances: the ring of tarmac, the green inside it, the pavement round it and the road leading in.
+    const K = map.close,
+      cd = K ? length(p.sub(vec2(K.x, K.z))) : null,
+      off = K && cd ? min(cd.sub(K.r), max(abs(p.x).sub(K.road), float(K.z).sub(p.y))) : null,
+      lawn =
+        K && cd && off
+          ? max(step(cd, K.green), smoothstep(K.path - 0.05, K.path + 0.12, off.add(n3.r.sub(0.5).mul(0.3)))).toVar()
+          : null,
+      walk = K && cd && off ? step(0, off).mul(step(K.green, cd)).toVar() : null;
     const gravel = clamp(
       (map.deck
         ? step(abs(wp.x), 5.2)
-        : smoothstep(map.dirtZ + 0.2, map.dirtZ - 1.6, wp.z.add(n2.r.sub(0.5).mul(3)))
-      ).add(smoothstep(0.72, 0.84, n1.g.add(n2.b.mul(0.16))).mul(0.85)),
+        : lawn
+          ? lawn
+          : smoothstep(map.dirtZ + 0.2, map.dirtZ - 1.6, wp.z.add(n2.r.sub(0.5).mul(3)))
+      ).add(smoothstep(0.72, 0.84, n1.g.add(n2.b.mul(0.16))).mul(map.close ? 0 : 0.85)),
       0,
       1,
     ).toVar();
@@ -305,14 +324,17 @@ export async function buildLevel(
         )
         .toVar(),
       pool = smoothstep(0.45, 0.85, wet.add(n3.g.mul(0.12))).toVar();
-    const loose = mud || rubble;
+    const loose = mud || turf || rubble;
     const aa = texture(asphalt.arm, U),
       ra = texture(loose.arm, R),
       arm = mix(aa, ra, w).toVar();
     m.colorNode = Fn(() => {
       const a = texture(asphalt.diff, U).rgb.mul(vec3(1.35, 1.3, 1.24)),
-        b = texture(loose.diff, R).rgb.mul(mud ? vec3(0.62, 0.58, 0.5) : vec3(0.62, 0.57, 0.52));
-      let c: N = mix(a, b, w);
+        b = texture(loose.diff, R).rgb.mul(
+          mud ? vec3(0.62, 0.58, 0.5) : turf ? vec3(0.82, 0.86, 0.72) : vec3(0.62, 0.57, 0.52),
+        );
+      const hard = pave && walk ? mix(a, texture(pave.diff, p.div(1.8)).rgb.mul(0.9), walk) : a;
+      let c: N = mix(hard, b, w);
       c = c.mul(mix(0.66, 1.28, n1.b)).mul(mix(0.86, 1.12, n2.r));
       const oil = smoothstep(0.7, 0.86, n2.g.add(n3.b.mul(0.12)));
       c = c.mul(mix(float(1), float(0.6), oil.mul(w.oneMinus())));

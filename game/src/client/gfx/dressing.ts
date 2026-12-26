@@ -121,6 +121,23 @@ const ART: Record<string, Art> = {
       line(g, 'TALLOW LOCK', w / 2, h * 0.5, w * 0.94, h * 0.82);
     },
   },
+  corrow: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#e6e1d3', '#15130f');
+      line(g, 'CORROW CLOSE', w / 2, h * 0.38, w * 0.88, h * 0.42);
+      line(g, 'NO WAY THROUGH', w / 2, h * 0.76, w * 0.6, h * 0.18);
+    },
+  },
+  cleared: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#d8a018', '#15130f');
+      line(g, 'CLEARED', w / 2, h * 0.28, w * 0.8, h * 0.26);
+      line(g, 'RESIDENTS MAY NOT RETURN', w / 2, h * 0.56, w * 0.84, h * 0.12);
+      line(g, 'BORDER WORKS OFFICE', w / 2, h * 0.76, w * 0.6, h * 0.1);
+    },
+  },
   west: { kind: 'enamel', draw: (g, w, h) => house(g, w, h, 'W') },
   east: { kind: 'enamel', draw: (g, w, h) => house(g, w, h, 'E') },
   /** Depth board: a mark every ten centimetres, a figure every half metre. */

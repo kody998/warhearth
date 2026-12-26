@@ -688,29 +688,31 @@ export class Effects {
       );
   }
   /** The blow itself, on top of the blood: dust and lint beaten out of clothing and webbing, which is what reads at range. */
-  slap(p: V3, dir: V3, k: number, killed: boolean) {
+  slap(p: V3, dir: V3, k: number, killed: boolean, head = false) {
     const P = V(p.x, p.y, p.z),
       D = V(dir.x, dir.y, dir.z),
       L = this.light(P),
-      c = [0.3, 0.27, 0.22],
-      n = Math.ceil((killed ? 5 : 3) * this.density);
+      c = [0.4, 0.36, 0.3],
+      n = Math.ceil((head ? 2 : killed ? 6 : 4) * this.density),
+      // Clear of the arms and webbing, which would otherwise hide it from whoever fired.
+      out = head ? 0.12 : 0.36;
     for (let i = 0; i < n; i++)
       this.puff(
-        P.clone().addScaledVector(D, -0.12),
+        P.clone().addScaledVector(D, -out),
         D.clone()
-          .multiplyScalar(-R(1.7, 0.5) * k)
-          .add(V(S1() * 1.1, S1() * 0.9 + 0.2, S1() * 1.1)),
+          .multiplyScalar(-R(3.4, 1.2) * k)
+          .add(V(S1() * 2.4, S1() * 1.8 + 0.5, S1() * 2.4)),
         c,
         L,
-        R(0.12, 0.06) * k,
-        R(1.5, 0.9) * k,
-        R(0.62, 0.3),
-        0.42,
-        { drag: 6 },
+        R(0.26, 0.15) * k,
+        R(2.6, 1.5) * k,
+        R(0.42, 0.22),
+        0.5,
+        { drag: 8 },
       );
-    for (let i = 0; i < 5 * k * this.density; i++)
+    for (let i = 0; i < 9 * k * this.density; i++)
       this.bits.add({
-        p: P.clone().addScaledVector(D, -0.1),
+        p: P.clone().addScaledVector(D, -out),
         v: D.clone()
           .multiplyScalar(-R(2.4, 0.6))
           .add(V(S1() * 1.8, R(1.9, 0), S1() * 1.8)),
@@ -800,8 +802,8 @@ export class Effects {
   }
   blood(p: THREE.Vector3, d: THREE.Vector3, k: number) {
     const L = this.light(p),
-      c = [0.06, 0.004, 0.0035];
-    for (let i = 0; i < 6 * this.density; i++)
+      c = [0.11, 0.006, 0.005];
+    for (let i = 0; i < 8 * this.density; i++)
       this.puff(
         p.clone(),
         d
@@ -810,25 +812,42 @@ export class Effects {
           .add(V(S1() * 0.5, S1() * 0.45, S1() * 0.5)),
         c,
         L,
-        R(0.1, 0.05),
-        R(1.2, 0.6) * k,
-        R(0.5, 0.26),
-        0.62,
-        { drag: 5 },
+        R(0.24, 0.13) * k,
+        R(2.4, 1.3) * k,
+        R(0.42, 0.24),
+        0.8,
+        { drag: 5, g: 4 },
       );
-    this.puff(
-      p.clone(),
-      d
-        .clone()
-        .multiplyScalar(-1.1)
-        .add(V(S1() * 0.3, 0.2, S1() * 0.3)),
-      c,
-      L,
-      0.05,
-      0.8,
-      0.24,
-      0.5,
-    );
+    for (let i = 0; i < 5; i++)
+      this.puff(
+        p.clone().addScaledVector(d, -0.34),
+        d
+          .clone()
+          .multiplyScalar(-R(2.2, 0.4) * k)
+          .add(V(S1() * 1.5, R(1.5, -0.6), S1() * 1.5)),
+        c,
+        L,
+        R(0.2, 0.11) * k,
+        R(2, 1.1) * k,
+        R(0.34, 0.2),
+        0.85,
+        { drag: 7, g: 4 },
+      );
+    for (let i = 0; i < 9 * this.density; i++)
+      this.bits.add({
+        p: p.clone().addScaledVector(d, -0.32),
+        v: d
+          .clone()
+          .multiplyScalar(-R(2.6, 0.5) * k)
+          .add(V(S1() * 2.2, R(2.6, -0.2), S1() * 2.2)),
+        s: R(0.036, 0.012),
+        life: R(0.55, 0.3),
+        g: 9.8,
+        drag: 0.8,
+        frame: (Math.random() * 4) | 0,
+        spin: S1() * 8,
+        c: [0.075 * L, 0.004 * L, 0.004 * L],
+      });
     for (let i = 0; i < 15 * this.density; i++)
       this.bits.add({
         p: p.clone(),

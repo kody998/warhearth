@@ -18,8 +18,9 @@ export interface Face {
 export const LM_WIDTH = 2048;
 /** The lit ground plane: the playable area and a little beyond it. */
 export const groundOf = (map: MapData) => {
-  const x = map.deck ? map.bounds.x + 8 : map.bounds.x + 1,
-    z = map.deck ? map.bounds.z + 8 : map.bounds.z + 1;
+  const more = map.deck || map.close ? 8 : 1,
+    x = map.bounds.x + more,
+    z = map.bounds.z + more;
   return { x0: -x, z0: -z, w: x * 2, d: z * 2 };
 };
 const DENS = 8;
@@ -44,7 +45,8 @@ export function facesOf(map: MapData): { faces: Face[]; width: number; height: n
     if (b.hidden || b.clip) return;
     const q = quat(b.yaw || 0, b.pitch || 0),
       [sx, sy, sz] = b.s,
-      straight = !b.yaw && !b.pitch;
+      // Walls that share a direction share one run of brickwork, whichever way they are turned.
+      straight = !b.pitch;
     const rot = (x: number, y: number, z: number): V3 => {
       const ix = q.w * x + q.y * z - q.z * y,
         iy = q.w * y + q.z * x - q.x * z,

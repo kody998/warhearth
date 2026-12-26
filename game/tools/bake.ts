@@ -43,6 +43,18 @@ function scene(alb: Record<string, C>) {
     if (f.mat !== 'ground' && Math.min(f.w, f.h) < 0.1) continue;
     const V = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
     if (f.mat === 'ground') {
+      if (map.close) {
+        const n = 2;
+        for (let x = -36; x < 36; x += n)
+          for (let z = -36; z < 36; z += n)
+            quad(
+              new Vector3(x, 0, z + n),
+              new Vector3(n, 0, 0),
+              new Vector3(0, 0, -n),
+              alb[map.dirt(x + n / 2, z + n / 2) ? 'turf' : 'asphalt'],
+            );
+        continue;
+      }
       for (const [x0, x1, z0, z1, m] of map.deck
         ? ([
             [-60, -5, -40, 40, 'asphalt'],

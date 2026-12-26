@@ -356,7 +356,7 @@ export class Game {
             fx.blood(V(e.pos.x, e.pos.y, e.pos.z), V(e.dir.x, e.dir.y, e.dir.z), 1);
           if (e.by !== e.who && e.weapon !== 'blast') {
             if (!mine(e.who) && this.camPos.distanceTo(e.pos as THREE.Vector3) < 60)
-              fx.slap(e.pos, e.dir, clamp(e.dmg / 40, 0.75, 1.7), e.killed);
+              fx.slap(e.pos, e.dir, clamp(e.dmg / 40, 0.75, 1.7), e.killed, e.part === 'head');
             au?.body2(e.pos, mine(e.by), e.killed, e.weapon);
           }
           if (mine(e.who)) {

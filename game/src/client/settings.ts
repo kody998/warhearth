@@ -152,7 +152,7 @@ export const DEFAULTS: Settings = {
   team: 0,
   difficulty: 1,
   mates: 1,
-  map: 'tallow',
+  map: 'corrow',
   mode: 'tdm',
   size: 6,
   hard: false,
