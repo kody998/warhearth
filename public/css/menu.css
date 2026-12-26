@@ -124,6 +124,8 @@ body:not(.v-home) .shade{background-color:#0a0503a1}
 /* nothing may ever slide the game screen */
 body.v-game,.v-home,.game,.home{overflow:clip}
 /* ---- dice: the tray, what's said over it, and the shop */
+/* A new opening hand stays out of sight until the deck has been shuffled. */
+.game .hand{transition:opacity .25s}.game.mixing .hand{opacity:0;pointer-events:none;transition:none}
 .game.rolling :is(.dock,.chips,.phasebar,.stackbox,.crier,.midcol,.viewfly,.seatpill,.labels,.cardpanel,.log,.mull,.tb,.vb,.tools .ibtn:not(:last-child)){opacity:0!important;pointer-events:none!important;transition:opacity .25s}.game.rolling .banner{opacity:0!important}.game.rolling :is(.topbar,.tools){background:none!important;box-shadow:none!important;border-color:#0000!important}.game.rolling .tools::before,.game.rolling .tools::after{display:none}.game.rolling .tools{z-index:73}
 .rolls{position:absolute;inset:0;z-index:72;touch-action:none;user-select:none;-webkit-user-select:none;opacity:0;transition:opacity .3s;background:radial-gradient(ellipse at 50% 48%,#0000 42%,#0a060b99 88%);pointer-events:none}.rolls.on{opacity:1;pointer-events:auto;cursor:grab}.rolls.held{cursor:grabbing}
 .rhead{position:absolute;top:max(18px,env(safe-area-inset-top));left:60px;right:60px;text-align:center;pointer-events:none;text-shadow:0 2px 3px #000,0 0 22px #000}.rhead h2{font:700 clamp(27px,4vw,44px)/1.02 var(--head);color:#ffe9b8;margin:0}.rhead p{margin:7px 0 0;font:600 clamp(15px,1.5vw,18px)/1.3 Figtree,sans-serif;color:#eadcc4}.rhead.in{animation:rhin .45s cubic-bezier(.2,1.3,.4,1)}@keyframes rhin{0%{transform:translateY(-26px) scale(1.12);opacity:0}}

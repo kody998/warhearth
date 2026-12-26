@@ -62,6 +62,7 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - The strip along the top shows the step you are in: untap, upkeep, draw, main, combat, second main and end.
 - Every spell, ability and trigger waits on **the stack**, listed with its text, and the top one resolves first.
 - If a play isn't allowed, the game says why.
+- Before the first turn every deck is split, riffled, bridged and cut in front of its player. Tap to hurry it along. Mulligans and cards that say to shuffle get a shorter one.
 - Everyone throws a twenty-sided die for the first turn, and the highest starts. Drag yours to shake it, flick to throw, or press **Roll it for me**. Cards that roll a d20 bring the tray back, and **Throw your d20** in the menu rolls one any time.
 - Twenty dice to choose from, from Obsidian and Old Bone to Stormcaller and Blood Moon, each with a tray to try it in: **Die** before the game, or **Settings**.
 - On someone else's turn the camera goes round to their side, and every card they play is held up big, with what it's aimed at. The eye beside their name keeps you in your own seat instead. When something needs you, you're back at once.

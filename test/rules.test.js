@@ -9,6 +9,7 @@ import { arrange } from '../shared/layout.js';
 import { deckText, engineName, loadNames, unknownCards } from '../server/rules/table.js';
 import { Mirror } from '../server/rules/mirror.js';
 import { friendly } from '../server/rooms.js';
+import { PREFS } from '../server/rules/engine.js';
 const def = (id, name, o = {}) => ({ id, name, layout: 'normal', faces: name.split(' // ').map(n => ({ name: n, type: 'Creature' })), ...o });
 
 test('decks go to the engine by the names it knows', () => {
@@ -29,6 +30,9 @@ test('a refused deck is explained in plain words', () => {
   assert.equal(friendly('contains one or more cards that do not match the commanders color identity:\nLightning Bolt'), 'Lightning Bolt doesn’t match the commander’s colors.'); assert.match(friendly('should have at least 99 cards'), /exactly 100 cards/); assert.equal(friendly('must not contain more than 1 copies of the card Sol Ring'), 'only one copy of Sol Ring allowed.');
 });
 test('the mirror starts empty and does not claim to be ready', () => { const m = new Mirror(); assert.ok(!m.ready); });
+
+// The engine only says which cards can be played when these are on. Left off, a game could go by with no land or spell playable.
+test('the engine is told to say which cards can be played', () => { for (const k of ['UI_SHOW_ACTIONABLE_HIGHLIGHTS', 'UI_SHOW_AUTOTAP_PREVIEW']) assert.ok(PREFS.split('\n').includes(k + '=true'), k); });
 
 // Git and some copy tools drop empty folders, and a hosted server may not be allowed to make them again.
 test('no folder the rules engine needs is empty', async () => {

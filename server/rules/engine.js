@@ -18,6 +18,9 @@ const freePort = () => new Promise((ok, no) => { const s = createServer().once('
 const run = (file, args) => new Promise(ok => execFile(file, args, { timeout: 15000 }, (e, out, err) => ok(e ? null : out + err)));
 const exists = p => access(p).then(() => true, () => false);
 
+// The engine's settings. The two UI_SHOW lines make it say which cards can be played. It sends every seat these defaults as a game opens and
+// then switches those two on, but may handle the two messages in the wrong order. Were they off here, that seat couldn't play a card all game.
+export const PREFS = ['UI_ENABLE_ONLINE_IMAGE_FETCHER=false', 'LOAD_CARD_SCRIPTS_LAZILY=true', 'ENFORCE_DECK_LEGALITY=true', 'MULLIGAN_RULE=London', 'USE_SENTRY=false', 'DECKGEN_MAXIMUM_COMMANDER_BRACKET=5', 'YIELD_DECLINE_SCOPE_STACK_YIELD=NEVER', 'YIELD_DECLINE_SCOPE_NO_ACTIONS=NEVER', 'UI_SHOW_ACTIONABLE_HIGHLIGHTS=true', 'UI_SHOW_AUTOTAP_PREVIEW=true', ''].join('\n');
 // Where the engine and its card scripts live, and which Java runs it.
 export async function findEngine(home) {
   const jar = join(home, 'engine.jar'), java = [process.env.WARHEARTH_JAVA, join(home, 'java/Contents/Home/bin/java'), join(home, 'java/bin/java')].filter(Boolean);
@@ -29,25 +32,30 @@ export async function findEngine(home) {
 }
 
 export class Engine {
-  constructor({ home, jar, java, dir, memory = 900, log = process.env.RULES_LOG ? l => console.log('[rules]', l) : () => {} }) { Object.assign(this, { home, jar, java, dir, memory, log, tail: [], dead: false, token: randomBytes(16).toString('hex') }); }
+  constructor({ home, jar, java, dir, memory = 900, log = process.env.RULES_LOG ? l => console.log('[rules]', l) : () => {}, pick = freePort }) { Object.assign(this, { home, jar, java, dir, memory, log, pick, tail: [], dead: false, token: randomBytes(16).toString('hex') }); }
+  // Another program can take the port in the moment between choosing it and using it. Then the engine is started again on a new one.
   async start(timeout = 120000) {
-    const prefs = join(this.dir, { darwin: 'Library/Application Support/Forge', win32: 'Forge' }[process.platform] || '.forge', 'preferences'); this.port = await freePort();
+    for (let go = 1; ; go++) try { return await this.launch(timeout); } catch (e) { const p = this.proc; if (go === 3 || this.stopped || !this.taken()) { this.stop(); throw e; } this.proc = null; this.dead = false; this.tail = []; if (p && p.exitCode === null && p.signalCode === null) await new Promise(ok => { p.once('exit', ok); p.kill('SIGKILL'); }); }
+  }
+  taken() { return this.tail.some(l => /Address already in use|BindException/.test(l)); }
+  async launch(timeout) {
+    const prefs = join(this.dir, { darwin: 'Library/Application Support/Forge', win32: 'Forge' }[process.platform] || '.forge', 'preferences'); this.port = await this.pick();
     await rm(this.dir, { recursive: true, force: true }); await mkdir(prefs, { recursive: true });
-    await writeFile(join(prefs, 'forge.preferences'), 'UI_ENABLE_ONLINE_IMAGE_FETCHER=false\nLOAD_CARD_SCRIPTS_LAZILY=true\nENFORCE_DECK_LEGALITY=true\nMULLIGAN_RULE=London\nUSE_SENTRY=false\nDECKGEN_MAXIMUM_COMMANDER_BRACKET=5\nYIELD_DECLINE_SCOPE_STACK_YIELD=NEVER\nYIELD_DECLINE_SCOPE_NO_ACTIONS=NEVER\n');
+    await writeFile(join(prefs, 'forge.preferences'), PREFS);
     await writeFile(join(prefs, 'server.preferences'), `WEB_JOIN_TOKEN=${this.token}\nUPnP=NEVER\nWEB_OPEN_BROWSER=false\nWEB_QUIT_WHEN_EMPTY=false\n`);
     const opts = { 'java.awt.headless': true, 'file.encoding': 'UTF-8', 'io.netty.tryReflectionSetAccessible': true, 'forge.web.port': this.port, 'forge.web.noBrowser': true, 'forge.web.noConsole': true, 'forge.web.keepOpen': true, 'user.home': this.dir };
-    this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', ...(this.memory < 400 ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
+    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', ...(this.memory < 400 ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
     const hear = b => { for (const l of String(b).split('\n')) if (l.trim()) { this.tail.push(l); if (this.tail.length > 400) this.tail.shift(); this.log(l); } };
     this.proc.stdout.on('data', hear); this.proc.stderr.on('data', hear);
-    this.proc.on('error', e => { this.dead = true; hear(e.message); }); this.proc.on('exit', code => { this.dead = true; rm(this.dir, { recursive: true, force: true }).catch(() => {}); this.onExit?.(code); });
+    p.on('error', e => { if (this.proc !== p) return; this.dead = true; hear(e.message); }); p.on('exit', code => { if (this.proc !== p) return; this.dead = true; rm(this.dir, { recursive: true, force: true }).catch(() => {}); this.onExit?.(code); });
     for (const end = Date.now() + timeout; Date.now() < end; await new Promise(r => setTimeout(r, 250))) {
-      if (this.dead) throw new Error('The rules engine stopped while starting. ' + this.tail.slice(-3).join(' '));
+      if (this.taken()) throw new Error('The rules engine’s port was taken.'); if (this.dead) throw new Error('The rules engine stopped while starting. ' + this.tail.slice(-3).join(' '));
       const r = await fetch(`http://127.0.0.1:${this.port}/text?token=${this.token}`, { signal: AbortSignal.timeout(2000) }).catch(() => null); if (r?.ok) { await r.arrayBuffer(); return this; }
     }
-    this.stop(); throw new Error('The rules engine took too long to start.');
+    throw new Error('The rules engine took too long to start.');
   }
   seat(client, onMessage) { return new Seat(this, client, onMessage); }
-  stop() { if (!this.dead) { this.proc?.kill(); const p = this.proc; setTimeout(() => { if (p && p.exitCode === null) p.kill('SIGKILL'); }, 4000).unref(); } }
+  stop() { this.stopped = true; if (!this.dead) { this.proc?.kill(); const p = this.proc; setTimeout(() => { if (p && p.exitCode === null) p.kill('SIGKILL'); }, 4000).unref(); } }
 }
 
 // One player's connection. Reconnects by itself, since the engine keeps the seat and re-sends everything.
