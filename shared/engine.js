@@ -12,7 +12,7 @@ export const ZONES = ['library', 'hand', 'graveyard', 'exile', 'command', 'battl
 const PRIVATE = new Set(['library', 'hand']);
 const LISTS = ['library', 'hand', 'graveyard', 'exile', 'command', 'battlefield'];
 const UNDO_DEPTH = 25;
-const COLORS = ['#a35cf0', '#2bb894', '#ffb01f', '#ef3b63', '#ff8a24', '#84dc2e'];
+const COLORS = ['#8f63cf', '#2f9c88', '#d3a03f', '#c5434f', '#cf7238', '#86a83f'];
 
 const rnd = () => {
   const c = globalThis.crypto;

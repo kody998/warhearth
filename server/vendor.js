@@ -13,5 +13,5 @@ for (const k of ['', '-simd', '-relaxedsimd']) await put(`tesseract.js-core/tess
 await put('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz', 'ocr/eng.traineddata.gz');
 for (const f of ['grenze-gotisch', 'figtree']) for (const s of ['latin', 'latin-ext']) await put(`@fontsource-variable/${f}/files/${f}-${s}-wght-normal.woff2`, `fonts/${f}-${s}.woff2`);
 for (const w of ['500-normal', '600-normal', '700-normal', '500-italic']) await put(`@fontsource/grenze/files/grenze-latin-${w}.woff2`, `fonts/grenze-latin-${w}.woff2`);
-for (const w of [400, 900]) await put(`@fontsource/londrina-solid/files/londrina-solid-latin-${w}-normal.woff2`, `fonts/londrina-latin-${w}.woff2`);
+for (const w of [400, 700]) await put(`@fontsource/almendra/files/almendra-latin-${w}-normal.woff2`, `fonts/almendra-latin-${w}-normal.woff2`); await put('@fontsource/eczar/files/eczar-latin-700-normal.woff2', 'fonts/eczar-latin-700-normal.woff2'); for (const w of [500, 700]) await put(`@fontsource/gelasio/files/gelasio-latin-${w}-normal.woff2`, `fonts/gelasio-latin-${w}-normal.woff2`);
 console.log('vendor files ready');

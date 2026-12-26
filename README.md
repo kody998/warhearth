@@ -49,7 +49,9 @@ Decks live on each device. Use **Send to another device** on the Decks page to c
 
 Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engine runs every game: turns and steps, priority and the stack, combat, triggers, replacement effects, commander tax, the 21 commander damage rule, color identity and the free first mulligan. A deck that isn't legal is turned away with the reason.
 
-- Cards you can play right now glow gold. Tap one to read it, then press **Play** or **Cast**. On a Mac you can also drag it to the table or double-click it.
+- Cards you can play right now glow green. Tap one to read it, then press **Play** or **Cast**, or flick it up onto the table. On a Mac you can also drag it or double-click it.
+- Press and hold your hand, then slide across: each card under your finger opens big enough to read.
+- **End turn** goes green when you have nothing left to play and nobody left to send. The crystals by your life are your lands, lit while they can still make mana.
 - **Pay** picks lands for you. Tap lands yourself first if you want to choose.
 - When a card needs a target or a choice, a bar above your hand says so, and everything you can pick glows.
 - The game stops to ask you whenever you could respond to something. The menu sets when it stops, and can make it stop every time.
@@ -57,8 +59,10 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - Every spell, ability and trigger waits on **the stack**, listed with its text, and the top one resolves first.
 - If a play isn't allowed, the game says why.
 - **Take back** undoes your last move and tells the whole table. With the rules on it reaches back to the last time something was revealed, drawn or rolled, or an opponent acted.
-- You sit at your own side of the table. Tap another playmat to lean over and see that board, then **Back to my seat**. The life counter in the middle opens life totals and commander damage.
-- Hold a card to read it. Drag to move around and pinch to zoom.
+- You sit at your own side of the table. Swipe across the table to go from seat to seat, or tap a playmat or a player, then **Back to my seat**. A panel sums up each board: cards in hand, lands untapped, creatures and power.
+- The view button, or V on a keyboard, switches between **Seated** (low, with your cards in front of you), **Normal** and **Overhead**.
+- The life counter in the middle opens life totals and commander damage.
+- Hold a card on the table to read it. Drag to move around and pinch to zoom.
 - Empty seats can be filled with computer opponents.
 - Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them.
 - The menu has separate volume for music and effects, and can play your own music instead.
@@ -79,4 +83,4 @@ The emblem, the wizards, the three gang playmats and the gang sleeve were drawn 
 
 The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). Sound effects are mixed from CC0 recordings, including Kenney's casino and RPG sets.
 
- Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Figtree, Londrina Solid and Grenze typefaces (OFL).
+Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Almendra, Eczar, Figtree, Gelasio and Grenze typefaces (OFL).

@@ -6,7 +6,7 @@ export const matUrl = (m, small) => m?.url || `assets/mats/${small && !PREVIEW ?
 // Who made the picture on a mat: a museum painting, or a Magic card's art with its artist.
 export const matCredit = m => { if (m?.url) return m.by ? `${m.name ? m.name + ', ' : ''}art by ${m.by}` : ''; const x = MATS.find(k => k.id === m?.id); return x ? `${x.name}, ${x.by}${x.year ? `, ${x.year}. ${x.home}` : ''}` : ''; };
 // Every seat has its own wizard, picked by the player's color.
-const WIZ = { '#a35cf0': 'purple', '#2bb894': 'teal', '#ffb01f': 'gold', '#ef3b63': 'crimson', '#ff8a24': 'orange', '#84dc2e': 'lime' };
+const WIZ = { '#8f63cf': 'purple', '#2f9c88': 'teal', '#d3a03f': 'gold', '#c5434f': 'crimson', '#cf7238': 'orange', '#86a83f': 'lime', '#a35cf0': 'purple', '#2bb894': 'teal', '#ffb01f': 'gold', '#ef3b63': 'crimson', '#ff8a24': 'orange', '#84dc2e': 'lime' };
 export const wizUrl = color => `assets/gang/${WIZ[color] || 'blue'}.webp`;
 export const freshMat = used => (MATS.find(m => !used.includes(m.id) && !['wildhunt', 'hell', 'temptation'].includes(m.id)) || MATS[4]).id;
 // A sleeve is 'classic' (no sleeve: the original Magic card back), a color, 'mat:' and a painting, or 'art:' and a card's art.
