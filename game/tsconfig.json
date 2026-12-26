@@ -1,0 +1,1 @@
+{ "compilerOptions": { "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ESNext", "DOM", "DOM.Iterable"], "types": ["vite/client", "node", "@webgpu/types"], "strict": true, "skipLibCheck": true, "noEmit": true, "resolveJsonModule": true, "noUnusedLocals": false, "useDefineForClassFields": true }, "include": ["src", "tests"] }
