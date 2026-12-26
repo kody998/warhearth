@@ -7,7 +7,7 @@ import { prefs, savePrefs } from './store.js';
 import * as audio from './audio.js';
 import { soundPanel } from './sound.js';
 import * as cmdr from './cmdr.js';
-import { whyNot } from '../shared/rules.js';
+import { whyNot, has } from '../shared/rules.js';
 import { paceSet, callSet } from './crier.js';
 const coarse = () => matchMedia('(pointer:coarse)').matches, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // The engine's wording, tidied: "1 card(s)" becomes "1 card", and a phase name on a line of its own goes, since the turn box shows it.
@@ -32,11 +32,26 @@ export class RuledGame extends Game {
   // Buttons go quiet until the table moves on, so a double tap can't pass twice.
   press(o) { if (this.ask.busy) return; if (this.sent === this.ask.n && performance.now() - this.sentAt < 1500) return; this.sent = this.ask.n; this.sentAt = performance.now(); audio.sfx('click'); this.select(null); this.r(o); this.turn.classList.add('sent'); clearTimeout(this.unsend); this.unsend = setTimeout(() => this.turn.classList.remove('sent'), 1500); }
   canMove() { return false; }
+  // A pull with an arrow becomes the engine's questions, one at a time: go to combat, choose who, send this one.
+  canFling(i) { const a = this.ask, v = this.view, c = v.cards[i]; if (!this.mine(c) || a.request || a.busy || this.net.behind || !/Creature/.test(this.type(c)) || c.tapped) return null; if (a.kind === 'block') return this.incoming().length ? 'block' : null; if (this.net.lesson && a.kind !== 'attack') return null; if (a.kind === 'attack') return this.crew().some(x => x[0] === i) ? 'attack' : null; return a.kind === 'priority' && this.myTurn && v.turn.raw === 'MAIN1' && !v.stack.length && !(c.sick && !has(this.rs, c, 'haste')) ? 'attack' : null; }
+  source() { const a = this.ask; return !a.request && !a.busy && a.kind === 'pick' && a.card && this.view.cards[a.card] && (a.players?.length || a.cards?.some(i => this.view.cards[i]?.zone === 'battlefield') || a.stack?.length) ? { iid: a.card, kind: 'aim' } : null; }
+  valid(id) { const a = this.ask; return !!(a.players?.includes(id) || a.cards?.includes(id) || a.stack?.includes(id)); }
+  fling(kind, iid, at) { this.plan = { kind, iid, at, until: performance.now() + 9000, turn: this.view.turn.n }; this.follow(); }
+  follow() {
+    const p = this.plan, a = this.ask, v = this.view; if (!p || a.busy || p.n === a.n) return; const stop = () => { this.plan = null; }, go = o => { p.n = a.n; this.r(o); }; if (performance.now() > p.until || v.turn.n !== p.turn || a.request || this.my.out) return stop(); const target = v.players[p.at] ? p.at : v.cards[p.at]?.ctrl;
+    if (p.kind === 'attack') {
+      if (a.kind === 'priority') return this.myTurn && !v.stack.length && /^(MAIN1|COMBAT_BEGIN)$/.test(v.turn.raw) ? go({ do: 'ok' }) : stop(); if (a.kind === 'wait' || !a.kind) return; if (a.kind !== 'attack') return stop(); if (v.combat.find(x => x.iid === p.iid)?.target === p.at) return stop();
+      if (!p.aimed && (v.cards[p.at] || this.against() !== v.players[target]?.name)) { p.aimed = true; return go(v.cards[p.at] ? { do: 'card', iid: p.at } : { do: 'player', pid: p.at }); } if (p.sent) return stop(); p.sent = true; return go({ do: 'card', iid: p.iid });
+    }
+    if (p.kind === 'block') { if (a.kind === 'wait' || !a.kind) return; if (a.kind !== 'block' || v.combat.some(x => x.iid === p.at && x.blocks.includes(p.iid))) return stop(); if (!p.aimed && a.attacker !== p.at) { p.aimed = true; return go({ do: 'card', iid: p.at }); } if (p.sent) return stop(); p.sent = true; return go({ do: 'card', iid: p.iid }); }
+    // A spell dropped on its target answers its own first question.
+    if (a.kind === 'pick') { stop(); if (this.valid(p.at)) this.choose(p.at); } else if (!['wait', 'priority', 'pay', undefined].includes(a.kind)) stop();
+  }
   setMode() {}
   aim() {}
   peek() {}
   zoneName(z) { return { library: 'library', hand: 'hand', graveyard: 'graveyard', exile: 'exile', command: 'command zone', battlefield: 'battlefield', stack: 'stack' }[z]; }
-  update(v, ev, lines) { const a = v.ask || {}; if (a.n !== this.sent && !a.busy) this.turn.classList.remove('sent'); this.mode = !a.request && (a.kind === 'attack' || a.kind === 'pick' && a.players?.length) ? { players: true } : null; super.update(v, ev, lines); if (ev.some(e => e.e === 'draw-game')) this.over(null); }
+  update(v, ev, lines) { const a = v.ask || {}; if (a.n !== this.sent && !a.busy) this.turn.classList.remove('sent'); this.mode = !a.request && (a.kind === 'attack' || a.kind === 'pick' && a.players?.length) ? { players: true } : null; super.update(v, ev, lines); if (ev.some(e => e.e === 'draw-game')) this.over(null); this.follow(); if (!this.source() && !this.flying) this.arrow?.hide(); }
   drawAll() { super.drawAll(); this.drawAsk(); this.request(); }
 
   // ---- what can be chosen
@@ -63,7 +78,7 @@ export class RuledGame extends Game {
   reason(id) { if (this.net.lesson) return 'Not yet. We’ll come to this card.'; const c = this.view.cards[id], a = this.ask, land = /Land/.test(this.type(c)); if (a.kind !== 'priority') return a.kind === 'wait' ? 'Not yet. Someone else is choosing.' : 'Finish what you’re doing first.'; if (!this.myTurn && !/Instant/.test(this.type(c))) return 'You can’t play that on someone else’s turn.'; if (land && this.my.lands) return 'You’ve already played a land this turn.'; return this.view.stack.length ? 'You can’t play that in response.' : this.cant(c); }
   // The engine only says no. These are the usual reasons, checked in order.
   cant(c) { const f = this.def(c)?.faces[c.face || 0], n = this.name(c), w = whyNot({ ...this.view, defs: this.net.defs }, this.view.me, { a: 'cast', iid: c.iid }); return w || (/target/i.test(f?.text || '') && /Instant|Sorcery|Aura/.test(f?.type || '') ? `${n} needs a target, and there isn’t one it can choose.` : `${n} can’t be played right now. Check its cost, and what it needs.`); }
-  dropCard(id) { this.play(id); return false; }
+  dropCard(id, z, at, hit) { const v = this.view, t = this.aimed(hit, i => i !== v.me && (v.players[i] ? !v.players[i].out : v.cards[i]?.zone === 'battlefield')), can = this.ask.kind === 'priority' && this.ask.playable?.includes(id) && !this.net.lesson, n = this.ask.n; this.play(id); if (t && can) this.plan = { kind: 'aim', iid: id, at: t, until: performance.now() + 5000, turn: v.turn.n, n }; return false; }
   library() { toast(`${plural(this.my.zones.library, 'card')} left in your library.`); }
   targets() {
     if (!this.board) return; const a = this.ask, v = this.view, hot = new Set(), can = new Set(a.request ? [] : a.playable || []); if (!a.request && (a.kind === 'pick' || a.kind === 'pay' || a.opening)) [...(a.cards || []), ...(a.stack || [])].forEach(i => hot.add(i)); if (a.kind === 'block') this.incoming().forEach(x => hot.add(x.iid)); if (a.kind === 'attack') v.combat.forEach(x => hot.add(x.iid));
@@ -90,7 +105,7 @@ export class RuledGame extends Game {
   choices() {
     if (this.net.behind || this.passing()) return []; const a = this.ask, v = this.view, my = this.myTurn, raw = v.turn.raw, B = (l, o, cls, i) => ({ l, o, cls, i }), ok = { do: 'ok' }, no = { do: 'cancel' }, end = { do: 'endTurn' };
     if (a.kind === 'priority') { if (v.stack.length) return [B('Let it resolve', ok, 'go', 'check'), !my && B('Skip this turn', end)]; if (!my) return [B('Pass', ok, 'go', 'check'), B('Skip this turn', end)]; if (raw === 'MAIN2') return [B('End turn', ok, 'go', 'check')]; if (raw === 'MAIN1' && this.spent()) return [B('End turn', end, 'go', 'check'), B('Next step', ok)]; const cr = this.my.zones.battlefield.some(i => /Creature/.test(this.type(v.cards[i])) && !v.cards[i].tapped); return [B(raw === 'MAIN1' ? (cr ? 'Go to combat' : 'Next step') : 'Continue', ok, 'go', raw === 'MAIN1' && cr ? 'sword' : 'check'), B('End turn', end)]; }
-    if (a.kind === 'attack') { const n = v.combat.filter(x => v.cards[x.iid]?.ctrl === v.me).length; return [B(n ? `Attack with ${n}` : 'Don’t attack', ok, n ? 'go fight' : 'go', n ? 'sword' : 'check'), a.cancel?.enabled && B(a.cancel.kind === 'callBack' ? 'Clear' : small() ? 'Attack all' : 'Attack with all', no)]; }
+    if (a.kind === 'attack') { const n = v.combat.filter(x => v.cards[x.iid]?.ctrl === v.me).length; return [B(n ? 'Attack!' : 'No attack', ok, n ? 'go fight' : 'go', n ? 'sword' : 'check'), a.cancel?.enabled && B(a.cancel.kind === 'callBack' ? 'Clear' : small() ? 'All in' : 'Attack all', no)]; }
     if (a.kind === 'block') { const n = this.incoming().reduce((s, x) => s + x.blocks.length, 0); return [B(n ? `Block with ${n}` : 'Don’t block', ok, 'go', 'shield')]; }
     if (a.kind === 'pay') return [B('Pay', a.ok?.enabled && ok, 'go', 'check'), a.cancel?.enabled && B('Cancel', no)]; if (a.kind === 'wait' || a.opening || !a.kind || a.kind === 'starter' || a.first) return []; const name = x => LABEL[x.label] || x.label;
     if (this.returning()) return [B('Command zone', ok, 'go', 'crown'), B('Leave it', no)];

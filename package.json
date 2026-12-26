@@ -11,7 +11,8 @@
     "start": "node server/index.js",
     "online": "node server/online.js",
     "vendor": "node server/vendor.js",
-    "test": "node --test"
+    "test": "node --test",
+    "voices": "node --env-file-if-exists=.env voice/record.js"
   },
   "dependencies": {
     "@fontsource/almendra": "^6.0.0",
@@ -21,6 +22,7 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@elevenlabs/elevenlabs-js": "^2.86.0",
     "@fontsource-variable/figtree": "^5.3.1",
     "@fontsource-variable/grenze-gotisch": "^5.3.1",
     "@fontsource/grenze": "^5.3.1",
