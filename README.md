@@ -62,6 +62,9 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - The strip along the top shows the step you are in: untap, upkeep, draw, main, combat, second main and end.
 - Every spell, ability and trigger waits on **the stack**, listed with its text, and the top one resolves first.
 - If a play isn't allowed, the game says why.
+- To attack, drag a creature onto the player it should hit, or press **Combat** or **Attack** and tap. In the free-form game you can also drag a creature onto an attacker to block it.
+- **End turn** glows green when you have nothing left to play.
+- When someone falls, their portrait shatters, their mat burns and a gravestone comes up. The last wizard standing has their commander crowned.
 - **Take back** undoes your last move and tells the whole table. With the rules on it reaches back to the last time something was revealed, drawn or rolled, or an opponent acted.
 - You sit at your own side of the table. Swipe across the table to go from seat to seat, or tap a playmat or a player, then **Back to my seat**. A panel sums up each board: cards in hand, lands untapped, creatures and power.
 - The view button, or V on a keyboard, switches between **Seated** (low, with your cards in front of you), **Normal** and **Overhead**.
@@ -78,7 +81,7 @@ The host can turn off **Enforce the rules** in the lobby for a free-form table, 
 
 ## For developers
 
-`npm install`, `npm start` (port 3000), `npm test`. The rules-free game engine in `shared/` runs both on the server and in the browser. `blender/` holds the Python scripts that build the table and props with Blender. `voice/` lists the lesson's lines and records them; a test fails if a line has no recording. Settings: `PORT`, `DATA_DIR`, `PUBLIC_URL`, `RULES_MEMORY` (MB per game) and `RULES_TABLES` (enforced games at once).
+`npm install`, `npm start` (port 3000), `npm test`. The rules-free game engine in `shared/` runs both on the server and in the browser. `blender/` holds the Python scripts that build the table and props with Blender. `voice/` lists every spoken line. The recordings are already in `public/assets`, so the game itself needs no key. To record new lines, put `ELEVENLABS_API_KEY=...` in a file named `.env` (never committed) and run `npm run voices`; `npm run voices -- name` records one line again. A test fails if a line in the lesson has no recording. Settings: `PORT`, `DATA_DIR`, `PUBLIC_URL`, `RULES_MEMORY` (MB per game) and `RULES_TABLES` (enforced games at once).
 
 Each enforced game is a separate Forge process that the server starts and talks to over a local socket (`server/rules/`). `rules/README.md` says where the engine comes from and how to rebuild it.
 
@@ -90,4 +93,4 @@ The emblem, the wizards, the three gang playmats and the gang sleeve were drawn 
 
 The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). Sound effects are mixed from CC0 recordings, including Kenney's casino and RPG sets.
 
-Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Almendra, Eczar, Figtree, Gelasio and Grenze typefaces (OFL). The announcer and the guide in the lesson are synthetic voices, made with Kokoro (Apache 2.0).
+Rules by [Forge](https://github.com/Card-Forge/forge), a free rules engine made by its community (GPL-3, included unmodified in `rules/`). Uses three.js (MIT), Tesseract.js (Apache 2.0), and the Almendra, Eczar, Figtree, Gelasio and Grenze typefaces (OFL). The dungeon master who announces the game and teaches the lesson is a computer voice designed for this game with ElevenLabs.

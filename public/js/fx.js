@@ -31,6 +31,11 @@ export class FX {
   // Light colors and effects that pile up would add up to a blinding flash, so both are held back.
   soft(color) { const { r, g, b } = C(color); return Math.min(1, 1 / (.55 + r * .25 + g * .75 + b * .1)) / (1 + .28 * (this.live || 0)); }
   held(p) { this.live = (this.live || 0) + 1; return p.finally(() => this.live--); }
+  // Something heavy hits the table: dust rolls out, splinters fly, the brass lights up and the wood cracks.
+  impact(at, power = 1, color = 'R', { crack = power > 1.1, dust = true, sparks = true } = {}) {
+    const g = at.clone().setY(.1), p = Math.min(3, power); if (dust) this.burst(g, { color: '#b99a78', n: 22 + p * 16, speed: 3.4 + p * 1.7, flat: true, dur: 1.1 + p * .2, grav: 0, drag: 2.4, size: .7 + p * .22, hdr: .3 }); if (sparks) this.burst(at, { color, n: 26 + p * 22, speed: 6 + p * 2.4, up: 1.2, dur: .55 + p * .1, kind: 1, size: .3, grav: 9 }); this.ring(g, { color, r: 1.7 + p * 1.1, dur: .5, hdr: 1.2 }); this.ring(at, { color, r: 1.4 + p * .6, dur: .22, mode: 2, face: true }); if (crack) { this.ring(g, { color, r: 1.8 + p, mode: 5, dur: 2.2 }); this.burst(at, { color: '#4a2a16', n: 10 + p * 8, speed: 5 + p * 2, up: 2.2, dur: 1, grav: 14, kind: 3, size: .3, hdr: .5 }); } this.light(at, color, 120 + p * 130, .45); this.shake(.08 + p * .17); this.s.slam(p); this.s.pulse(at.x, at.z, Math.min(1, .25 + p * .3));
+  }
+  coins(at, n = 16) { this.burst(at, { color: '#ffc14a', n, speed: 4.4, up: 2.2, dur: .9, grav: 12, kind: 3, size: .34, hdr: 1.2 }); this.burst(at, { color: '#ffe9b0', n: 8, speed: 2, up: 2, dur: .8, kind: 1, size: .24, grav: -1 }); }
   shake(a) { this.s.shake = Math.max(this.s.shake, a * (this.s.calm ? 0 : 1)); }
   text(at, str, cls = '') { this.floats?.(at, str, cls); }
   async missile(a, b, { color = 'R', dur = .55, arc = 3.5, size = .55, trail = 0, hit = true, snd = 'fire' } = {}) {
@@ -60,6 +65,6 @@ export class FX {
       await this.s.wait(1.5); await this.s.anim(.35, x => o.scale.setScalar((1 - x) * (coin ? 1.1 : 1) + .001), easeIn); o.removeFromParent(); if (o.isMesh) o.geometry.dispose();
     })); mats.forEach(m => m.dispose());
   }
-  ambient() { if (Math.random() < .35 * this.k) this.put(V(R(-1, 1), .4, R(-1, 1)), V(), V(R(-.4, .4), R(1.4, 3), R(-.4, .4)), C('#ff9a4a').clone().multiplyScalar(R(.8, 1.8)), R(1.4, 3), R(.08, .16), 0, [-.3, .5, R(-.6, .6), 0]); if (Math.random() < .03) this.put(V(R(-26, 26), R(4, 14), R(-26, 26)), V(), V(R(-.5, .5), R(-.2, .3), R(-.5, .5)), C('#ffd9a8').clone().multiplyScalar(.8), R(5, 9), R(.08, .14), 0, [0, .1, .02, 0]); this.flush(); }
+ambient() { if (Math.random() < .16 * this.k) { const a = R(6.283), r = R(4, 24); this.put(V(Math.cos(a) * r, R(.6, 8), Math.sin(a) * r), V(), V(R(-.25, .25), R(.02, .3), R(-.25, .25)), C(Math.random() < .25 ? '#b79aff' : '#ffce8a').clone().multiplyScalar(R(.35, .9)), R(5, 9), R(.06, .13), 0, [0, .1, R(-.02, .02), 0]); } this.flush(); }
 }
 export { V, R, C, UP, inOut };
