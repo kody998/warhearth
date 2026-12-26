@@ -1,7 +1,8 @@
 // Online rooms: each one owns a game state, its connected sockets and any practice bots.
 import { mkdir, readFile, writeFile, readdir, unlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createState, addPlayer, removePlayer, act, view, uid, log } from '../shared/engine.js';
+import { createState, addPlayer, removePlayer, act, view, uid, log, rolling } from '../shared/engine.js';
+import { someDie } from '../shared/dice.js';
 import { botMove } from '../shared/bot.js';
 import { dwell, paceOf, stops } from '../shared/pace.js';
 import { MEMORY } from './rules/engine.js';
@@ -57,11 +58,11 @@ class Room {
   }
   end(reason) { const g = this.rules; this.rules = null; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
   act(pid, a) {
-    if (a?.a === 'addBot') { if (this.s.host !== pid || this.s.status !== 'lobby') return 'Only the host can add practice opponents.'; const id = 'b' + uid(6), used = Object.values(this.s.players).map(p => p.name), r = addPlayer(this.s, id, { name: BOTS.find(b => !used.includes(b)) || 'Bot', bot: true }); if (r.error) return r.error; act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat } }); this.s.players[id].ready = true; this.send(); return; }
+    if (a?.a === 'addBot') { if (this.s.host !== pid || this.s.status !== 'lobby') return 'Only the host can add practice opponents.'; const id = 'b' + uid(6), used = Object.values(this.s.players).map(p => p.name), r = addPlayer(this.s, id, { name: BOTS.find(b => !used.includes(b)) || 'Bot', bot: true }); if (r.error) return r.error; act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; this.send(); return; }
     if (a?.a === 'start' && this.s.settings.rules !== false && rulesOn() && this.s.status === 'lobby') { this.rule(pid).then(e => e && this.tell(pid, e, 'bad')); return; }
     if (a?.a === 'next') { if (this.wait) { this.wait = false; this.due = Date.now() + 250; this.send(); } return; } if (a?.a === 'settings' && this.rules && this.s.host === pid) { act(this.s, pid, { a: 'settings', pace: a.pace }); return; }
     if (this.s.starting && a?.a !== 'chat') return 'The game is starting.'; if (this.rules && this.s.status !== 'lobby') { if (a?.a === 'toLobby') { if (this.s.host !== pid) return 'Only the host can do that.'; this.s.status = 'ended'; act(this.s, pid, a); return this.end(); } if (a?.a === 'profile') { act(this.s, pid, a); this.rules.refresh(); return; } return this.rules.act(pid, a || {}); }
-    if (['setDeck', 'settings', 'kick'].includes(a?.a)) this.s.problems = []; const r = act(this.s, pid, a, this.hist); if (r.error) return r.soft ? r : r.error;
+    if (a?.a === 'start') a = { a: 'start', roll: true }; if (['setDeck', 'settings', 'kick'].includes(a?.a)) this.s.problems = []; const r = act(this.s, pid, a, this.hist); if (r.error) return r.soft ? r : r.error;
     if (a.a === 'start') this.hist.length = 0; this.wait = false; if (r.events.length) this.due = Date.now() + 1100;
     this.after(r.events); this.send(r.events);
   }
@@ -69,6 +70,7 @@ class Room {
   gone() { return Object.values(this.s.players).every(p => p.bot || this.quit?.has(p.id)); }
   after(events) { for (const e of [...events]) if (e.e === 'danger' && this.s.players[e.pid]?.bot && !this.s.players[e.pid].out) events.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
   bots() { // practice opponents only move while someone is watching
+    if (this.s.first && this.s.status === 'playing' && this.socks.size) { if (this.rules) return this.rules.rolling(); const ev = rolling(this.s); if (ev) { this.due = Date.now() + 1500; this.after(ev); this.send(ev); } return; }
     if (this.rules || !this.socks.size || this.s.status !== 'playing' || this.wait || Date.now() < this.due) return;
     for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events);
       const pace = paceOf(this.s.settings.pace); this.wait = pace === 'step' && stops(r.events, this.s); this.due = Date.now() + Math.max(pace === 'fast' ? 1100 : 1500, dwell(r.events, pace, 60)); this.send(r.events); return; }

@@ -53,5 +53,10 @@
  "amass": ["[ominous] An army gathers."],
  "venture": ["[mysterious] Down... into the dungeon."],
  "ring": ["[whispers] The Ring tempts you..."],
- "tutor": ["[mysterious] The library is searched."]
+ "tutor": ["[mysterious] The library is searched."],
+ "rollfirst": ["[inviting] Roll for the first turn.", "[mysterious] Take up your dice. Fate decides who begins."],
+ "gofirst": ["[impressed] The dice favour you. You go first.", "[grand] You begin, wizard."],
+ "tie": ["[amused] A tie! Roll again."],
+ "nat20": ["[astonished] A natural twenty!", "[grand] Twenty! Magnificent."],
+ "nat1": ["[dry] A one. How unfortunate.", "[amused] Ohh... a natural one."]
 }

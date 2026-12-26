@@ -13,7 +13,7 @@ export async function deleteDeck(id) { await set('decks', (await decks()).filter
 export const collection = async () => get('collection', {}); // oracle id -> {q, def}
 export async function own(def, d) { const c = { ...await collection() }, k = def.oid || def.id, q = (c[k]?.q || 0) + d; if (q <= 0) delete c[k]; else c[k] = { q, def }; await set('collection', c); return Math.max(0, q); }
 export const customCards = async () => get('custom', []);
-export async function exportAll() { return { v: 1, decks: await decks(), collection: await collection(), custom: await customCards(), prefs: { name: P.name, mat: P.mat, sleeve: P.sleeve } }; }
+export async function exportAll() { return { v: 1, decks: await decks(), collection: await collection(), custom: await customCards(), prefs: { name: P.name, mat: P.mat, sleeve: P.sleeve, die: P.die } }; }
 export async function importAll(j) {
   if (!j || j.v !== 1) throw new Error('That isn’t a backup from this game.'); const have = await decks(), ids = new Set(have.map(d => d.id));
   await set('decks', [...have, ...(j.decks || []).filter(d => d?.cards && !ids.has(d.id))]); const c = { ...await collection() }; for (const [k, v] of Object.entries(j.collection || {})) if (v?.def) c[k] = { q: Math.max(v.q || 1, c[k]?.q || 0), def: v.def }; await set('collection', c);
