@@ -1,7 +1,7 @@
 // Two ways to play through one interface: Online (WebSocket to the server) and Local (the engine in this tab, with practice opponents).
 import { createState, addPlayer, act, view, rolling } from '../shared/engine.js';
 import { someDie } from '../shared/dice.js';
-import { botMove } from '../shared/bot.js';
+import { botMove, botName } from '../shared/bot.js';
 import { prefs, savePrefs } from './store.js';
 import { dwell, hurry, paceOf, whose, stops, LINGER } from '../shared/pace.js';
 import { tell, letters } from '../shared/tell.js';
@@ -54,7 +54,7 @@ export class Local extends Emitter {
   next() { this.wait = false; this.due = performance.now() + 250; this.push(); } skip() { this.next(); }
   act(a) {
     if (a.a === 'next') return this.next(); this.wait = false; if (a.a === 'start') a = { a: 'start', roll: true };
-    if (a.a === 'addBot') { const id = 'b' + ++this.n, r = addPlayer(this.s, id, { name: a.name || ['Bramble', 'Old Tallow', 'Pim', 'Sorrel', 'Gant'][(this.n - 1) % 5], bot: true }); if (r.error) return this.emit('error', r.error); act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; return this.push(); }
+    if (a.a === 'addBot') { const id = 'b' + ++this.n, r = addPlayer(this.s, id, { name: botName(Object.values(this.s.players).map(p => p.name), a.name), bot: true }); if (r.error) return this.emit('error', r.error); act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; return this.push(); }
     const r = act(this.s, 'me', a, this.hist); if (r.error) return this.emit('error', r.error, false, r.soft && a); if (a.a === 'start') this.hist.length = 0; this.after(r.events); const old = this.view; this.rest(r.events, old, this.push(r.events));
   }
   after(ev) { for (const e of [...ev]) if (e.e === 'danger' && this.s.players[e.pid].bot && !this.s.players[e.pid].out) ev.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
