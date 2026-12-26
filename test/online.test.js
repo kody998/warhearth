@@ -32,6 +32,18 @@ test('everyone throws a die for the first turn, all six see the same numbers, an
   }));
   const last = Object.keys(P[0].top).at(-1), n = P[0].top[last], best = Math.max(...Object.values(n)); for (const p of P) { assert.deepEqual(p.top, P[0].top); assert.equal(p.view.turn.active, p.view.order[0]); } assert.equal(n[P[0].view.order[0]], best); assert.equal(Object.values(n).filter(x => x === best).length, 1); assert.equal(Object.keys(P[0].top[0]).length, 6);
 });
+test('the host names computer players and picks their decks, and nobody else can', async () => {
+  const own = code, code2 = (await (await fetch(base + '/api/rooms', { method: 'POST' })).json()).code, A = new Player('Hob'), B = new Player('Ivy'); code = code2; try { await A.open(); await B.open(); } finally { code = own; }
+  const bots = () => A.view.order.map(i => A.view.players[i]).filter(p => p.bot); A.act({ a: 'addBot', name: 'Mama Bones', deck: STARTERS[1] }); A.act({ a: 'addBot', name: 'ivy', deck: STARTERS[1] }); await A.until(() => bots().length === 2); assert.equal(bots()[0].name, 'Mama Bones'); assert.notEqual(bots()[1].name.toLowerCase(), 'ivy');
+  const id = bots()[0].id; A.act({ a: 'editBot', pid: id, name: '  Big Osric ', deck: STARTERS[2] }); await B.until(() => B.view.players[id]?.name === 'Big Osric'); assert.equal(B.view.players[id].deck.name, STARTERS[2].name); assert.equal(B.view.players[id].ready, true);
+  A.act({ a: 'editBot', pid: id, name: 'IVY' }); await A.until(() => A.errors.length); assert.match(A.errors.pop(), /already called/); B.act({ a: 'editBot', pid: id, name: 'Mine now' }); await B.until(() => B.errors.length); assert.match(B.errors.pop(), /host/i);
+  A.act({ a: 'editBot', pid: B.pid, name: 'Not Ivy' }); await A.until(() => A.errors.length); assert.match(A.errors.pop(), /computer/); A.act({ a: 'editBot', pid: id, deck: { name: 'Nothing', cards: [] } }); await A.until(() => A.errors.length); assert.match(A.errors.pop(), /no cards/); assert.equal(A.view.players[id].name, 'Big Osric'); A.ws.close(); B.ws.close();
+});
+test('every official deck is one Commander allows: 100 cards, a commander, and one of each apart from basic lands', async () => {
+  const { bundled, initPrecons, precon } = await import('../server/precons.js'), box = await bundled(), many = /any number of cards named|up to \w+ cards named/i, odd = []; await initPrecons(dir, box); const ids = Object.keys(box.decks); assert.ok(ids.length > 150);
+  for (const id of ids) { const { cards } = await precon(id), n = {}; let sum = 0; for (const c of cards) { const def = box.cards[c.id]; sum += c.q; if (!/^Basic/.test(def.faces?.[0]?.type || def.type || '') && !many.test(JSON.stringify(def))) n[c.name] = (n[c.name] || 0) + c.q; } if (sum !== 100 || !cards.some(c => c.commander) || Object.values(n).some(q => q > 1)) odd.push([id, sum, ...Object.entries(n).filter(([, q]) => q > 1)]); }
+  assert.deepEqual(odd, []);
+});
 test('nobody is sent what is in another hand or library', async () => {
   for (const p of P) { const v = p.view; for (const c of Object.values(v.cards)) if (c.zone === 'library' || (c.zone === 'hand' && c.owner !== p.pid)) assert.ok(c.hidden && !c.def, `${p.name} can see a ${c.zone} card`); for (const o of v.order) if (o !== p.pid) for (const i of v.players[o].zones.hand) assert.ok(!v.cards[i] || v.cards[i].hidden); assert.equal(typeof v.players[p.pid].zones.library, 'number'); }
   P.forEach(p => p.act({ a: 'keep', bottom: [] })); await Promise.all(P.map(p => p.until(() => p.view.turn.n === 1)));

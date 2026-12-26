@@ -21,7 +21,9 @@ async function load(id) {
   const d = await get(`decks/${id}.json`), line = (c, commander) => ({ q: c.count, id: c.identifiers?.scryfallId, name: c.name.split(' // ')[0], commander: commander || undefined });
   return (db.decks[id] = { name: d.name, year: +d.releaseDate.slice(0, 4), date: d.releaseDate, cards: [...d.commander.map(c => line(c, true)), ...d.mainBoard.map(c => line(c))] });
 }
-export async function precon(id) { if (!/^\w{3,90}$/.test(id)) throw new Error('Unknown deck.'); const had = !!db.decks[id], d = await load(id); if (!had) save(); return d; }
+// Upgrades Unleashed was printed with a second Mossfire Valley where a basic land should be, which Commander doesn't allow. The spare is a Mountain here.
+const legal = (id, d) => { if (id !== 'UpgradesUnleashed_NEC') return d; const two = d.cards.find(c => c.name === 'Mossfire Valley' && c.q === 2), land = d.cards.find(c => c.name === 'Mountain'); return two && land ? { ...d, cards: d.cards.map(c => (c === two ? { ...c, q: 1 } : c === land ? { ...c, q: c.q + 1 } : c)) } : d; };
+export async function precon(id) { if (!/^\w{3,90}$/.test(id)) throw new Error('Unknown deck.'); const had = !!db.decks[id], d = await load(id); if (!had) save(); return legal(id, d); }
 // Every released one, newest first. Reprints of a whole deck and foil editions are left out.
 export function preconList() {
   if (db.list.length && Date.now() - db.t < 3 * DAY) return Promise.resolve(db.list);

@@ -73,6 +73,7 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - The view button, or V on a keyboard, switches between **Seated** (low, with your cards in front of you), **Normal** and **Overhead**.
 - The life counter in the middle opens life totals and commander damage.
 - Hold a card on the table to read it. Drag to move around and pinch to zoom.
+- Tap a computer player before the game to rename it and choose its deck: any official one, any of yours, or **Surprise me** for a different official deck every game. Names and decks are remembered on your device.
 - Empty seats can be filled with computer opponents. The menu sets their speed: **Step by step** waits for you to press **Next** after each thing they do, then **Slow**, **Normal** and **Fast**. In a game with the rules on, each person has their own speed. Otherwise the host's counts for the table.
 - The table says what happens as it happens: who proliferates, which creature got counters, tokens, poison, extra turns, countered spells and more. An announcer calls out the main ones. Both can be turned off in the menu.
 - **What happened so far** in the menu lists everything by turn, with the cards. After a busy round, **What did I miss?** offers the same thing.

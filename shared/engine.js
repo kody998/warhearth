@@ -304,6 +304,12 @@ const A = {
     if (a.life != null) s.settings.life = int(a.life, 1, 999, 40);
     for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
   },
+  // The host names the computer players and hands them their decks.
+  editBot(s, p, a) {
+    const b = s.players[a.pid]; if (s.host !== p.id) return 'Only the host can change a computer player.'; if (!b?.bot) return 'That seat isn’t a computer player.'; if (s.status !== 'lobby') return 'Computer players can be changed between games.';
+    const n = a.name != null && str(a.name, 24), d = a.deck && cleanDeck(a.deck); if (n && Object.values(s.players).some(q => q !== b && q.name.toLowerCase() === n.toLowerCase())) return `Someone at the table is already called ${n}.`; if (a.deck && !d?.size) return 'That deck has no cards.';
+    if (n) b.name = n; if (d) { b.deck = d; log(s, `picked the deck “${d.name}”`, b.id); } b.ready = !!b.deck;
+  },
   kick(s, p, a) {
     if (s.host !== p.id || a.pid === p.id) return 'Only the host can do that.';
     if (s.status !== 'lobby') return 'You can only remove players before the game starts.';
@@ -594,9 +600,9 @@ export function rolling(s, now = Date.now()) {
   if (won) { const i = s.order.indexOf(won); s.order = [...s.order.slice(i), ...s.order.slice(0, i)]; s.turn.active = won; deal(s, ev); flow(s, ev); news = []; } return ev.length ? ev : null;
 }
 
-const LOBBY = new Set(['profile', 'setDeck', 'ready', 'settings', 'kick', 'start', 'toLobby', 'chat', 'roll']);
+const LOBBY = new Set(['profile', 'setDeck', 'editBot', 'ready', 'settings', 'kick', 'start', 'toLobby', 'chat', 'roll']);
 const ANY_TIME = new Set(['chat', 'roll', 'ping', 'profile', 'settings', 'toLobby']);
-const NO_UNDO = new Set(['tray', 'throw', 'chat', 'roll', 'ping', 'profile', 'settings', 'peek', 'fx', 'hold', 'setDeck', 'ready', 'kick', 'start', 'toLobby']);
+const NO_UNDO = new Set(['tray', 'throw', 'chat', 'roll', 'ping', 'profile', 'settings', 'peek', 'fx', 'hold', 'setDeck', 'editBot', 'ready', 'kick', 'start', 'toLobby']);
 
 export function act(s, pid, a, hist) {
   const ev = [], p = s.players[pid];

@@ -2,6 +2,11 @@
 import { numericPT, faceOf } from './engine.js';
 import { quickActions } from './cardtext.js';
 import { whyNot, read, has, choosing } from './rules.js';
+// What computer players are called until somebody renames them, and more to draw from.
+export const RIVALS = ['Bramble', 'Old Tallow', 'Pim', 'Sorrel', 'Gant'];
+const MORE = ['Mordecai', 'Hexley', 'Vesper', 'Grizzlewick', 'Sable', 'Moth', 'Thistle', 'Crookfinger', 'Lady Ash', 'Fenwick', 'Old Nan', 'Barnaby Rune', 'Nettle', 'Quill', 'Rasp', 'Inkwell', 'Dregs', 'Marrow', 'Zephyrine', 'Tobias Hex', 'Wormwood', 'Coin-Eye', 'Ember Lil', 'Big Osric', 'Saint Mold', 'Ravenna', 'Jasper Vane', 'Mama Bones', 'Professor Gloom', 'Little Doom', 'Ulric', 'Belladonna', 'Fizzbane', 'Snickett', 'The Accountant'];
+export const botName = (used, want) => { const t = new Set(used.map(n => n.toLowerCase())), free = n => n && !t.has(n.toLowerCase()); want = String(want || '').trim().slice(0, 24); return free(want) ? want : RIVALS.find(free) || MORE.find(free) || 'Rival'; };
+export const newName = used => { const t = new Set(used.map(n => n.toLowerCase())); return pick([...RIVALS, ...MORE].filter(n => !t.has(n.toLowerCase()))); };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 // Returns the next action for the bot, or null when it has nothing to do right now.
 export function botMove(s, id, mem) {
