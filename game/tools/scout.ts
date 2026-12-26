@@ -4,7 +4,7 @@ import { Match } from '../src/sim/match';
 import { TICK } from '../src/sim/world';
 import { hero, heroOptions } from '../dev/hero';
 const [from, to, id, win] = process.argv.slice(2).map(Number);
-await Match.load();
+await Match.load(heroOptions(0).map);
 const out: { score: number; line: string }[] = [];
 for (let seed = from; seed <= to; seed++) {
   const m = new Match(heroOptions(seed), false),

@@ -10,6 +10,7 @@ export const heroOptions = (seed: number): MatchOptions => ({
   playerTeam: 0,
   teamSize: 6,
   warmup: 1,
+  map: 'corrow',
 });
 export function hero(m: Match, id: number) {
   const b = m.bots.find((x) => x.s.id === id)!;

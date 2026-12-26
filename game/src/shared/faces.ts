@@ -111,6 +111,12 @@ export function facesOf(map: MapData): { faces: Face[]; width: number; height: n
       if (w < 0.004 || h < 0.004) return;
       const uo = straight ? (O.x * U.x + O.y * U.y + O.z * U.z) / w : (bi * 0.37) % 3,
         vo = straight ? (O.x * V.x + O.y * V.y + O.z * V.z) / h : (bi * 0.61) % 2;
+      // Trim is built flush with the wall it dresses; stand it a hair proud so the two never flicker through each other.
+      if (b.ghost) {
+        O.x += N.x * 0.004;
+        O.y += N.y * 0.004;
+        O.z += N.z * 0.004;
+      }
       faces.push({ mat: b.mat, o: O, u: U, v: V, n: N, w, h, uo, vo, box: bi, lm: null });
     });
   });

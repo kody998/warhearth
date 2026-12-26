@@ -1,6 +1,6 @@
 # Slagline
 
-A first-person military shooter that runs in a desktop browser. Two sides of six fight over Brennick Yard, a dead steelworks. Bots fill every other slot, so you can play alone.
+A first-person military shooter that runs in a desktop browser. Two sides fight over three small original maps in eleven modes. Bots fill every other slot, so you can play alone.
 
 ## Play
 
@@ -21,6 +21,7 @@ Use a desktop version of Chrome or Edge. WebGPU is used where it works and WebGL
 | Reload | R | □ |
 | Switch weapon | Q, wheel, 1, 2 | △ |
 | Strike | V | R3 or R1 |
+| Plant, defuse (hold) | F | □ |
 | Hold breath (scoped) | Left Shift | L3 or L1 |
 | Scoreboard | Tab | Touchpad |
 
@@ -29,6 +30,30 @@ Everything can be rebound in Settings.
 ### Controller
 
 Plug in or pair a DualSense and press any button. Vibration works in Chrome and Edge without setup. For adaptive triggers, open Settings, Controller, and choose **Connect DualSense**; the browser asks once for permission.
+
+## Maps
+
+- **Corrow Close**: a cul-de-sac cleared in a hurry. Five buildings round a turning circle with a brick well house on the green.
+- **Tallow Lock**: a drained canal lock, with quays above and the chamber below.
+- **Brennick Yard**: a dead steelworks, the largest of the three.
+
+## Modes
+
+| | |
+|---|---|
+| Team Deathmatch | First side to the kill limit |
+| Search and Destroy | One life a round. Plant the charge at A or B, or stop it; sides swap |
+| Free-for-All | Everyone for themselves |
+| Strongpoints | Hold three points |
+| Moving Ground | One zone that moves |
+| Salvage | Pick up what the dead drop to score the kill |
+| Fuel Run | Carry the other side's can home |
+| No Returns | One life a round, no objective |
+| Arms Ladder | A new weapon with every kill |
+| One Round | One bullet; a kill earns the next |
+| Long Watch | Sniper rifles only |
+
+Enemy and team-mate skill are set separately on the deploy screen: Recruit, Regular, Veteran, Elite or Merciless. Match size, limits and hard rules are there too.
 
 ## Weapons
 
@@ -40,11 +65,12 @@ Plug in or pair a DualSense and press any button. Vibration works in Chrome and 
 
 - `src/sim`: the whole game as plain TypeScript with no rendering. It advances in fixed 120 Hz steps, takes one command per player per step and is deterministic for a given seed, so a server can run the same code.
 - `src/client`: input, picture, sound, haptics and menus. It only reads the simulation and reacts to its events.
+- Picture: Three.js on its WebGPU renderer, with WebGL2 as the fallback. Physical materials (clearcoat, sheen, water film), HDRI reflections through `PMREMGenerator`, rotating soft PCF shadows, GTAO, temporal AA, bloom and an ACES filmic grade. Low drops the costly parts.
 - `tools`: asset build (glTF with Meshopt and KTX2), the path-traced light bake, the sound and music builders.
 
 ```sh
 npm test                 # simulation, bots, controller output, settings
-npm run bake -- 144      # re-bake light after changing the map (samples per texel, about 13 minutes on 4 cores)
+npm run bake -- corrow 64   # re-bake one map's light after changing it (map, samples per texel; 5 to 13 minutes on 4 cores)
 ```
 
 `tools/clip.cjs` records footage offline, one exact frame at a time, with its sound mixed separately. `tools/scout.ts` searches seeded matches for stretches worth recording.
