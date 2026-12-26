@@ -26,7 +26,7 @@ The game can live on the internet, so nobody's Mac has to stay on. Railway is th
 2. Choose New Project, then Deploy from GitHub repo, and pick this repository. `railway.json` and the `Dockerfile` fill in every setting.
 3. When it says the deploy succeeded, open the service's Settings, find Networking, and press **Generate Domain**. That address is your permanent link.
 
-A new Railway account starts with a 30-day trial. After that, choose the Free plan on its Plans page, then press Redeploy. Free costs nothing, needs no card, and includes $5 of usage a month. It gives the game 512 MB of memory and one processor, which is enough for one enforced table at a time, up to six players, with little to spare. The Hobby plan, $5 a month, allows several tables at once and bigger, longer games.
+A new Railway account starts with a 30-day trial. After that, choose the Free plan on its Plans page, then press Redeploy. Free costs nothing, needs no card, and includes $5 of usage a month. It gives the game 512 MB of memory and one processor, which is enough for one enforced table at a time, up to six players, with little to spare. The Hobby plan, $5 a month, has room for up to eight enforced tables at once, and for bigger, longer games. After changing plans, press Redeploy (or push a commit) so the game sees the new memory. `/api/health` shows how many tables fit.
 
 The server sleeps 5 to 10 minutes after everyone leaves and wakes on the next visit, which may show an error page for a few seconds first. An open table keeps it awake.
 
