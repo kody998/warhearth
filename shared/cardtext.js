@@ -47,7 +47,7 @@ export function quickActions(def, face = 0, defs = {}) {
   if ((m = low.match(/surveil (\d+)/))) add(`Surveil ${m[1]}`, 'eye', { act: { a: 'peek', mode: 'surveil', n: +m[1] } });
   if ((m = low.match(re(`look at the top ${W} cards`)))) add(`Look at top ${n(m[1])}`, 'eye', { act: { a: 'peek', mode: 'look', n: n(m[1]) } });
   if ((m = low.match(re(`mills? ${W} cards?`)))) add(`Mill ${n(m[1])}`, 'mill', { act: { a: 'mill', n: n(m[1]) } });
-  if (/search your library/.test(low)) add('Search library', 'search', { act: { a: 'peek', mode: 'search' } });
+  if (/search your library/.test(low)) add('Search library', 'search', { act: { a: 'peek', mode: 'search' } }); else if (/\bshuffles? (your|their|his or her|all|the|each|it|them|this|those)\b/.test(low) && !/owners? shuffles?/.test(low)) add('Shuffle your deck', 'shuffle', { act: { a: 'shuffle' } });
   if (/proliferate/.test(low)) add('Proliferate', 'up', { act: { a: 'proliferate' } });
   if (/become the monarch/.test(low)) add('Become the monarch', 'crown', { act: { a: 'crown', kind: 'monarch' } });
   if (/take the initiative/.test(low)) add('Take the initiative', 'crown', { act: { a: 'crown', kind: 'initiative' } });
