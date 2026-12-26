@@ -209,9 +209,18 @@ export class Viewmodel {
           d.lift = 0.8;
           if (hole) {
             const { positionView, length, vec2 } = S;
-            d.maskNode = length(
+            let keep: N = length(
               vec2(positionView.x, positionView.y).div(positionView.z.negate()).sub(this.hole.xy),
             ).greaterThan(this.hole.z);
+            // The sight model carries a glowing card of its own inside the tube. We draw our own mark, so it goes.
+            if (src.emissiveMap) {
+              const { texture, uv, max } = S,
+                e = texture(src.emissiveMap, uv());
+              keep = keep.and(max(e.r, max(e.g, e.b)).lessThan(0.25));
+              d.emissiveMap = null;
+              d.emissive.setRGB(0, 0, 0);
+            }
+            d.maskNode = keep;
           }
         }
         m.material = d;
