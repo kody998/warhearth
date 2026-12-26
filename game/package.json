@@ -9,9 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
-    "test:sim": "vitest run",
     "assets:fetch": "node tools/fetch-assets.mjs",
-    "assets:build": "node tools/build-assets.mjs"
+    "assets:build": "node tools/build-assets.mjs",
+    "bake": "rolldown tools/bake.ts --platform node --format esm --external three,three-mesh-bvh,sharp -o node_modules/.cache/bake.mjs && node node_modules/.cache/bake.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
