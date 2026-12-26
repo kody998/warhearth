@@ -363,3 +363,5 @@ html,.loading{background:#170e08}.loading .bar i{background:linear-gradient(#ffd
 .hc.can .cimg{translate:0 -7px}
 .cdn small{font:inherit;opacity:.8}
 @media(min-width:601px) and (min-height:481px){.chips:is([data-n="5"],[data-n="6"]){gap:10px}.chips:is([data-n="5"],[data-n="6"]) .chip{padding:5px 8px 6px 7px;column-gap:9px}.chips:is([data-n="5"],[data-n="6"]) .pface{width:42px;height:42px}.chips:is([data-n="5"],[data-n="6"]) .lf{width:36px;height:36px;font-size:20px}.chips:is([data-n="5"],[data-n="6"]) .lf.long{font-size:15px}.chips:is([data-n="5"],[data-n="6"]) .nm{font-size:16px}.chips:is([data-n="5"],[data-n="6"]) .cdn small{display:none}}
+.lifeset input[type=checkbox]{width:24px!important;height:24px;padding:0;flex:none}
+@media(max-width:600px){.lfoot{flex-wrap:wrap;row-gap:4px}.lfoot .btn.go{margin-left:auto}.lfoot .lifeset{margin-right:0}}
