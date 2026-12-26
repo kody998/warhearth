@@ -1,0 +1,131 @@
+# Credits
+
+Every third-party file in Slagline, with its author, source and license. Anything not listed here (code, map, weapon and faction names, sign art, interface, music, tracers and particle behaviour, light bake) was made for this game.
+
+Nothing here comes from a commercial game. Models credited to Sketchfab were downloaded from the public [Objaverse](https://huggingface.co/datasets/allenai/objaverse) mirror, because Sketchfab itself needs a login; author, license and link are the ones embedded in each file.
+
+## 3D models from Sketchfab (CC BY 4.0)
+
+License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). All were resized, re-exported with Meshopt and KTX2, and some were simplified. Further changes are noted.
+
+- [AR-15 style rifle](https://sketchfab.com/3d-models/ar-15-style-rifle-50d33435445e439c95e3b36e9d4bd798) by [Mateusz Woliński](https://sketchfab.com/jeandiz), CC BY 4.0. Carbine used for the Harrow KR-6. Third-party markings painted out, GPS unit removed, own name stamped on.
+- [Old Industrial Building](https://sketchfab.com/3d-models/old-industrial-building-0dafa7aaadfd4666bb4a32776c84b14e) by [Hrvoje Wächter](https://sketchfab.com/gazdahrco), CC BY 4.0.
+- [Chemical tank](https://sketchfab.com/3d-models/chemical-tank-63c001e74ff5402fbcf1338479c9c0c5) by [ixMkc1](https://sketchfab.com/ixMkc1), CC BY 4.0.
+- [Classic Shipping Container (Free/Gameready)](https://sketchfab.com/3d-models/classic-shipping-container-freegameready-772f4be391a245f699c54e6cf157c58d) by [Sebastian Webster](https://sketchfab.com/Sebastian.Hamish.Webster), CC BY 4.0. Company lettering painted out.
+- [Freight shipping container - Rusted](https://sketchfab.com/3d-models/freight-shipping-container-rusted-2b787d1a02174d0bbca9eac34eb3a486) by [Sousinho](https://sketchfab.com/sousinho), CC BY 4.0. Company lettering painted out.
+- [dumpster](https://sketchfab.com/3d-models/dumpster-989ea7f01b924859b3484ee27103e8d9) by [YJ_](https://sketchfab.com/YJ_), CC BY 4.0.
+- [Forklift Truck](https://sketchfab.com/3d-models/forklift-truck-060f3f8bc7de4e6ca2f348d414702e9d) by [louis-muir](https://sketchfab.com/louir-muir), CC BY 4.0.
+- [First Person arms](https://sketchfab.com/3d-models/first-person-arms-e3c42c05b22944e5839deb8e003f0987) by [DJMaesen](https://sketchfab.com/bumstrum), CC BY 4.0. First-person arms. Re-posed with new inverse kinematics.
+- [Freight train car](https://sketchfab.com/3d-models/freight-train-car-ca2084ce43a64a809be5ba0a0ec6cfa8) by [Вячеслав](https://sketchfab.com/fleshherbal), CC BY 4.0.
+- [Wooden Pallets](https://sketchfab.com/3d-models/wooden-pallets-dba5c00928cd400796d9f6fffdd724b3) by [Erroratten](https://sketchfab.com/erroratten), CC BY 4.0.
+- [Sandbags](https://sketchfab.com/3d-models/sandbags-8cda4370170746d393aa311a7c080c50) by [Evan](https://sketchfab.com/Evanz), CC BY 4.0.
+- [Russian Soldier](https://sketchfab.com/3d-models/russian-soldier-e9aa211b67264dc086af1d2f4d4e3d84) by [doctortex](https://sketchfab.com/doctortex), CC BY 4.0. Corvane Accord soldier. Re-animated, helmet and rifle fitted.
+- [Ukrainian Soldier](https://sketchfab.com/3d-models/ukrainian-soldier-94f74f6bdd994733a8a40c7ff088e12f) by [doctortex](https://sketchfab.com/doctortex), CC BY 4.0. Ostrik Front soldier. Re-animated, rifle fitted.
+- [Kamaz 5330](https://sketchfab.com/3d-models/kamaz-5330-e86a62f4b8c84e03b2c6e32c51474bc7) by [Brout](https://sketchfab.com/davidbroutian), CC BY 4.0.
+- [Ural 4320](https://sketchfab.com/3d-models/ural-4320-f953c51a5dbc4a15949f4dcc0905c4e8) by [Brout](https://sketchfab.com/davidbroutian), CC BY 4.0.
+
+## 3D models from Poly Haven (CC0)
+
+- [Bolt Action Rifle 7.62](https://polyhaven.com/a/bolt_action_rifle_7_62) by Mateusz Sadek, CC0. Used for the Longcoat 762.
+- [Service Pistol](https://polyhaven.com/a/service_pistol) by Mateusz Sadek, CC0. Used for the Stave P-9.
+- [Barrel_01](https://polyhaven.com/a/Barrel_01) by Jorge Camacho, CC0.
+- [Barrel 02](https://polyhaven.com/a/Barrel_02) by Jorge Camacho, CC0.
+- [Barrel 03](https://polyhaven.com/a/barrel_03) by Serhii Khromov, CC0.
+- [Concrete Road Barrier 02](https://polyhaven.com/a/concrete_road_barrier_02) by Amal Kumar, CC0.
+- [Wooden Military Crate](https://polyhaven.com/a/wooden_military_crate) by Prabhjinder Singh, CC0.
+- [Old Military Crate](https://polyhaven.com/a/old_military_crate) by Jack Mavar, CC0.
+- [Ammo Box](https://polyhaven.com/a/ammo_box) by DanKit, CC0.
+- [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01) by James Ray Cock, CC0.
+- [Wooden Crate 02](https://polyhaven.com/a/wooden_crate_02) by James Ray Cock, Jurita Burger, CC0.
+- [Old Tyre](https://polyhaven.com/a/old_tyre) by MP, CC0.
+- [Utility Box 01](https://polyhaven.com/a/utility_box_01) by James Ray Cock, CC0.
+- [Utility Box 02](https://polyhaven.com/a/utility_box_02) by James Ray Cock, CC0.
+- [Power Box 01](https://polyhaven.com/a/power_box_01) by Rico Cilliers, Yann Kervran, CC0.
+- [Rollershutter Door](https://polyhaven.com/a/rollershutter_door) by MP, CC0.
+- [Rollershutter Window 01](https://polyhaven.com/a/rollershutter_window_01) by MP, CC0.
+- [Covered Car](https://polyhaven.com/a/covered_car) by MP, CC0.
+- [Metal Trash Can](https://polyhaven.com/a/metal_trash_can) by GurJas Studios, CC0.
+- [Cement Bag](https://polyhaven.com/a/cement_bag) by PierreB3D, CC0.
+- [Portable Generator](https://polyhaven.com/a/portable_generator) by James Ray Cock, CC0.
+- [Hand Truck](https://polyhaven.com/a/hand_truck) by Mutanzom3D, CC0.
+- [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit) by Monsta3D, CC0.
+- [Propane Tank](https://polyhaven.com/a/propane_tank) by Slinc, CC0.
+- [Metal Tool Chest](https://polyhaven.com/a/metal_tool_chest) by Yann Kervran, John Hutcheson, CC0.
+- [Drill Press 01](https://polyhaven.com/a/drill_press_01) by Viktor, CC0.
+- [Overhead Crane](https://polyhaven.com/a/overhead_crane) by Timothy3D, CC0.
+- [Security Light](https://polyhaven.com/a/security_light) by Maximilian Schuster, CC0.
+- [Trashbag](https://polyhaven.com/a/trashbag) by Benny Weimer, CC0.
+- [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) by Rahul Chaudhary, CC0.
+- [Metal Jerrycan Green](https://polyhaven.com/a/metal_jerrycan_green) by Ulan Cabanilla, CC0.
+- [Weed Plant 02](https://polyhaven.com/a/weed_plant_02) by Rob Tuytel, Rico Cilliers, CC0.
+- [Rock 09](https://polyhaven.com/a/rock_09) by Jenelle van Heerden, CC0.
+
+## Materials and sky from Poly Haven (CC0)
+
+- [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, CC0.
+- [Concrete Debris](https://polyhaven.com/a/concrete_debris) by Amal Kumar, CC0.
+- [Factory Brick](https://polyhaven.com/a/factory_brick) by Rob Tuytel, CC0.
+- [Dirty Concrete](https://polyhaven.com/a/dirty_concrete) by Rob Tuytel, CC0.
+- [Concrete Floor Damaged 01](https://polyhaven.com/a/concrete_floor_damaged_01) by Rob Tuytel, CC0.
+- [Corrugated Iron 02](https://polyhaven.com/a/corrugated_iron_02) by Jenelle van Heerden, Sergej Majboroda, CC0.
+- [Brown Mud 03](https://polyhaven.com/a/brown_mud_03) by Rob Tuytel, CC0.
+- [Worn Plaster Wall](https://polyhaven.com/a/worn_plaster_wall) by Dimitrios Savva, CC0.
+- [Concrete Slab Wall 02](https://polyhaven.com/a/concrete_slab_wall_02) by Amal Kumar, CC0.
+- [Worn Corrugated Iron](https://polyhaven.com/a/worn_corrugated_iron) by Jenelle van Heerden, Dimitrios Savva, CC0.
+- [Rusty Metal 05](https://polyhaven.com/a/rusty_metal_05) by Amal Kumar, CC0.
+- [Metal Plate](https://polyhaven.com/a/metal_plate) by Rob Tuytel, CC0.
+- [Green Metal Rust](https://polyhaven.com/a/green_metal_rust) by Rob Tuytel, CC0.
+- [Wood Planks Dirt](https://polyhaven.com/a/wood_planks_dirt) by Rob Tuytel, CC0.
+- [Painted Metal Shutter](https://polyhaven.com/a/painted_metal_shutter) by Dario Barresi, Rico Cilliers, Charlotte Baglioni, CC0.
+- [Wasteland Clouds (Pure Sky)](https://polyhaven.com/a/wasteland_clouds_puresky) by Jarod Guest, Sergej Majboroda, CC0. Sky and ambient light.
+
+## Character animation (CC BY 4.0)
+
+- [100STYLE locomotion dataset](https://zenodo.org/records/8127870) by Ian Mason, Sebastian Starke and Taku Komura, CC BY 4.0. Run, walk and idle clips, retargeted, trimmed and looped. Aiming, reloading, crouching, sliding and deaths are procedural.
+
+## Gunshots (CC0)
+
+- [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, CC0. Field recordings of real rifles and pistols; layered, equalised and trimmed for all three weapons.
+
+## Other sounds and effect sprites from OpenGameArt (CC0)
+
+- [Particle Pack (80+ sprites)](https://opengameart.org/content/particle-pack-80-sprites) by Kenney, CC0. Smoke, muzzle flash and debris sprites.
+- [Smoke particle assets](https://opengameart.org/content/smoke-particle-assets) by Kenney, CC0. Smoke sprites.
+- [Bullet Decal](https://opengameart.org/content/bullet-decal) by musdasch, CC0. Bullet holes.
+- [Metal footsteps on concrete](https://opengameart.org/content/metal-footsteps-on-concrete) by Thimras, CC0.
+- [Footsteps Leather, Cloth, Armor](https://opengameart.org/content/footsteps-leather-cloth-armor) by HaelDB, CC0. Offered under CC0 or OGA-BY 3.0; used under CC0.
+- [Gun reload, lock or click sound](https://opengameart.org/content/gun-reload-lock-or-click-sound) by pauliuw, CC0.
+- [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo, CC0.
+- [Gun Reload Sound Effects](https://opengameart.org/content/gun-reload-sound-effects) by BMacZero, CC0.
+- [2 Gun Reloads](https://opengameart.org/content/2-gun-reloads) by StarNinjas, CC0.
+- [Handgun Reload Sound Effect](https://opengameart.org/content/handgun-reload-sound-effect) by zer0_sol, CC0.
+- [Factory ambiance](https://opengameart.org/content/factory-ambiance) by yd, CC0.
+- [Equipment Clicks II](https://opengameart.org/content/equipment-clicks-ii) by LFA, CC0.
+- [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck, CC0.
+- [Metal Impact Sounds](https://opengameart.org/content/metal-impact-sounds) by BMacZero, CC0.
+- [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) by rubberduck, CC0.
+- [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud) by TinyWorlds, CC0.
+- [42 Snow and Gravel Footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) by Corsica_S, CC0.
+- [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) by artisticdude, CC0.
+- [grunts of male death and pain](https://opengameart.org/content/grunts-male-death-and-pain) by thebardofblasphemy, CC0.
+- [15 vocal male strain/hurt/pain/jump sounds](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds) by qubodup, CC0.
+- [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) by NenadSimic, CC0.
+- [Park ambiences](https://opengameart.org/content/park-ambiences) by Thimras, CC0.
+- [Mild Wind Background Noise](https://opengameart.org/content/mild-wind-background-noise) by Bashar3A, CC0.
+- [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) by Fantozzi, CC0.
+- [Metal Interactions](https://opengameart.org/content/metal-interactions) by qubodup, CC0.
+- [Impact](https://opengameart.org/content/impact) by qubodup, CC0.
+
+## Fonts (SIL Open Font License 1.1)
+
+- [Big Shoulders Display](https://github.com/xotypeco/big_shoulders) by Patric King, OFL 1.1.
+- [Barlow and Barlow Condensed](https://github.com/jpt/barlow) by Jeremy Tribby, OFL 1.1.
+
+## Software
+
+- [three.js](https://threejs.org), MIT.
+- [Rapier](https://rapier.rs) by Dimforge, Apache 2.0.
+- [recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js) by Isaac Mason, MIT, wrapping [Recast](https://github.com/recastnavigation/recastnavigation) by Mikko Mononen, Zlib. Bot navigation.
+- [Basis Universal](https://github.com/BinomialLLC/basis_universal) transcoder by Binomial, Apache 2.0. KTX2 textures.
+- [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) by Garrett Johnson, MIT. Used by the light baker only.
+- [glTF Transform](https://gltf-transform.dev) by Don McCurdy, MIT, and [meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine, MIT. Asset build only.

@@ -22,7 +22,7 @@ if (isMainThread) {
   const pot = n => 2 ** Math.round(Math.log2(n));
   const enc = async (img, { size, kind, hq, alpha }) => {
     const m = await sharp(img).metadata(); const w = Math.min(size, pot(m.width)), h = Math.min(size, pot(m.height));
-    const im = sharp(img).resize(w, h, { fit: 'fill' }); if (!alpha) im.removeAlpha(); const png = await im.png({ compressionLevel: 1 }).toBuffer(); const nor = kind === 'normal', uastc = nor && size >= 1024;
+    const im = sharp(img).resize(w, h, { fit: 'fill' }); if (!alpha) im.removeAlpha(); const png = await im.png({ compressionLevel: 1 }).toBuffer(); const nor = kind === 'normal', uastc = nor && size >= 1024 && hq !== false;
     return Buffer.from(await encodeToKTX2(new Uint8Array(png), { isUASTC: uastc, isKTX2File: true, generateMipmap: true, isNormalMap: nor, isPerceptual: kind === 'color', isSetKTX2SRGBTransferFunc: kind === 'color', qualityLevel: kind === 'color' ? 190 : 170, compressionLevel: 1, needSupercompression: uastc, uastcLDRQualityLevel: 1, enableDebug: false, imageDecoder }));
   };
   const model = async (name, outFile) => {
@@ -30,6 +30,7 @@ if (isMainThread) {
     for (const m of r.listMaterials()) { if (c.opaque && !(c.blend || []).includes(m.getName())) m.setAlphaMode('OPAQUE'); if (!m.getOcclusionTexture() && c.src.startsWith('polyhaven') && m.getMetallicRoughnessTexture()) m.setOcclusionTexture(m.getMetallicRoughnessTexture()); }
     if (r.listExtensionsUsed().some(e => e.extensionName === 'KHR_materials_pbrSpecularGlossiness')) await d.transform(F.metalRough());
     for (const [m, file] of Object.entries(c.patch || {})) r.listMaterials().find(x => x.getName() === m).getBaseColorTexture().setImage(await sharp(path.join(root, 'tools/patches', file)).png().toBuffer()).setMimeType('image/png');
+    for (const [m, file] of Object.entries(c.patchNormal || {})) r.listMaterials().find(x => x.getName() === m).getNormalTexture().setImage(await sharp(path.join(root, 'tools/patches', file)).png().toBuffer()).setMimeType('image/png');
     for (const a of c.skinned ? [] : r.listAnimations()) a.dispose();
     if (!c.skinned) {
       // Bake world matrices, then regroup geometry into the named output nodes.
@@ -51,7 +52,7 @@ if (isMainThread) {
     }
     await d.transform(F.unpartition(), F.dedup({ propertyTypes: [PropertyType.TEXTURE, PropertyType.MATERIAL, PropertyType.ACCESSOR] }), F.prune({ keepLeaves: !!c.skinned, keepAttributes: false }), F.weld());
     if (c.ratio) await d.transform(F.simplify({ simplifier: MeshoptSimplifier, ratio: c.ratio, error: c.err || 0.004, lockBorder: false }));
-    let tex = 0; for (const t of r.listTextures()) { const slots = F.listTextureSlots(t); const kind = slots.some(s => /normal/i.test(s)) ? 'normal' : slots.some(s => /baseColor|emissive|diffuse/i.test(s)) ? 'color' : 'data'; const b = await enc(t.getImage(), { size: c.tex, kind, hq: c.hq, alpha: kind === 'color' && t.listParents().some(m => m.getAlphaMode && m.getAlphaMode() !== 'OPAQUE') }); t.setImage(b).setMimeType('image/ktx2'); tex += b.length; }
+    let tex = 0; for (const t of r.listTextures()) { const slots = F.listTextureSlots(t); const kind = slots.some(s => /normal/i.test(s)) ? 'normal' : slots.some(s => /baseColor|emissive|diffuse/i.test(s)) ? 'color' : 'data'; const b = await enc(t.getImage(), { size: kind === 'normal' ? Math.min(1024, c.tex) : c.tex, kind, hq: !!c.hq, alpha: kind === 'color' && t.listParents().some(m => m.getAlphaMode && m.getAlphaMode() !== 'OPAQUE') }); t.setImage(b).setMimeType('image/ktx2'); tex += b.length; }
     if (r.listTextures().length) d.createExtension(KHRTextureBasisu).setRequired(true);
     await d.transform(F.reorder({ encoder: MeshoptEncoder }), F.quantize({ quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 12 })); d.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
     let tris = 0; r.listMeshes().forEach(m => m.listPrimitives().forEach(p => tris += p.getIndices().getCount() / 3)); await io.write(outFile, d);
