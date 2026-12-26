@@ -1,5 +1,5 @@
 import { init, NavMeshQuery, type NavMesh } from '@recast-navigation/core'; import { generateSoloNavMesh } from '@recast-navigation/generators';
-import { quat, type Solid } from './collision'; import { type V3, v3, dist } from './math';
+import { quat } from './collision-math'; import type { Solid } from './solids'; import { type V3, v3, dist } from './math';
 const EXT = { x: 1.2, y: 1.4, z: 1.2 };
 /** Turns the collision solids into a triangle soup, so bots walk on exactly what the physics stands on. */
 function soup(solids: Solid[]) {
