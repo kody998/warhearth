@@ -185,6 +185,7 @@ export class Viewmodel {
   private sprint = 0;
   private slide = 0;
   private flashT = 9;
+  private flashS = 1;
   flash!: THREE.Group;
   muzzle = V();
   eject = V();
@@ -338,7 +339,7 @@ export class Viewmodel {
     f.children.forEach((c, i) => (c.visible = i === ((Math.random() * 4) | 0)));
     if (!f.children.some((c) => c.visible)) f.children[0].visible = true;
     f.rotation.z = Math.random() * 6.28;
-    f.scale.setScalar(SPEC[w].flash * (0.8 + Math.random() * 0.5));
+    this.flashS = SPEC[w].flash * (0.8 + Math.random() * 0.5);
   }
   land(v: number) {
     this.dip.v -= clamp(v * 0.09, 0.2, 0.9);
@@ -763,6 +764,7 @@ export class Viewmodel {
     this.eject.set(...(sp.eject as [number, number, number])).applyMatrix4(M);
     this.flash.position.copy(this.muzzle);
     this.flash.position.z -= 0.03;
+    this.flash.scale.setScalar(this.flashS * lerp(1, 0.46, f.ads)); // smaller through the sight, so the target stays in view
     this.flash.visible = this.flashT < 0.034 && !this.hide;
     this.rig.visible = !this.hide;
   }

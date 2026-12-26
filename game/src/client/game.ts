@@ -221,6 +221,11 @@ export class Game {
       const l = I.look(dt, me, w, me.def.zoom);
       this.look.x = damp(this.look.x, l.x * Math.min(3, 0.0166 / Math.max(dt, 0.001)) * 0.05, 22, dt);
       this.look.y = damp(this.look.y, l.y * Math.min(3, 0.0166 / Math.max(dt, 0.001)) * 0.05, 22, dt);
+    } else if (!I && this.eyes >= 0) {
+      const a = this.a[me.id],
+        b = this.b[me.id];
+      this.look.x = damp(this.look.x, (-wrap(b.yaw - a.yaw) / TICK / 60 / 0.0011) * 0.05, 22, dt);
+      this.look.y = damp(this.look.y, (-(b.pitch - a.pitch) / TICK / 60 / 0.0011) * 0.05, 22, dt);
     }
     this.acc += Math.min(dt, 0.1);
     let n = 0;
@@ -240,8 +245,10 @@ export class Game {
         const f = w.foldRecoil(me);
         I.pitch += f;
       }
+      if (this.au) this.au.lag = (n - 1) * TICK;
       this.events(w.drain());
     }
+    if (this.au) this.au.lag = 0;
     if (n) I?.endFrame();
     this.present(dt, this.acc / TICK);
   }
@@ -624,7 +631,7 @@ export class Game {
       far = c.clone().addScaledVector(fw, (ahead ? ahead.t : 14) * 0.85),
       A0 = st.level.baked.ambient(c),
       A1 = st.level.baked.ambient(far),
-      amb = Math.sqrt((A0 + 0.01) * (A1 + 0.01)),
+      amb = Math.pow(A0 + 0.01, 0.68) * Math.pow(A1 + 0.01, 0.32),
       want = clamp(1.02 / Math.pow(amb + 0.08, 0.6), 0.55, 3.1) * Game.gain;
     this.expo = this.time < 0.2 ? want : damp(this.expo, want, want > this.expo ? 1.4 : 2.6, dt);
     const post = st.post;

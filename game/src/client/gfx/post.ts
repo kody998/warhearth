@@ -185,7 +185,8 @@ export class Post {
       if (glow) c = c.add(glow.rgb);
       c = agxToneMapping(c, u.exposure).toVar();
       const pre = luminance(c);
-      c = pow(max(c, 0), vec3(1.27)).mul(1.13);
+      // Full contrast in the light, less in the shadows, so a dark room stays readable against a bright door.
+      c = pow(max(c, 0), vec3(mix(float(1.03), float(1.27), smoothstep(0, 0.24, pre)))).mul(1.13);
       c = mix(vec3(luminance(c)), c, float(1.24));
       c = mix(c, c.mul(vec3(0.9, 1.0, 1.07)), smoothstep(0.4, 0.02, pre).mul(0.75));
       c = mix(c, c.mul(vec3(1.05, 1.0, 0.92)), smoothstep(0.35, 0.95, pre).mul(0.7));
@@ -194,7 +195,6 @@ export class Post {
         n = fract(sin(dot(screenCoordinate.xy.add(fract(time).mul(97)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(
           0.5,
         );
-      c = c.add(n.mul(0.012).mul(l.oneMinus().mul(0.8).add(0.2)));
       const edge = smoothstep(0.16, 0.95, r2);
       c = mix(c, vec3(l).mul(vec3(1.0, 0.84, 0.82)), u.low.mul(0.7));
       c = mix(
@@ -204,7 +204,8 @@ export class Post {
           .add(vec3(0.06, 0.003, 0.002)),
         edge.mul(u.hurt.mul(0.9).add(u.low.mul(0.5)).clamp(0, 0.95)),
       );
-      return vec4(sRGBTransferOETF(clamp(c, 0, 1)).mul(u.fade), 1);
+      const s = sRGBTransferOETF(clamp(c, 0, 1)) as N;
+      return vec4(s.add(n.mul(0.022).mul(l.oneMinus())).mul(u.fade), 1);
     })();
     P.outputColorTransform = false;
     P.outputNode = o.taa ? graded : fxaa(graded);

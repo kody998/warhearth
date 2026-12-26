@@ -44,8 +44,10 @@ Plug in or pair a DualSense and press any button. Vibration works in Chrome and 
 
 ```sh
 npm test                 # simulation, bots, controller output, settings
-npm run bake -- 144      # re-bake light after changing the map (samples per texel)
+npm run bake -- 144      # re-bake light after changing the map (samples per texel, about 13 minutes on 4 cores)
 ```
+
+`tools/clip.cjs` records footage offline, one exact frame at a time, with its sound mixed separately. `tools/scout.ts` searches seeded matches for stretches worth recording.
 
 `public/assets` holds everything the game needs. The raw downloads are not in the repository; `npm run assets:fetch` gets the ones that need no login.
 

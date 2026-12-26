@@ -104,6 +104,8 @@ export class Bot {
   private think = 0;
   private yaw = 0;
   private pitch = 0;
+  private spinY = 0;
+  private spinP = 0;
   private errY = 0;
   private errP = 0;
   private err = 1;
@@ -723,13 +725,16 @@ export class Bot {
         }
       }
     } else this.stuck = 0;
-    // Turn like a wrist: fast far away, soft on arrival.
+    // Turn like a wrist: it takes a moment to get going, is fast far away, and lands softly.
     const dy = wrap(wantYaw - this.yaw),
       dp = wantPitch - this.pitch,
-      rate = turn * TICK,
-      ease = 1 - Math.exp(-turn * 2.1 * TICK);
-    this.yaw = wrap(this.yaw + clamp(dy * ease, -rate * 1.4, rate * 1.4));
-    this.pitch = clamp(this.pitch + clamp(dp * ease, -rate, rate), -1.4, 1.4);
+      top = turn * 1.4,
+      gain = turn * 2.1,
+      grip = 1 - Math.exp(-TICK / 0.02);
+    this.spinY += (clamp(dy * gain, -top, top) - this.spinY) * grip;
+    this.spinP += (clamp(dp * gain, -turn, turn) - this.spinP) * grip;
+    this.yaw = wrap(this.yaw + this.spinY * TICK);
+    this.pitch = clamp(this.pitch + this.spinP * TICK, -1.4, 1.4);
     c.yaw = this.yaw;
     c.pitch = this.pitch;
     const l = Math.hypot(mx, mz);
