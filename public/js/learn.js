@@ -12,7 +12,7 @@ const coarse = () => matchMedia('(pointer:coarse)').matches, small = () => match
 // Every spoken line is a file named after its words, so a line and its recording can't drift apart.
 export const lineKey = t => { let a = 0x811c9dc5; for (const c of t) a = Math.imul(a ^ c.codePointAt(0), 16777619) >>> 0; return a.toString(36); };
 // The parts of a card, with where each one sits on it.
-export const PARTS = [['Name', 'What to call it.', 8, 5.6], ['Cost', 'The mana you pay to cast it.', 90, 5.6], ['Type', 'What kind of card it is.', 8, 59.5], ['Text', 'What it does.', 8, 68], ['Power and toughness', 'How hard it hits, and how much damage kills it. Only creatures have these.', 79, 92.5]];
+export const PARTS = [['Name', 'What to call it.', 54, 5.6], ['Cost', 'The mana you pay to cast it.', 75, 5.6], ['Type', 'What kind of card it is.', 62, 59.5], ['Text', 'What it does.', 47, 68.5], ['Power and toughness', 'How hard it hits, and how much damage kills it. Only creatures have these.', 69, 92.5]];
 
 export async function learn(app, from = 0) {
   audio.unlock(); if (app.net) return; let defs; try { defs = await fetch('assets/learn/cards.json').then(r => r.json()); } catch { return; } const mat = await app.mat(); if (app.net) return;
