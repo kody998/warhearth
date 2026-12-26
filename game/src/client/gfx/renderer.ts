@@ -4,16 +4,21 @@ export interface Preset {
   pixel: number;
   shadow: number;
   aniso: number;
-  ao: boolean;
+  /** Ambient-occlusion samples per pixel, 0 for none. */
+  ao: number;
+  /** Depth samples in each sun-shadow lookup. */
+  soft: number;
+  /** Clearcoat, sheen and water films. */
+  rich: boolean;
   taa: boolean;
   bloom: boolean;
   rays: number;
   fx: number;
 }
 export const PRESETS: Record<Quality, Preset> = {
-  low: { pixel: 0.75, shadow: 2048, aniso: 2, ao: false, taa: false, bloom: false, rays: 0, fx: 0.5 },
-  medium: { pixel: 1, shadow: 4096, aniso: 4, ao: true, taa: true, bloom: true, rays: 6, fx: 0.8 },
-  high: { pixel: 1, shadow: 4096, aniso: 8, ao: true, taa: true, bloom: true, rays: 14, fx: 1 },
+  low: { pixel: 0.75, shadow: 2048, aniso: 2, ao: 0, soft: 5, rich: false, taa: false, bloom: false, rays: 0, fx: 0.5 },
+  medium: { pixel: 1, shadow: 4096, aniso: 4, ao: 8, soft: 8, rich: true, taa: true, bloom: true, rays: 6, fx: 0.8 },
+  high: { pixel: 1, shadow: 4096, aniso: 8, ao: 14, soft: 14, rich: true, taa: true, bloom: true, rays: 14, fx: 1 },
 };
 /** WebGPU when the browser has a working adapter, otherwise the same renderer on WebGL2. */
 export async function createRenderer(canvas: HTMLCanvasElement, forceGL: boolean) {
@@ -44,6 +49,7 @@ export async function createRenderer(canvas: HTMLCanvasElement, forceGL: boolean
   }
   r.shadowMap.enabled = true;
   r.shadowMap.type = THREE.PCFShadowMap;
+  // ACES filmic tone mapping runs at the end of the post chain, after bloom, so the renderer itself applies none.
   r.toneMapping = THREE.NoToneMapping;
   const name = (r.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2';
   return { r, api: name as 'WebGPU' | 'WebGL2' };

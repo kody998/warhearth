@@ -12,7 +12,7 @@ export class Assets {
   total = 0;
   onProgress = (_d: number, _t: number, _n: string) => {};
   constructor(
-    r: THREE.WebGPURenderer,
+    readonly r: THREE.WebGPURenderer,
     private aniso: number,
   ) {
     this.ktx = new KTX2Loader().setTranscoderPath(BASE + 'basis/').detectSupport(r as never);

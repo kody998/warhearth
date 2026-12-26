@@ -206,6 +206,7 @@ export class Viewmodel {
         if (!d) {
           conv.set(src, (d = LitMaterial.from(src)));
           d.probeOffset = 0.05;
+          d.lift = 0.8;
           if (hole) {
             const { positionView, length, vec2 } = S;
             d.maskNode = length(

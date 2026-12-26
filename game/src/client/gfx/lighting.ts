@@ -3,6 +3,10 @@ import { S, type N } from './tsl';
 import { PROBES } from '../../shared/faces';
 import type { V3 } from '../../sim/math';
 const {
+  length,
+  min,
+  pow,
+  transformNormalToView,
   Fn,
   texture,
   texture3D,
@@ -100,7 +104,15 @@ export class Baked {
         .div(vec3(q.nx, q.ny, q.nz));
     const ch = (t: THREE.Data3DTexture) => {
       const s = texture3D(t, uvw).toVar();
-      return max(s.x.mul(0.25).add(dot(s.yzw, n).mul(0.5)), s.x.mul(0.05));
+      // Non-linear L1 reconstruction: the side facing away from the light keeps the bounce it would really get.
+      const mean = max(s.x.mul(0.25), 1e-5),
+        v = s.yzw.mul(0.25),
+        l = max(length(v), 1e-6),
+        k = min(l.div(mean), 0.92).toVar(),
+        a = k.oneMinus().div(k.add(1)),
+        q = clamp(dot(v.div(l), n).mul(0.5).add(0.5), 0, 1),
+        e = k.mul(2).add(1);
+      return mean.mul(a.add(a.oneMinus().mul(e.add(1)).mul(pow(q, e))));
     };
     return vec3(ch(this.probes[0]), ch(this.probes[1]), ch(this.probes[2]));
   }
@@ -131,11 +143,44 @@ class OccludedEnv extends (THREE as N).EnvironmentNode {
   setup(b: N) {
     super.setup(b);
     b.context.radiance.mulAssign(this.occ);
+    b.context.lightingModel.clearcoatRadiance?.mulAssign(this.occ);
     b.context.iblIrradiance.assign(vec3(0));
   }
 }
-/** Standard PBR lit by the bake: indirect diffuse from lightmap or probes, sky reflections dimmed where the sky is hidden. */
-export class LitMaterial extends THREE.MeshStandardNodeMaterial {
+type Finish = Partial<
+  Pick<
+    THREE.MeshPhysicalNodeMaterial,
+    | 'clearcoat'
+    | 'clearcoatRoughness'
+    | 'sheen'
+    | 'sheenRoughness'
+    | 'iridescence'
+    | 'iridescenceIOR'
+    | 'anisotropy'
+    | 'specularIntensity'
+    | 'ior'
+  >
+> & { sheenTint?: [number, number, number] };
+/** What each real surface has on top of its base colour: lacquer, gun oil, cloth nap, coated glass. Matched on material name. */
+const FINISH: [RegExp, Finish][] = [
+  [/accesories_glass/, { clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 0.5, iridescenceIOR: 1.7, ior: 1.52 }],
+  [/_glass|^Glasses|_windows/, { clearcoat: 1, clearcoatRoughness: 0.04, ior: 1.52 }],
+  [/^bolt_action_rifle_7_62$/, { clearcoat: 0.55, clearcoatRoughness: 0.32 }],
+  [/^ar15_1|^service_pistol|7_62_accesories$/, { clearcoat: 0.3, clearcoatRoughness: 0.4 }],
+  [/^ar_15_2/, { clearcoat: 0.12, clearcoatRoughness: 0.55 }],
+  [/^PackedMaterial/, { sheen: 0.55, sheenRoughness: 0.62, sheenTint: [0.42, 0.4, 0.34] }],
+  [/^arms$/, { sheen: 0.25, sheenRoughness: 0.5, sheenTint: [0.3, 0.32, 0.36] }],
+  [/^covered_car|^sofa/, { sheen: 0.6, sheenRoughness: 0.55, sheenTint: [0.36, 0.36, 0.36] }],
+  [/^Sandbags|^cement_bag/, { sheen: 0.35, sheenRoughness: 0.8, sheenTint: [0.4, 0.36, 0.28] }],
+  [/^trashbag/, { clearcoat: 0.6, clearcoatRoughness: 0.28 }],
+  [
+    /^hull|^Ural|forklift_body|^portable_generator$|^metal_tool_chest|^propane|^Barrel_0/,
+    { clearcoat: 0.4, clearcoatRoughness: 0.35 },
+  ],
+  [/^garden_gnome|^painted_wooden/, { clearcoat: 0.35, clearcoatRoughness: 0.3 }],
+];
+/** Physical PBR lit by the bake: indirect diffuse from lightmap or probes, sky reflections dimmed where the sky is hidden. */
+export class LitMaterial extends THREE.MeshPhysicalNodeMaterial {
   static get type() {
     return 'LitMaterial';
   }
@@ -149,6 +194,7 @@ export class LitMaterial extends THREE.MeshStandardNodeMaterial {
       const g = normalWorldGeometry,
         n = normalWorld;
       const E = baked.probe(positionWorld.add(g.mul(this.probeOffset)), n).toVar();
+      if (this.lift) E.addAssign(vec3(1, 0.97, 0.92).mul(LitMaterial.fill.mul(this.lift).mul(n.y.mul(0.35).add(0.65))));
       if (this.lightmapped) {
         const G = baked.probe(positionWorld.add(g.mul(this.probeOffset)), g),
           l = texture(baked.lightmap, attribute('lmuv', 'vec2')).rgb;
@@ -168,9 +214,56 @@ export class LitMaterial extends THREE.MeshStandardNodeMaterial {
       env,
       smoothstep(0, 2.4, l)
         .mul(0.85)
-        .add(clamp(l.mul(0.35), 0, 0.15))
+        .add(clamp(l.mul(0.35), this.lift * 0.17, 0.15))
         .mul(baked.envGain),
     );
+  }
+  /** Top layers cost an extra reflection lobe each, so the low preset goes without. */
+  private static layered = new Set<LitMaterial>();
+  private static rich = true;
+  static setRich(on: boolean) {
+    if (on === LitMaterial.rich) return;
+    LitMaterial.rich = on;
+    for (const m of LitMaterial.layered) m.finish();
+  }
+  /** One over the exposure, so the fill below looks equally strong in any light. */
+  static readonly fill = uniform(1) as N;
+  /** Fill light on the weapon in hand and on soldiers, who must stay readable in a dark room. 0 for the world. */
+  lift = 0;
+  customProgramCacheKey() {
+    return `${super.customProgramCacheKey()}:${this.probeOffset}:${this.lift}`;
+  }
+  /** A film of water: its strength at each point. */
+  film: N = null;
+  /** Adds the top layer this surface would really have. */
+  finish() {
+    const f = FINISH.find(([re]) => re.test(this.name))?.[1];
+    if (!f && !this.film) return this;
+    const on = LitMaterial.rich;
+    LitMaterial.layered.add(this);
+    if (f) {
+      const { sheenTint, ...rest } = f;
+      for (const [k, v] of Object.entries(rest)) (this as N)[k] = on || /^ior|Rough|IOR/.test(k) ? v : 0;
+      if (sheenTint) this.sheenColor.setRGB(...sheenTint);
+    }
+    if (this.film) {
+      this.clearcoatNode = on ? this.film : null;
+      this.clearcoatRoughnessNode = on ? float(0.05) : null;
+      this.clearcoatNormalNode = on ? transformNormalToView(vec3(0, 1, 0)) : null;
+    }
+    this.needsUpdate = true;
+    return this;
+  }
+  copy(m: this) {
+    super.copy(m);
+    this.probeOffset = m.probeOffset;
+    this.lift = m.lift;
+    this.irr = null;
+    return this.finish();
+  }
+  dispose() {
+    LitMaterial.layered.delete(this);
+    super.dispose();
   }
   static from(m: THREE.MeshStandardMaterial): LitMaterial {
     const o = new this();
@@ -190,6 +283,7 @@ export class LitMaterial extends THREE.MeshStandardNodeMaterial {
     o.alphaTest = m.alphaTest;
     o.transparent = m.transparent;
     o.opacity = m.opacity;
+    o.finish();
     if (m.transparent && m.alphaTest === 0 && m.opacity >= 1) {
       o.transparent = false;
       o.alphaTest = 0.5;

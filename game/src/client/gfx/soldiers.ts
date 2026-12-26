@@ -653,6 +653,7 @@ export class SoldierFactory {
         if (!d) {
           conv.set(src, (d = LitMaterial.from(src)));
           d.probeOffset = 0.15;
+          d.lift = 0.22;
         }
         return d;
       };

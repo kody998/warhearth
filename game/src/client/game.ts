@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { PRESETS, type Quality } from './gfx/renderer';
 import { Assets } from './gfx/assets';
-import { buildLevel, LAYER, type Level } from './gfx/level';
+import { buildLevel, LAYER, shadowTaps, type Level } from './gfx/level';
+import { LitMaterial } from './gfx/lighting';
 import { Post } from './gfx/post';
 import { Viewmodel } from './gfx/viewmodel';
 import { SoldierFactory, type SoldierView } from './gfx/soldiers';
@@ -105,6 +106,8 @@ export class Stage {
       s.needsUpdate = true;
     }
     this.fx.density = P.fx;
+    shadowTaps.value = P.soft;
+    LitMaterial.setRich(P.rich);
     this.post?.dispose();
     this.post = null;
     this.resize();
@@ -867,7 +870,8 @@ export class Game {
     if (post) {
       post.u.hurt.value = this.eyes >= 0 ? this.hurtFx : 0;
       post.u.low.value = this.eyes >= 0 && me.alive ? clamp((45 - me.health) / 45, 0, 1) : 0;
-      if (this.eyes >= 0 && !me.alive) post.u.low.value = 0.75;
+      // Your own death drains the picture; a team mate's view after it does not.
+      if (this.eyes >= 0 && !me.alive && !this.watching) post.u.low.value = 0.75;
       post.u.scope.value = this.scoped ? 1 : 0;
     }
     this.au?.listen(c, cam.rotation.y, cam.rotation.x);

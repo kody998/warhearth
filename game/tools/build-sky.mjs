@@ -71,9 +71,9 @@ fs.mkdirSync(`${root}/public/assets/sky`, { recursive: true });
 await sharp(out, { raw: { width: w, height: dh, channels: 3 } })
   .webp({ quality: 93, smartSubsample: true })
   .toFile(`${root}/public/assets/sky/dome.webp`);
-// 512x256 linear environment, sun disc clamped: the sun itself is a separate shadowed light. Below the horizon is ground bounce.
-const ew = 512,
-  eh = 256,
+// 1024x512 linear environment, sun disc clamped: the sun itself is a separate shadowed light. Below the horizon is ground bounce.
+const ew = 1024,
+  eh = 512,
   k = w / ew,
   env = new Float32Array(ew * eh * 3);
 for (let y = 0; y < eh; y++)
@@ -84,7 +84,7 @@ for (let y = 0; y < eh; y++)
         for (let i = 0; i < k; i++) s += Math.min(px[((y * k + j) * w + x * k + i) * 3 + c], 14);
       s /= k * k;
       if (y > eh / 2) {
-        const t = Math.min(1, (y - eh / 2) / 12);
+        const t = Math.min(1, (y - eh / 2) / 24);
         s = s * (1 - t) + avg[c] * [0.2, 0.185, 0.165][c] * t;
       }
       env[(y * ew + x) * 3 + c] = s;

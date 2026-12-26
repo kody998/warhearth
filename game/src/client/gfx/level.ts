@@ -9,6 +9,13 @@ import { type Assets, noiseTexture, BASE } from './assets';
 import { Baked, LitMaterial, MapMaterial, setBaked } from './lighting';
 const {
   Fn,
+  Loop,
+  int,
+  reference,
+  interleavedGradientNoise,
+  screenCoordinate,
+  frameId,
+  vogelDiskSample,
   length,
   texture,
   uv,
@@ -133,7 +140,29 @@ function freeEdges(map: MapData, faces: Face[]) {
   });
 }
 let sharedNoise: THREE.Texture | null = null,
-  sharedEnv: Promise<THREE.DataTexture> | null = null;
+  sharedEnv: Promise<THREE.Texture> | null = null;
+/** The sky as prefiltered reflections: loaded as an HDRI, blurred once per roughness step, then the source is let go. */
+async function environment(r: THREE.WebGPURenderer): Promise<THREE.Texture> {
+  const hdr = await new HDRLoader().loadAsync(BASE + 'assets/sky/env.hdr'),
+    gen = new THREE.PMREMGenerator(r);
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  const t = gen.fromEquirectangular(hdr).texture;
+  hdr.dispose();
+  return t;
+}
+/** Samples in each sun-shadow lookup; set by the quality preset. */
+export const shadowTaps = uniform(9, 'int') as N;
+/** Soft PCF: a disc of depth comparisons, turned per pixel and per frame so temporal AA resolves it to a smooth penumbra. */
+const softShadow = Fn(({ depthTexture, shadowCoord, shadow }: N) => {
+  const r = reference('radius', 'float', shadow).div(reference('mapSize', 'vec2', shadow).x),
+    turn = interleavedGradientNoise(screenCoordinate.xy.add(float(frameId.mod(32)).mul(5.588238))).mul(Math.PI * 2),
+    lit = float(0).toVar();
+  Loop({ start: int(0), end: shadowTaps, type: 'int', condition: '<' }, ({ i }: N) => {
+    const at = shadowCoord.xy.add(vogelDiskSample(i, shadowTaps, turn).mul(r));
+    lit.addAssign(texture(depthTexture, at).compare(shadowCoord.z));
+  });
+  return lit.div(float(shadowTaps));
+});
 export async function buildLevel(
   map: MapData,
   A: Assets,
@@ -145,7 +174,7 @@ export async function buildLevel(
   scene.add(group);
   const noise = (sharedNoise ??= noiseTexture());
   const mats = [...new Set(faces.map((f) => f.mat))].filter((m) => m !== 'ground') as Mat[];
-  const [baked, sets, asphalt, rubble, mud, turf, pave, hdr, dome] = await Promise.all([
+  const [baked, sets, asphalt, rubble, mud, turf, pave, env, dome] = await Promise.all([
     Baked.load(`${BASE}assets/light/${map.id}/`, width, height),
     Promise.all(mats.map((m) => A.set(m))),
     A.set('asphalt'),
@@ -153,7 +182,7 @@ export async function buildLevel(
     map.deck ? A.set('mud') : null,
     map.close ? A.set('turf') : null,
     map.close ? A.set('pave') : null,
-    (sharedEnv ??= new HDRLoader().loadAsync(BASE + 'assets/sky/env.hdr')),
+    (sharedEnv ??= environment(A.r)),
     A.image('assets/sky/dome.webp', false),
   ]);
   setBaked(baked);
@@ -340,8 +369,10 @@ export async function buildLevel(
       c = c.mul(mix(float(1), float(0.6), oil.mul(w.oneMinus())));
       return vec4(c.mul(mix(float(1), float(0.42), wet)), 1);
     })();
-    m.roughnessNode = mix(mix(arm.g, float(0.5), wet), float(0.06), pool);
+    m.roughnessNode = mix(mix(arm.g, float(0.5), wet), float(0.3), pool);
     m.metalnessNode = float(0);
+    m.film = pool;
+    m.finish();
     m.aoNode = mix(arm.r, float(1), pool);
     m.normalNode = normalize(
       mix(
@@ -412,8 +443,7 @@ export async function buildLevel(
     s.onBeforeRender = () => {};
     if (!scene.getObjectByName('sky')) scene.add(s);
   }
-  hdr.mapping = THREE.EquirectangularReflectionMapping;
-  scene.environment = hdr;
+  scene.environment = env;
   scene.environmentIntensity = LIGHT.skyGain;
   scene.environmentRotation.set(0, -domeRot, 0);
   // ---- props, instanced by model ----
@@ -431,6 +461,7 @@ export async function buildLevel(
   const dir = new THREE.Vector3(LIGHT.sunDir.x, LIGHT.sunDir.y, LIGHT.sunDir.z);
   const sun = mk(q.shadow, LAYER.STATIC),
     dyn = mk(1024, LAYER.DYNAMIC);
+  (sun.shadow as N).filterNode = (dyn.shadow as N).filterNode = softShadow;
   {
     const c = sun.shadow.camera;
     sun.position.copy(dir).multiplyScalar(90);
@@ -457,7 +488,7 @@ export async function buildLevel(
     sun.shadow.needsUpdate = true;
     sun.shadow.normalBias = 0.035;
     sun.shadow.bias = -0.0004;
-    sun.shadow.radius = 1.6;
+    sun.shadow.radius = 3;
   }
   {
     const c = dyn.shadow.camera;
@@ -468,7 +499,7 @@ export async function buildLevel(
     c.updateProjectionMatrix();
     dyn.shadow.normalBias = 0.03;
     dyn.shadow.bias = -0.0006;
-    dyn.shadow.radius = 1.8;
+    dyn.shadow.radius = 2.2;
   }
   const sunShadow = shadowNode(sun, sun.shadow) as N;
   (sun.shadow as N).shadowNode = sunShadow.mul(shadowNode(dyn, dyn.shadow));

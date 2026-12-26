@@ -4,6 +4,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { LitMaterial } from './lighting';
 import { LIGHT } from '../../shared/faces';
 import type { Level } from './level';
 const {
@@ -45,12 +46,12 @@ const {
   step,
   getViewPosition,
   convertToTexture,
-  agxToneMapping,
+  acesFilmicToneMapping,
   sRGBTransferOETF,
   frameId,
 } = S;
 export interface PostOpts {
-  ao: boolean;
+  ao: number;
   taa: boolean;
   bloom: boolean;
   rays: number;
@@ -106,11 +107,11 @@ export class Post {
           camera,
         ) as N;
       a.resolutionScale = 0.5;
-      a.radius.value = 0.6;
+      a.radius.value = 0.85;
       a.thickness.value = 0.7;
       a.distanceExponent.value = 1.5;
-      a.scale.value = 1.2;
-      a.samples.value = 8;
+      a.scale.value = 1.3;
+      a.samples.value = o.ao;
       a.useTemporalFiltering = o.taa;
       occ = a.getTextureNode().sample(screenUV).r;
       this.parts.push(a);
@@ -164,7 +165,7 @@ export class Post {
       out = traa(lit, depth, S.getTextureNode('velocity'), camera);
       this.parts.push(out);
     } else out = convertToTexture(lit);
-    const glow = o.bloom ? (bloom(out, 0.22, 0.6, 2.2) as N) : null;
+    const glow = o.bloom ? (bloom(out, 0.3, 0.68, 1.7) as N) : null;
     if (glow) this.parts.push(glow);
     const graded = Fn(() => {
       const uv0 = screenUV,
@@ -183,11 +184,11 @@ export class Post {
         c = clamp(c.add(c.sub(b).mul(0.32)), 0, 60);
       }
       if (glow) c = c.add(glow.rgb);
-      c = agxToneMapping(c, u.exposure).toVar();
+      c = acesFilmicToneMapping(c, u.exposure).toVar();
       const pre = luminance(c);
       // Full contrast in the light, less in the shadows, so a dark room stays readable against a bright door.
-      c = pow(max(c, 0), vec3(mix(float(1.03), float(1.27), smoothstep(0, 0.24, pre)))).mul(1.13);
-      c = mix(vec3(luminance(c)), c, float(1.24));
+      c = pow(max(c, 0), vec3(mix(float(0.94), float(1.04), smoothstep(0, 0.24, pre))));
+      c = mix(vec3(luminance(c)), c, float(1.06));
       c = mix(c, c.mul(vec3(0.9, 1.0, 1.07)), smoothstep(0.4, 0.02, pre).mul(0.75));
       c = mix(c, c.mul(vec3(1.05, 1.0, 0.92)), smoothstep(0.35, 0.95, pre).mul(0.7));
       c = c.mul(mix(float(1), float(0.6), smoothstep(0.14, 1.05, r2).mul(u.scope.oneMinus())));
@@ -219,6 +220,7 @@ export class Post {
     u.invP.value.copy(c.projectionMatrixInverse);
     u.aspect.value = c.aspect;
     u.exposure.value = exposure;
+    LitMaterial.fill.value = 1 / exposure;
     this.pipe.render();
   }
   dispose() {
