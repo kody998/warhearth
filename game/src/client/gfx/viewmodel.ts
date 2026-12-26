@@ -6,7 +6,7 @@ class Spring { x = 0; v = 0; constructor(public k: number, public d: number) {} 
 interface Pose { p: number[]; r: number[] }
 interface Spec { model: string; turn: number; origin: number[]; hip: Pose; sprint: Pose; low: Pose; sight: number[]; relief: number; muzzle: number[]; eject: number[]; R: Grip; L: Grip; kick: { z: number; up: number; roll: number; k: number; d: number }; flash: number }
 // Gun space: metres, muzzle toward -Z, origin where the web of the shooting hand sits.
-const SPEC: Record<WeaponId, Spec> = {
+export const SPEC: Record<WeaponId, Spec> = {
   rifle: { model: 'gun_rifle', turn: 0, origin: [0, -.075, .085], hip: { p: [.086, -.13, -.265], r: [.012, .035, -.03] }, sprint: { p: [.045, -.13, -.29], r: [-.12, .8, .22] }, low: { p: [.1, -.34, -.2], r: [-.7, .35, .3] }, sight: [-.0016, .0757, .06], relief: .085, muzzle: [0, 0, -.485], eject: [.024, -.002, -.08],
     R: grip([.004, -.118, .092], [-.04, -.24, -.97], [-1, .05, 0], [.85, 1.22, 1.28, 1.25, 1], [.9, .45, .5]), L: grip([-.006, -.036, -.235], [.62, .22, -.75], [.18, .95, .1], [.72, .78, .84, .88, 1], [.35, .1, .15]), kick: { z: .034, up: .028, roll: .02, k: 420, d: 26 }, flash: 1 },
   sniper: { model: 'gun_sniper', turn: Math.PI / 2, origin: [0, -.01, .345], hip: { p: [.1, -.118, -.235], r: [.015, .04, -.04] }, sprint: { p: [.05, -.12, -.3], r: [-.08, .72, .2] }, low: { p: [.1, -.36, -.18], r: [-.7, .3, .3] }, sight: [-.007, .0715, .262], relief: .07, muzzle: [0, .058, -.61], eject: [.02, .05, .2],
