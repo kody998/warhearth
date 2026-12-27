@@ -508,15 +508,21 @@ export class Armoury {
       if (Math.abs(z) > 0.1) room.scale(Math.exp(z * dt * 1.4));
       if (this.m.name === 'smith' && (I.padPressed(4) || I.padPressed(5))) this.smith((1 - this.slot) as 0 | 1);
     }
+    // Between the panels, whatever the window: long rifles come out smaller rather than under them.
+    const a = this.node?.querySelector('.parts, .shelf')?.getBoundingClientRect().right,
+      b = this.node?.querySelector('.about')?.getBoundingClientRect().left;
+    room.room = 1;
+    if (a && b && b > a) {
+      room.place.x = (a + b) / innerWidth - 1;
+      room.room = Math.max(0.2, (b - a - 36) / innerWidth);
+    }
     room.update(dt);
-    if (this.calls.length) this.pin();
+    if (this.calls.length) this.pin(a ?? 0, b ?? innerWidth);
   }
   /** Sets each label on its own side of the gun with a line back to where the part goes. */
-  private pin() {
+  private pin(from: number, to: number) {
     const at = this.room.anchors(this.calls.map((c) => c.slot)),
       H = innerHeight,
-      left = (this.node!.querySelector('.parts')?.getBoundingClientRect().right ?? 0) + 70,
-      right = (this.node!.querySelector('.about')?.getBoundingClientRect().left ?? innerWidth) - 70,
       way: Record<PartSlot, [number, number]> = {
         optic: [0.02, -0.16],
         muzzle: [-0.02, -0.13],
@@ -524,14 +530,32 @@ export class Armoury {
         under: [-0.06, 0.17],
         mag: [0.05, 0.19],
       };
-    for (const c of this.calls) {
+    const put = this.calls.flatMap((c) => {
       const p = at.find((q) => q.slot === c.slot);
       c.e.style.display = c.line.style.display = p ? '' : 'none';
-      if (!p) continue;
-      const [dx, dy] = way[c.slot],
-        x = Math.min(right, Math.max(left, p.x + dx * H)),
-        y = Math.min(H * 0.86, Math.max(H * 0.2, p.y + dy * H));
-      c.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,${dy < 0 ? '-100%' : '0'})`;
+      if (!p) return [];
+      const [dx, dy] = way[c.slot];
+      return [
+        {
+          c,
+          p,
+          up: dy < 0,
+          w: c.e.offsetWidth / 2 + 5,
+          x: p.x + dx * H,
+          y: Math.min(H * 0.86, Math.max(H * 0.2, p.y + dy * H)),
+        },
+      ];
+    });
+    // Side by side in the order of what they point at, clear of the panels and of each other.
+    for (const up of [true, false]) {
+      const row = put.filter((q) => q.up === up).sort((q, r) => q.p.x - r.p.x);
+      let edge = from + 10;
+      for (const q of row) edge = (q.x = Math.max(q.x, edge + q.w)) + q.w;
+      edge = to - 10;
+      for (const q of row.reverse()) edge = (q.x = Math.min(q.x, edge - q.w)) - q.w;
+    }
+    for (const { c, p, up, x, y } of put) {
+      c.e.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,${up ? '-100%' : '0'})`;
       for (const [k, v] of [
         ['x1', p.x],
         ['y1', p.y],

@@ -52,7 +52,8 @@ async function cut(gun: string) {
   for (let i = 0; i < a.data.length; i += 4) {
     const k = m.data[i] / 255;
     // Edge pixels were blended with black: undo that, or guns get a dark fringe.
-    for (let j = 0; j < 3; j++) a.data[i + j] = k > 0.02 ? 255 * Math.min(1, a.data[i + j] / 255 / k ** 0.6) ** 0.78 : 0;
+    for (let j = 0; j < 3; j++)
+      a.data[i + j] = k > 0.02 ? 255 * Math.min(1, a.data[i + j] / 255 / k ** 0.6) ** 0.78 : 0;
     a.data[i + 3] = m.data[i];
   }
   const o = document.createElement('canvas');

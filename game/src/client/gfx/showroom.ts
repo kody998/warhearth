@@ -50,6 +50,10 @@ export class Showroom {
   };
   /** Where the gun sits on the screen, -1 to 1 right and up from the middle, and how much of the width it may fill. */
   place = { x: 0.22, y: 0.02, fill: 0.62, floor: 0.33 };
+  /** The most of the width even the longest gun may take, when there are panels either side of it. */
+  room = 1;
+  /** How far a suppressor or brake sticks out past the bare gun. */
+  private nose = 0;
   private at = { x: 0.22, y: 0.02, fill: 0.62, floor: 0.33 };
   private yaw = 0;
   private pitch = 0;
@@ -289,12 +293,14 @@ export class Showroom {
     this.focus.lerp(this.wantFocus, 1 - Math.exp(-7 * dt));
     this.swap = Math.min(1, this.swap + dt * 3.4);
     for (const k of ['x', 'y', 'fill', 'floor'] as const) this.at[k] = damp(this.at[k], this.place[k], 8, dt);
+    this.nose = damp(this.nose, Math.max(0, g.box.min.z - (g.spec.muzzle?.[2] ?? 0)), 9, dt);
     const size = g.box.getSize(V()),
       mid = g.box.getCenter(V()),
-      long = Math.max(size.z, 0.34),
+      long = Math.max(size.z + this.nose, 0.34),
       e = 1 - (1 - this.swap) ** 3,
       // Short guns come closer, but not so close that a pistol looks like a cannon.
-      wide = THREE.MathUtils.lerp(long, 1.1, 0.42) / this.at.fill / this.zoom;
+      wide = Math.max(THREE.MathUtils.lerp(long, 1.1, 0.42) / this.at.fill, long / this.room) / this.zoom;
+    mid.z -= this.nose / 2;
     c.aspect = innerWidth / innerHeight;
     const half = Math.tan((c.fov * Math.PI) / 360),
       dist = wide / 2 / half / c.aspect;
