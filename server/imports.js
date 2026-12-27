@@ -18,13 +18,19 @@ export async function importUrl(url) {
 }
 export async function archidekt(id) {
   let d; try { d = await get(`https://archidekt.com/api/decks/${id}/`); } catch (e) { throw new Error(e.status === 404 || e.status === 400 ? 'That Archidekt deck is private or doesn’t exist.' : 'Archidekt didn’t answer. Try again in a moment.'); }
-  const skip = new Set((d.categories || []).filter(c => !c.includedInDeck).map(c => c.name)), cards = [];
-  for (const c of d.cards || []) { const cat = c.categories || []; if (c.deletedAt || skip.has(cat[0]) || /^(maybe|side)board$/i.test(cat[0] || '')) continue; cards.push({ q: c.quantity, name: c.card.oracleCard.name, id: c.card.uid, commander: cat.includes('Commander') || undefined }); }
+  const skip = new Set((d.categories || []).filter(c => !c.includedInDeck).map(c => c.name)), lead = new Set(['Commander', ...(d.categories || []).filter(c => c.isPremier).map(c => c.name)]), cards = [];
+  for (const c of d.cards || []) { const cat = c.categories || []; if (c.deletedAt || skip.has(cat[0]) || /^(maybe|side)board$/i.test(cat[0] || '')) continue; cards.push({ q: c.quantity, name: c.card.oracleCard.name, id: c.card.uid, commander: cat.some(x => lead.has(x)) || undefined }); }
   return { name: d.name, by: d.owner?.username, source: `https://archidekt.com/decks/${id}`, cards };
 }
 export async function discover({ commander, name, page = 1 }) {
   const q = new URLSearchParams({ deckFormat: '3', orderBy: '-viewCount', pageSize: '24', page: String(page) });
   if (commander) q.set('commanderName', commander); if (name) q.set('name', name);
   const j = await get('https://archidekt.com/api/decks/v3/?' + q).catch(() => { throw new Error('Archidekt didn’t answer. Try again in a moment.'); });
-  return { decks: (j.results || []).filter(d => d.size >= 60 && d.size <= 130).map(d => ({ id: d.id, name: d.name, by: d.owner?.username, size: d.size, views: d.viewCount, colors: Object.entries(d.colors || {}).filter(([, v]) => v).map(([k]) => k), updated: d.updatedAt, bracket: d.edhBracket })), more: !!j.next, message: j.message };
+  return { decks: (j.results || []).filter(d => d.size >= 60 && d.size <= 130).map(d => ({ id: d.id, name: d.name, by: d.owner?.username, size: d.size, views: d.viewCount, colors: Object.entries(d.colors || {}).filter(([, v]) => v).map(([k]) => k), updated: d.updatedAt, bracket: d.edhBracket, pic: String(d.featured || '').match(/\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})[._]/)?.[1] })), more: !!j.next, message: j.message };
+}
+// Who leads each of these decks. The list of search results doesn't say, so the decks themselves are asked, a few at a time, and the answers kept.
+const led = new Map(); let busy = 0; const line = [], turn = () => (busy < 4 ? (busy++, Promise.resolve()) : new Promise(r => line.push(r))), done = () => (line.length ? line.shift()() : busy--);
+export function leaders(ids) {
+  return Promise.all(ids.map(id => { const had = led.get(id); if (had && Date.now() - had.at < 864e5) return had.who; if (led.size > 4000) led.clear();
+    const who = turn().then(() => archidekt(id)).then(d => d.cards.filter(c => c.commander).slice(0, 2).map(({ id, name }) => ({ id, name }))).finally(done); led.set(id, { at: Date.now(), who }); return who.catch(() => { led.delete(id); return null; }); }));
 }

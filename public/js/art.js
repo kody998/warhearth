@@ -1,5 +1,6 @@
 // Playmats, card backs and sleeves, and the frame that custom and stand-in cards are painted in.
 import { MATS } from '../shared/mats.js';
+import { isMine, picture } from './pics.js';
 export { MATS };
 const PREVIEW = !!globalThis.WARHEARTH_PREVIEW, HOME_MAT = 'gang', isMat = id => MATS.some(m => m.id === id);
 export const matUrl = (m, small) => m?.url || `assets/mats/${small && !PREVIEW ? 's/' : ''}${isMat(m?.id) ? m.id : HOME_MAT}.jpg`;
@@ -8,11 +9,15 @@ export const matCredit = m => { if (m?.url) return m.by ? `${m.name ? m.name + '
 // Every seat has its own wizard, picked by the player's color.
 const WIZ = { '#8f63cf': 'purple', '#2f9c88': 'teal', '#d3a03f': 'gold', '#c5434f': 'crimson', '#cf7238': 'orange', '#86a83f': 'lime', '#a35cf0': 'purple', '#2bb894': 'teal', '#ffb01f': 'gold', '#ef3b63': 'crimson', '#ff8a24': 'orange', '#84dc2e': 'lime' };
 export const wizUrl = color => `assets/gang/${WIZ[color] || 'blue'}.webp`;
+export const GANG = { purple: 'Violet', teal: 'Teal', gold: 'Gold', crimson: 'Crimson', orange: 'Ember', lime: 'Moss', blue: 'Azure', orb: 'The skull' };
+// A player's chosen portrait: their photo, a card's art or a wizard. Without one, the wizard of their color.
+export const faceSrc = f => (!f ? '' : f.startsWith('wiz:') ? (GANG[f.slice(4)] ? `assets/gang/${f.slice(4)}.webp` : '') : isMine(f) ? picture(f) || '' : f);
+export function portrait(p, broke) { const u = faceSrc(p.face), wiz = !u || p.face.startsWith('wiz:'), i = document.createElement('img'); i.className = wiz ? 'wz' : 'photo'; i.alt = ''; i.draggable = false; i.src = u || wizUrl(p.color); if (!wiz) i.onerror = () => { i.onerror = null; i.className = 'wz'; i.src = wizUrl(p.color); broke?.(i); }; return i; }
 export const freshMat = used => (MATS.find(m => !used.includes(m.id) && !['wildhunt', 'hell', 'temptation'].includes(m.id)) || MATS[4]).id;
 // A sleeve is 'classic' (no sleeve: the original Magic card back), a color, 'mat:' and a painting, or 'art:' and a card's art.
 export const BACK = 'https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
 export const SLEEVES = ['classic', 'gang', '#14171a', '#7c1d1a', '#1c3f73', '#1f5a37', '#54307a', '#b98a2f', '#d9d2c3', 'mat:stormdragon', 'mat:dragonslayer', 'mat:wildhunt', 'mat:avenger', 'mat:hell', 'mat:tiger', 'mat:vesuvius', 'mat:falcons'];
-export const sleeveName = s => (!s || s === 'classic' ? 'Original card back' : s === 'gang' ? 'The Gang' : s.startsWith('mat:') ? MATS.find(m => m.id === s.slice(4))?.name || 'Painting' : s.startsWith('art:') ? 'Card art' : 'Colored sleeve');
+export const sleeveName = s => (!s || s === 'classic' ? 'Original card back' : isMine(s) || s.startsWith('pic:') ? 'Your picture' : s === 'gang' ? 'The Gang' : s.startsWith('mat:') ? MATS.find(m => m.id === s.slice(4))?.name || 'Painting' : s.startsWith('art:') ? 'Card art' : 'Colored sleeve');
 export const TINT = { W: '#f7e3a6', U: '#4aa3df', B: '#8f6bb8', R: '#ee5a2f', G: '#4fae5b', M: '#e8b54a', C: '#b9c4c6' };
 const FRAME = { W: ['#fff3d6', '#8a6a2c'], U: ['#cfe8f5', '#1d5675'], B: ['#d9cfe0', '#3f2f52'], R: ['#fbd5c2', '#8a2f1c'], G: ['#d3ebd0', '#27583a'], M: ['#f8e6b8', '#7a5316'], C: ['#dfe9e8', '#3c5658'] };
 // Which paintings stand in for the art on cards that have no picture, by kind of creature and then by color.
@@ -92,10 +97,15 @@ export function paintBack(color = '#3a2417') {
   g.translate(183, 255); g.fillStyle = dk; g.beginPath(); g.arc(0, 0, 104, 0, 7); g.fill(); g.lineWidth = 5; g.stroke(); g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, 93, 0, 7); g.stroke(); for (let i = 0; i < 24; i++) { g.save(); g.rotate(i * Math.PI / 12); g.fillStyle = gold; g.beginPath(); g.moveTo(0, -128); g.lineTo(i % 2 ? 4 : 7, -108); g.lineTo(i % 2 ? -4 : -7, -108); g.fill(); g.restore(); }
   g.scale(1.75, 1.75); const q = g.createRadialGradient(0, 8, 2, 0, 4, 42); q.addColorStop(0, '#fff0b8'); q.addColorStop(.5, '#ff9a42'); q.addColorStop(1, '#c23a17'); g.fillStyle = q; g.beginPath(); g.moveTo(0, -40); g.bezierCurveTo(10, -18, 32, -8, 27, 14); g.bezierCurveTo(23, 34, -23, 34, -27, 14); g.bezierCurveTo(-30, -2, -14, -6, -14, -22); g.bezierCurveTo(-6, -18, -2, -28, 0, -40); g.fill(); return c;
 }
+// A picture of your own covers the whole back, edge to edge, like a printed sleeve.
+function printed(u, later) {
+  const c = document.createElement('canvas'), w = c.width = 549, hh = c.height = 765, g = c.getContext('2d'), b = g.createLinearGradient(0, 0, w, hh); b.addColorStop(0, '#2a2030'); b.addColorStop(1, '#120d16'); g.fillStyle = b; g.fillRect(0, 0, w, hh);
+  remote(u).then(i => { const k = Math.max(w / i.width, hh / i.height); g.imageSmoothingQuality = 'high'; g.drawImage(i, (w - i.width * k) / 2, (hh - i.height * k) / 2, i.width * k, i.height * k); g.strokeStyle = '#0a070a'; g.lineWidth = 7; rr(g, 2, 2, w - 4, hh - 4, 24); g.stroke(); later?.(c); }).catch(() => { /* a plain dark sleeve will do */ }); return c;
+}
 const remote = u => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = u; });
 // Draws a card back on a canvas. A picture that has to load arrives later: `later` runs when the canvas has it.
 export function backCanvas(sleeve = 'classic', later) {
-  const s = String(sleeve), pic = s.startsWith('mat:') ? matUrl({ id: s.slice(4) }) : s.startsWith('art:') ? s.slice(4) : s === 'gang' ? 'assets/gang/back.jpg' : s === 'classic' && !PREVIEW ? BACK : null, c = paintBack(/^#/.test(s) ? s : s === 'classic' ? '#4a2b18' : '#14171a');
+  const s = isMine(sleeve) && !picture(sleeve) ? 'classic' : String(sleeve), own = s.startsWith('pic:') ? s.slice(4) : isMine(s) ? picture(s) : null; if (own) return printed(own, later); const pic = s.startsWith('mat:') ? matUrl({ id: s.slice(4) }) : s.startsWith('art:') ? s.slice(4) : s === 'gang' ? 'assets/gang/back.jpg' : s === 'classic' && !PREVIEW ? BACK : null, c = paintBack(/^#/.test(s) ? s : s === 'classic' ? '#4a2b18' : '#14171a');
   if (pic) remote(pic).then(i => { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; if (s === 'classic' || s === 'gang') g.drawImage(i, 0, 0, 366, 510); else { g.fillStyle = '#0d0b0a'; g.fillRect(0, 0, 366, 510); const k = Math.max(342 / i.width, 486 / i.height); g.save(); rr(g, 12, 12, 342, 486, 12); g.clip(); g.drawImage(i, 183 - i.width * k * .5, 255 - i.height * k / 2, i.width * k, i.height * k); g.restore(); g.strokeStyle = '#d8b063'; g.lineWidth = 2.5; rr(g, 12, 12, 342, 486, 12); g.stroke(); } later?.(c); }).catch(() => { /* the painted back stays */ }); return c;
 }
 const backs = new Map();

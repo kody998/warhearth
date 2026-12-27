@@ -7,9 +7,12 @@ import { dwell, hurry, paceOf, whose, stops, LINGER, mixing } from '../shared/pa
 import { tell, letters } from '../shared/tell.js';
 const BEAT = 240000; // free hosts put a quiet server to sleep after 15 minutes, which would end the game
 export class Emitter {
-  constructor() { this.defs = {}; this.view = null; this.fn = {}; this.said = {}; } on(k, f) { this.fn[k] = f; return this; } emit(k, ...a) { this.fn[k]?.(...a); }
+  constructor() { this.defs = {}; this.view = null; this.fn = {}; this.said = {}; this.veiled = new Set(); } on(k, f) { this.fn[k] = f; return this; } emit(k, ...a) { this.fn[k]?.(...a); }
   // Every new state comes with the words for what changed. Returns them.
-  take(m) { Object.assign(this.defs, m.defs); const old = this.view, ev = m.events || []; this.view = m.view; let lines = []; if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } this.emit('state', m.view, ev, lines); return lines; }
+  take(m) { Object.assign(this.defs, m.defs); for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = m.view; let lines = []; if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } this.emit('state', m.view, ev, lines); return lines; }
+  // Swaps someone's own pictures for the game's, on this screen only.
+  cover(v, id) { const p = v.players[id]; if (p && !p.real) v.players[id] = { ...p, face: '', mat: p.mat?.url ? { id: 'gang' } : p.mat, sleeve: /^pic:/.test(p.sleeve) ? 'classic' : p.sleeve, real: { face: p.face, mat: p.mat, sleeve: p.sleeve } }; }
+  veil(id, on) { const v = this.view, p = v?.players[id]; on ? this.veiled.add(id) : this.veiled.delete(id); if (!p) return; if (on) this.cover(v, id); else if (p.real) { const { real, ...q } = p; v.players[id] = { ...q, ...real }; } this.emit('state', v, [], []); }
   // While dice are in the air, nothing else happens on the screen.
   gate(on) { if (this.gated === on) return; this.gated = on; if (!on) this.opened?.(); }
   get pace() { return paceOf(prefs.pace); }
@@ -43,7 +46,7 @@ export class Online extends Emitter {
   next() { if (this.view?.hold) return this.act({ a: 'next' }); if (this.hold) this.step(); }
   // Straight to the present.
   skip() { if (this.view?.hold) return this.act({ a: 'next' }); if (this.line?.length) this.step(true); this.hold = null; this.emit('queue'); }
-  act(a) { if (a.a === 'r' && this.gated) return; if (a.a === 'r' && this.line?.length) { const n = this.line.at(-1).view.ask?.n; this.step(true); if (n !== a.n && ['ok', 'cancel', 'endTurn'].includes(a.do)) return; } if (this.ws.readyState !== 1) return this.emit('error', 'Reconnecting… try that again in a second.'); this.ws.send(JSON.stringify({ t: 'act', act: a })); }
+  act(a) { if (a.a === 'profile') { const { a: _, ...p } = a; Object.assign(this.profile, p); } if (a.a === 'r' && this.gated) return; if (a.a === 'r' && this.line?.length) { const n = this.line.at(-1).view.ask?.n; this.step(true); if (n !== a.n && ['ok', 'cancel', 'endTurn'].includes(a.do)) return; } if (this.ws.readyState !== 1) return this.emit('error', 'Reconnecting… try that again in a second.'); this.ws.send(JSON.stringify({ t: 'act', act: a })); }
   // Voice chat: a word about it, and the sound itself. On a line that can't keep up, sound is dropped, never queued.
   say(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
   raw(b) { if (this.ws.readyState === 1 && this.ws.bufferedAmount < 6000) this.ws.send(b); }

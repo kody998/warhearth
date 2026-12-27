@@ -3,17 +3,14 @@
 import { h, $, icon, btn, ibtn, toast, sheet, ask, cost, rich, debounce } from './ui.js';
 import * as store from './store.js';
 import { api, OFFLINE } from './api.js';
-import { cardImg, backImg, sleeveName, SLEEVES } from './art.js';
+import { cardImg } from './art.js';
+import { backSheet } from './look.js';
 import { starters } from './official.js';
 import { openScanner } from './scan.js';
 import { size, identity, problems, busy, fail, maker, baseOf } from './decks.js';
 import { NEEDS, roleName, rolesOf, countRole, tribe, toQuery, fits, ideas, likeness, changes, basics, isBasic, isLand, canLead, kind } from '../shared/roles.js';
 import * as audio from './audio.js';
 const GROUPS = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Other'], many = { Sorcery: 'Sorceries', Other: 'Other' }, plural = g => many[g] || g + 's', key = d => d.oid || d.id, many1 = c => isBasic(c.def) || c.def.any || c.q > 1, money = d => (d.usd ? `$${d.usd < 10 ? d.usd.toFixed(2) : Math.round(d.usd)}` : '');
-// Choosing a card back: the original, a sleeve, or any card's art. For one deck, or for whatever you're about to play.
-export function backSheet(app, now, set) {
-  const go = c => { s.close(); set(c); }, L = [...SLEEVES, ...(now?.startsWith('art:') ? [now] : [])], s = sheet('Your card back', [h('p.dim', 'The original Magic card back, or sleeves over it.'), h('div.sleeves', L.map((c, i) => h('button', { type: 'button', class: now === c ? 'on' : '', 'aria-label': i ? `Sleeve: ${sleeveName(c)}` : 'No sleeves, original card back', title: sleeveName(c), 'aria-pressed': String(now === c), onclick: () => go(c) }, backImg(c, '')))), OFFLINE ? '' : btn('Sleeves with any card’s art', 'cards', async () => { s.close(); const a = await app.pickArt('Choose a card’s art for your sleeves'); if (a && a.url.length < 220) set('art:' + a.url); })], { wide: true });
-}
 let job = null; // a swap someone asked for on an official deck, done as soon as their copy is open
 
 // Your own copy of an official deck.

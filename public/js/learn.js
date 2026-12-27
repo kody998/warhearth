@@ -8,6 +8,7 @@ import { HOW } from './tips.js';
 import { PILES } from './board.js';
 import * as audio from './audio.js';
 import { soundPanel } from './sound.js';
+import { outfit } from './pics.js';
 const coarse = () => matchMedia('(pointer:coarse)').matches, small = () => matchMedia('(max-width:600px),(max-height:480px)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
 // Every spoken line is a file named after its words, so a line and its recording can't drift apart.
 export const lineKey = t => { let a = 0x811c9dc5; for (const c of t) a = Math.imul(a ^ c.codePointAt(0), 16777619) >>> 0; return a.toString(36); };
@@ -15,8 +16,8 @@ export const lineKey = t => { let a = 0x811c9dc5; for (const c of t) a = Math.im
 export const PARTS = [['Name', 'What to call it.', 54, 5.6], ['Cost', 'The mana you pay to cast it.', 75, 5.6], ['Type', 'What kind of card it is.', 62, 59.5], ['Text', 'What it does.', 47, 68.5], ['Power and toughness', 'How hard it hits, and how much damage kills it. Only creatures have these.', 69, 92.5]];
 
 export async function learn(app, from = 0) {
-  audio.unlock(); if (app.net) return; let defs; try { defs = await fetch('assets/learn/cards.json').then(r => r.json()); } catch { return; } const mat = await app.mat(); if (app.net) return;
-  const net = new Lesson(defs, { name: prefs.name?.trim() || 'You', mat, sleeve: prefs.sleeve }, { from, touch: coarse(), compact: small() }); app.connect(net); const game = app.game; if (!game?.stage) return;
+  audio.unlock(); if (app.net) return; let defs; try { defs = await fetch('assets/learn/cards.json').then(r => r.json()); } catch { return; } const me = await outfit(false); if (app.net) return;
+  const net = new Lesson(defs, me, { from, touch: coarse(), compact: small() }); app.connect(net); const game = app.game; if (!game?.stage) return;
   const coach = game.coach = new Coach(app, game, net); for (let i = 0; i < 200 && !game.ready; i++) await wait(100); if (app.net !== net) return; await wait(from ? 100 : 900); net.run(from); return coach;
 }
 class Coach {

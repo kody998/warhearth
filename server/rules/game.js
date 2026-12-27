@@ -79,13 +79,20 @@ export class RulesGame {
     if (this.dice?.length) this.letGo();
     if (!this.began || this.closed || !seat.mirror.ready || !seat.mirror.game.Players) return; clearTimeout(seat.later); seat.later = null;
     const g = seat.mirror.game, p = seat.prompt, sig = JSON.stringify([g.Turn, g.Phase, (g.Stack || []).map(r => r.ref), p?.message, p?.ok, p?.cancel, (p?.selectable || []).length, p?.highlighted]); if (seat.sig !== sig) { seat.sig = sig; seat.promptN++; } if (g.GameOver && !this.over) this.finish(seat, true);
-    const was = seat.view, { view, need } = buildView(this, seat), ev = was ? diffEvents(this, seat, was, view, seat.raw, seat.hints) : [{ e: 'start' }]; seat.raw = []; if (ev.some(e => e.e === 'move' || e.e === 'wipe')) seat.hints = { sacrifice: 0, destroy: 0 }; seat.view = view; seat.need = need; this.room.push(seat.p.id, [...ev, ...more]); this.autopass(seat);
+    const was = seat.view, { view, need } = buildView(this, seat), ev = was ? diffEvents(this, seat, was, view, seat.raw, seat.hints) : [{ e: 'start' }]; seat.raw = []; if (ev.some(e => e.e === 'move' || e.e === 'wipe')) seat.hints = { sacrifice: 0, destroy: 0 }; seat.view = view; seat.need = need; this.room.push(seat.p.id, [...ev, ...more]); if (!this.grant(seat)) this.autopass(seat);
   }
   crown(seat) { this.winner = this.pids[seat.mirror.game.WinningPlayerName] || null; this.room.s.winner = this.winner; }
   finish(seat, quiet) { if (this.over || !this.began) return; this.over = true; this.crown(seat || this.table.host); this.room.s.status = 'ended'; if (!quiet) this.refresh(); else for (const x of this.table.seats.values()) if (x !== seat) this.soon(x); }
   // Between a choice and the engine's next prompt, the old prompt is still on file. Nothing may be pressed or skipped then.
   send(seat, what, data) { clearTimeout(seat.freeing); seat.busy = true; seat.cleared = seat.live = false; seat.fromPriority = !!seat.prompt?.priority; seat.link.send(what, data); seat.freeing = setTimeout(() => this.free(seat, false), data ? 1200 : 6000); this.soon(seat); }
   free(seat, live) { if (live) seat.live = true; clearTimeout(seat.freeing); if (seat.busy) { seat.busy = false; seat.promptN++; this.soon(seat); } }
+  pick(seat, k) { seat.lastKey = k; this.send(seat, 'selectCard', { key: k, menu: false, x: 0, y: 0 }); }
+  // Quick hands: a card chosen while the engine was still busy with the last one waits its turn, as long as the question hasn't changed.
+  grant(seat) {
+    const a = seat.view.ask, now = Date.now(); if (!seat.wishes?.length || a.busy) return false; if (a.request || seat.asks.size) seat.wishes = [];
+    while (seat.wishes.length) { const w = seat.wishes[0], t = this.tag(w.k), same = w.kind === a.kind && now - w.at < 2500, ok = ['attack', 'block'].includes(a.kind) || (a.kind === 'pick' ? a.cards.includes(t) && !a.chosen.includes(t) : a.playable.includes(t) || a.kind === 'pay' && a.cards.includes(t)); if (same && ok) { seat.wishes.shift(); this.pick(seat, w.k); return true; } if (same && now - w.at < 700) return false; seat.wishes.shift(); }
+    return false;
+  }
   // Skips the moments where a player has nothing to do, unless they asked to be stopped every time.
   autopass(seat) {
     const a = seat.view.ask, v = seat.view; if (!a || a.request || a.busy || !seat.live || a.kind !== 'priority' || !seat.auto || !a.ok?.enabled || a.playable.length || v.players[v.me]?.out) return; if (v.turn.active === v.me && !v.stack.length && (v.turn.raw === 'MAIN1' || v.turn.raw === 'MAIN2')) return;
@@ -104,7 +111,7 @@ export class RulesGame {
       case 'ok': case 'cancel': case 'endTurn': if (stale || seat.busy) return; this.send(seat, a.do); return;
       // Taking a move back is open to everyone's eyes: each seat gets the news, and it stays in the log.
       case 'undo': { if (seat.busy) return; if (!/^Undo/.test(seat.prompt?.cancel?.label || '')) return 'There’s nothing to take back right now. Once a card is drawn or revealed, or someone else has acted, it stays as it is.'; const last = seat.log.findLast(l => l.pid === pid && !['chat', 'undo'].includes(l.kind) && !/^triggered/.test(l.text))?.text, what = last ? last.slice(0, 120) : 'their last move'; this.send(seat, 'undo', {}); for (const x of this.table.seats.values()) { this.line(x, { pid, kind: 'undo', text: `takes back: ${what}` }); this.flush(x, [{ e: 'undo', pid, what }]); } return; }
-      case 'card': { const k = key(a.iid); if (k == null) return; if (seat.asks.size || seat.busy) return; this.send(seat, 'selectCard', { key: k, menu: false, x: 0, y: 0 }); return; }
+      case 'card': { const k = key(a.iid); if (k == null || seat.asks.size) return; if (seat.busy) { if (!stale && k !== seat.lastKey) seat.wishes = [...(seat.wishes || []).filter(w => w.k !== k), { k, kind: seat.view?.ask.kind, at: Date.now() }].slice(-5); return; } this.pick(seat, k); return; }
       case 'player': { const p = M.list(M.game.Players).find(x => this.pids[x.LobbyPlayerName] === a.pid); if (p && !seat.asks.size && !seat.busy) this.send(seat, 'selectPlayer', { key: p.$key }); return; }
       case 'stack': { const c = seat.view.cards[a.iid]; if (c?.key && !seat.asks.size && !seat.busy) this.send(seat, 'selectStackItem', { key: c.key }); return; }
       case 'mana': if (COLOR[a.c] && !seat.busy) this.send(seat, 'useMana', { color: COLOR[a.c] }); return;

@@ -49,7 +49,7 @@ export function addPlayer(s, id, { name, bot = false } = {}) {
   const used = new Set(Object.values(s.players).map(p => p.color));
   s.players[id] = {
     id, name: str(name, 24) || 'Player', bot, connected: true, color: COLORS.find(c => !used.has(c)) || COLORS[0],
-    mat: { id: 'gang' }, sleeve: 'classic', die: 'shadow', deck: null, ready: bot, keep: false, mulls: 0,
+    mat: { id: 'gang' }, sleeve: 'classic', face: '', die: 'shadow', deck: null, ready: bot, keep: false, mulls: 0,
     life: s.settings.life, poison: 0, energy: 0, experience: 0, rad: 0, cmdDmg: {}, tax: {}, out: false, peek: null, lands: 0, casts: 0, drew: 0, pool: [], todo: [],
     zones: Object.fromEntries(LISTS.map(z => [z, []])),
   };
@@ -71,8 +71,10 @@ export function removePlayer(s, id) {
 // ---- decks ----------------------------------------------------------------
 const S = (v, n) => (v == null ? undefined : str(v, n));
 const IMG = u => (typeof u === 'string' && (/^https:\/\/cards\.scryfall\.io\//.test(u) || /^\/uploads\/[a-z0-9]+\.(jpg|png|webp)$/.test(u) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{1,700000}$/.test(u)) ? u : undefined);
-// No sleeve (the original card back), a color, one of our paintings, or a card's art.
-const SLEEVE = /^(classic|gang|#[0-9a-f]{6}|mat:[a-z]{2,20}|art:https:\/\/cards\.scryfall\.io\/art_crop\/[\w./?-]{1,200})$/i;
+// No sleeve (the original card back), a color, one of our paintings, a card's art, or 'pic:' and a player's own picture.
+const SLEEVE = /^(classic|gang|#[0-9a-f]{6}|mat:[a-z]{2,20}|art:https:\/\/cards\.scryfall\.io\/art_crop\/[\w./?-]{1,200})$/i, sleeveOk = v => typeof v === 'string' && (v.startsWith('pic:') ? !!IMG(v.slice(4)) : SLEEVE.test(v));
+// A player's portrait: nothing (their commander), one of the wizards, or a picture.
+const FACE = v => (v === '' || /^wiz:[a-z]{2,10}$/.test(v) || IMG(v) ? v : undefined);
 function cleanFace(f = {}) {
   return { name: S(f.name, 160) || 'Card', type: S(f.type, 160) || '', cost: S(f.cost, 80) || '', text: lines(f.text, 2400), p: S(f.p, 6), t: S(f.t, 6), loy: S(f.loy, 6), img: IMG(f.img), small: IMG(f.small), big: IMG(f.big) };
 }
@@ -289,7 +291,7 @@ const A = {
   profile(s, p, a) {
     if (a.name != null) p.name = str(a.name, 24) || p.name;
     if (a.color && /^#[0-9a-f]{6}$/i.test(a.color)) p.color = a.color;
-    if (a.sleeve && SLEEVE.test(a.sleeve)) p.sleeve = a.sleeve;
+    if (a.sleeve && sleeveOk(a.sleeve)) p.sleeve = a.sleeve; if (a.face != null) p.face = FACE(a.face) ?? p.face;
     if (DICE.some(d => d.id === a.die)) p.die = a.die;
     if (a.mat) p.mat = a.mat.url && IMG(a.mat.url) ? { url: a.mat.url, ...(a.mat.by && { by: str(a.mat.by, 80), name: str(a.mat.name, 120) }) } : { id: str(a.mat.id, 30) };
   },
@@ -624,7 +626,7 @@ export function act(s, pid, a, hist) {
   if (hist) canBack(s, hist);
   return { events: ev };
 }
-function snapshot(s) { const { log: l, defs, players, ...rest } = s; return structuredClone({ ...rest, players: Object.fromEntries(Object.entries(players).map(([k, { deck, ...p }]) => [k, p])) }); }
+function snapshot(s) { const { log: l, defs, players, ...rest } = s; return structuredClone({ ...rest, players: Object.fromEntries(Object.entries(players).map(([k, { deck, mat, sleeve, face, ...p }]) => [k, p])) }); }
 const WHAT = { tap: 'tapping a card', resolve: 'resolving a spell', move: 'moving a card', peekDone: 'putting cards back', did: 'finishing an effect', note: 'a note', tax: 'commander tax' };
 const canBack = (s, hist) => { const f = h => (h ? { pid: h.pid, what: str(h.what, 120) } : null); s.back = f(hist.at(-1)); s.again = f(hist.fwd?.at(-1)); };
 // Taking a move back, or putting it back again. Either way the whole table is told.
@@ -632,7 +634,7 @@ function rewind(s, pid, hist, redo) {
   const from = redo ? hist?.fwd : hist, h = from?.at(-1); if (!h) return { events: [], error: redo ? 'There’s nothing to put back.' : 'There’s nothing to take back yet.' };
   if (h.pid !== pid) return { events: [], error: redo ? `Only ${s.players[h.pid]?.name || 'the last player'} can put that back.` : `${s.players[h.pid]?.name || 'Another player'} has moved since then, so it’s too late to take yours back.` };
   from.pop(); const other = { pid, a: h.a, what: h.what, snap: snapshot(s) }; if (redo) hist.push(other); else (hist.fwd ||= []).push(other);
-  const n = s.logN, live = Object.fromEntries(Object.entries(s.players).map(([k, p]) => [k, { connected: p.connected, deck: p.deck, name: p.name, mat: p.mat, sleeve: p.sleeve, die: p.die }]));
+  const n = s.logN, live = Object.fromEntries(Object.entries(s.players).map(([k, p]) => [k, { connected: p.connected, deck: p.deck, name: p.name, mat: p.mat, sleeve: p.sleeve, face: p.face, die: p.die }]));
   Object.assign(s, structuredClone(h.snap)); s.logN = n; for (const [k, v] of Object.entries(live)) Object.assign(s.players[k], v);
   log(s, `${redo ? 'puts back' : 'takes back'}: ${h.what}`, pid, 'undo'); canBack(s, hist); return { events: [{ e: 'undo', pid, redo, what: h.what }] };
 }

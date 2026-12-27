@@ -37,7 +37,7 @@ Tables are lost if the host restarts the server. Decks are safe, because they li
 Real cards load from the internet as you play, with their full official artwork and text. Nothing is made up unless you make it.
 
 - **Official decks** has every preconstructed Commander deck Wizards has released, about 180 of them, card for card. Six are on your deck page from the start.
-- **Find a deck online** searches public Commander decks on Archidekt by commander or name.
+- **Find a deck online** searches public Commander decks on Archidekt by commander or name. Every result shows its commander’s card; rest the mouse on it, or press and hold on a phone, to see it large.
 - **Paste or import** takes an Archidekt or Deckstats link, or a pasted list or exported file from Moxfield, MTGGoldfish, MTG Arena, MTGO, ManaBox and others. Moxfield and MTGGoldfish don't allow apps to read their links, so export from there and paste.
 - **Every card** in the deck builder searches all of Scryfall.
 - **Scan cards** reads the card's name with your camera and asks before adding it.
@@ -83,6 +83,7 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - **What happened so far** in the menu lists everything by turn, with the cards. After a busy round, **What did I miss?** offers the same thing.
 - A card you've opened lists its Magic words. Tap one to see what it means.
 - Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them.
+- **Your own pictures** work for playmats, card sleeves and your player photo. Tap your name on the first screen, or **Your look** in the game menu, then crop the picture by dragging and zooming. Everyone at the table sees them. Tap a player to hide theirs on your screen.
 - The menu has separate volume for music and effects, and can play your own music instead.
 
 The host can turn off **Enforce the rules** in the lobby for a free-form table, where players move cards themselves, as with real cards. A referee still checks timing and mana and lists triggers, but you can overrule it. Use that for custom cards, and for the few cards the engine doesn't know, which are mostly joke cards. Every card in all 179 official decks is covered.

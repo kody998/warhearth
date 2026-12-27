@@ -2,7 +2,8 @@
 import { h, $, icon, btn, ibtn, sheet, ask, pips } from './ui.js';
 import { prefs, savePrefs } from './store.js';
 import { OFFLINE } from './api.js';
-import { MATS, matUrl, faceUrl } from './art.js';
+import { MATS, matUrl, faceUrl, portrait } from './art.js';
+import { lookSheet } from './look.js';
 import { soundPanel } from './sound.js';
 import { paceSet, callSet } from './crier.js';
 import { learnSheet } from './learn.js';
@@ -46,10 +47,10 @@ export async function home(app) {
   const drawer = (cls, label, bg, go) => h('button.drw', { type: 'button', class: cls, onclick: async e => { audio.unlock(); await leave(e.currentTarget); go(); } }, h('i.dpic', bg), h('i.dfr'), h('b', label)), top = h('i.fill'), mat = id => h('img', { src: matUrl({ id }, true), alt: '', draggable: false }); top.append(mat('tiger'));
   app.decks().then(ds => { const d = ds.find(x => x.id === prefs.deck) || ds[0], c = d && boss(d); if (c) faceUrl(c.def, 0).then(u => top.replaceChildren(art(u))); for (const x of ds.slice(0, 12)) if (boss(x)) faceUrl(boss(x).def, 0).then(art); }).catch(() => {}); // have the next screen's pictures ready
   const learned = prefs.learn?.done, P = [plate(1, ['crimson'], 'Play', 'Against the computer', () => app.practice()), plate(2, ['teal', 'gold', 'purple'], 'Play with Friends', 'Up to six, on any phone or Mac', () => friends(app)), plate(3, ['orb'], learned ? 'How to Play' : 'Learn to Play', learned ? 'Lesson, rules and every word' : 'New to Magic? Start here', () => learnSheet(app))]; P[1].dataset.stay = P[2].dataset.stay = 1;
-  const el = h('main.home', { class: been ? '' : 'anew' }, h('div.box', h('img.bcrest', { src: 'assets/gang/crest.webp', alt: '', draggable: false }), h('h1', 'Shadow Wizard Money Gang'), P, drawer('d1', 'Decks', top, () => app.go('decks')), drawer('d2', 'My Cards', mat('islandofthedead'), () => app.go('cards'))), h('footer.hbar', who(), h('p.legal', h('span', LEGAL), h('button', { type: 'button', onclick: () => settings(null, 'about') }, 'Unofficial fan-made software')), h('div.hr', ibtn('Settings', 'gear', () => settings(null), 'round')))); been = true; setTable(el, app); return el;
+  const el = h('main.home', { class: been ? '' : 'anew' }, h('div.box', h('img.bcrest', { src: 'assets/gang/crest.webp', alt: '', draggable: false }), h('h1', 'Shadow Wizard Money Gang'), P, drawer('d1', 'Decks', top, () => app.go('decks')), drawer('d2', 'My Cards', mat('islandofthedead'), () => app.go('cards'))), h('footer.hbar', who(app), h('p.legal', h('span', LEGAL), h('button', { type: 'button', onclick: () => settings(null, 'about') }, 'Unofficial fan-made software')), h('div.hr', ibtn('Settings', 'gear', () => settings(null), 'round')))); been = true; setTable(el, app); return el;
 }
 // Your name on a brass plate.
-function who() { const b = h('button.mename', { type: 'button', 'aria-label': 'Your name', onclick: async () => { const n = await ask('What should we call you?', { input: { placeholder: 'Your name', max: 24, value: prefs.name || '' }, ok: 'Save' }); if (n?.trim()) { savePrefs({ name: n.trim() }); b.replaceWith(who()); } } }, h('img', { src: 'assets/gang/purple.webp', alt: '' }), h('span', h('small', 'Playing as'), h('b', prefs.name || 'Choose a name'))); return b; }
+function who(app) { const b = h('button.mename', { type: 'button', 'aria-label': 'Your name, photo and look', onclick: () => lookSheet(app, { done: () => b.replaceWith(who(app)) }) }, portrait({ face: prefs.face || 'wiz:purple', color: '#8f63cf' }), h('span', h('small', 'Playing as'), h('b', prefs.name || 'Choose a name'))); return b; }
 
 export function friends(app) {
   if (OFFLINE) return sheet('Play with Friends', h('p', 'Online tables are in the full game. This preview plays against the computer.'));
@@ -75,7 +76,7 @@ const credits = () => h('div.credits', h('p', LEGAL), h('p', 'Card data, card pi
 // ---- the menu during a game: a few big buttons, nothing to scroll
 export function gameMenu(g, { leave = '' } = {}) {
   const v = g.view, row = (label, ic, f, cls = '') => btn(label, ic, () => { s.close(); f(); }, 'slab ' + cls);
-  const s = sheet('Menu', h('div.gmenu', row('Back to the game', 'play', () => {}, 'go'), row('Settings', 'gear', () => settings(g)), row('How to play', 'eye', () => g.how()), v.status === 'playing' && v.turn.n > 0 && !g.net.lesson && row('Throw your d20', 'die', () => g.roller.mineNow()), row('What happened so far', 'chat', () => g.crier.recap()), g.friends?.() && row('Voice chat', 'mic', () => g.net.voice.panel()), v.host === v.me && row('End game for everyone', 'shuffle', async () => { if (await ask('End this game for everyone?', { text: 'Everyone goes back to choosing decks.', ok: 'End game', bad: true })) g.act({ a: 'toLobby' }); }), row('Leave the table', 'home', async () => { if (await ask('Leave the table?', { text: leave, ok: 'Leave', bad: true })) g.onleave(); }, 'bad')), { cls: 'pause' }); return s;
+  const s = sheet('Menu', h('div.gmenu', row('Back to the game', 'play', () => {}, 'go'), row('Settings', 'gear', () => settings(g)), !g.net.lesson && row('Your look', 'user', () => lookSheet(g.app || globalThis.warhearth, { game: true })), row('How to play', 'eye', () => g.how()), v.status === 'playing' && v.turn.n > 0 && !g.net.lesson && row('Throw your d20', 'die', () => g.roller.mineNow()), row('What happened so far', 'chat', () => g.crier.recap()), g.friends?.() && row('Voice chat', 'mic', () => g.net.voice.panel()), v.host === v.me && row('End game for everyone', 'shuffle', async () => { if (await ask('End this game for everyone?', { text: 'Everyone goes back to choosing decks.', ok: 'End game', bad: true })) g.act({ a: 'toLobby' }); }), row('Leave the table', 'home', async () => { if (await ask('Leave the table?', { text: leave, ok: 'Leave', bad: true })) g.onleave(); }, 'bad')), { cls: 'pause' }); return s;
 }
 
 // The bar over the decks and cards pages.
