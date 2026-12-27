@@ -12,6 +12,6 @@ COPY shared shared
 COPY public public
 ENV PORT=3000 DATA_DIR=/data WARHEARTH_JAVA=/opt/java/bin/java
 RUN mkdir /data && chown node /data
-USER node
 EXPOSE 3000
-CMD ["node", "server/index.js"]
+# Storage attached at /data belongs to root, so hand it over first. The game itself never runs as root.
+CMD ["sh", "-c", "if [ \"$(id -u)\" = 0 ] && command -v setpriv >/dev/null; then chown -R node:node \"$DATA_DIR\"; export HOME=/home/node; exec setpriv --reuid=node --regid=node --init-groups node server/index.js; fi; exec node server/index.js"]

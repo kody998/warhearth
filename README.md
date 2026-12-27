@@ -28,6 +28,8 @@ The game can live on the internet, so nobody's Mac has to stay on. Railway is th
 
 A new Railway account starts with a 30-day trial. After that, choose the Free plan on its Plans page, then press Redeploy. Free costs nothing, needs no card, and includes $5 of usage a month. It gives the game 512 MB of memory and one processor, which is enough for one enforced table at a time, up to six players, with little to spare. The Hobby plan, $5 a month, has room for seven enforced tables at once, and for bigger, longer games. After changing plans, press Redeploy (or push a commit) so the game sees the new memory. `/api/health` shows how many tables fit.
 
+**Keep the rankings safe.** Ranks, wins and friends are saved in one file on the server, and Railway starts every update with an empty disk unless you give it storage. In the project, right-click the empty background (or press ⌘K), choose **Volume**, pick the game's service, and type `/data` as the mount path. It costs a few cents a month. Without it, each player's device keeps a sealed copy of the rankings and hands it back after an update, which works as long as somebody who played recently comes back.
+
 The server sleeps 5 to 10 minutes after everyone leaves and wakes on the next visit, which may show an error page for a few seconds first. An open table keeps it awake.
 
 Tables are lost if the host restarts the server. Decks are safe, because they live on each player's device. Anyone with the link can open the game and start a table. `render.yaml` is included for Render, where the rules engine needs the paid Standard plan.
@@ -69,6 +71,9 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - A main menu you can play with while you wait: flip, stack and throw the gold coins, roll the dice, blow out the candles, ask the crystal ball, draw a card, tap the gang.
 - Twenty dice to choose from, from Obsidian and Old Bone to Stormcaller and Blood Moon, each with a tray to try it in: **Die** before the game, or **Settings**.
 - On someone else's turn the camera goes round to their side, and every card they play is held up big, with what it's aimed at. The eye beside their name keeps you in your own seat instead. When something needs you, you're back at once.
+- **Ranks.** Seven tiers, from Apprentice to Shadow Wizard, with two ranks each: one for games with at least two real people, one for games against the computer. Every finished game under the full rules counts, unless the host turns ranking off. There are no accounts: your player is a key on your device, and **My record** shows how to take it along.
+- **Friends.** Find people by name or friend code, or send them your link. You see who's around, join their table with one tap, or invite them to yours.
+- **Two boards**, Real players and Computer, for everyone or just your friends, by points, wins or win rate. **My record** has your streaks, favorite commanders, last games, and how you do against each person.
 - To attack, drag a creature onto the player it should hit, or press **Combat** or **Attack** and tap. In the free-form game you can also drag a creature onto an attacker to block it.
 - **End turn** glows green when you have nothing left to play.
 - When someone falls, their portrait shatters, their mat burns and a gravestone comes up. The last wizard standing has their commander crowned.

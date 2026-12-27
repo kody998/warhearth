@@ -24,7 +24,7 @@ export class Online extends Emitter {
   constructor(code, profile) { super(); this.code = code; this.profile = profile; this.online = true; this.tries = 0; this.open(); this.wake = () => { if (document.visibilityState === 'visible' && this.ws.readyState > 1 && !this.dead) this.open(); }; document.addEventListener('visibilitychange', this.wake); this.beat = setInterval(() => { if (this.ws.readyState === 1) this.ws.send('{"t":"ping"}'); }, BEAT); }
   open() {
     clearTimeout(this.timer); const ws = this.ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws'), key = 'seat:' + this.code; ws.binaryType = 'arraybuffer';
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'join', code: this.code, token: prefs[key], name: this.profile.name, profile: this.profile }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'join', code: this.code, token: prefs[key], key: prefs.key, name: this.profile.name, profile: this.profile }));
     ws.onmessage = e => { if (typeof e.data !== 'string') return this.emit('sound', new Uint8Array(e.data)); const m = JSON.parse(e.data); if (m.t === 'joined') { this.tries = 0; this.pid = m.pid; this.defs = {}; savePrefs({ [key]: m.token, last: this.code }); this.emit('link', true); } else if (m.t === 'state') this.arrive(m); else if (m.t === 'voice') this.emit('voice', m); else if (m.t === 'note') this.emit('note', m.message, m.kind); else if (m.t === 'error') { if (m.fatal) this.dead = true; this.emit('error', m.message, m.fatal, m.soft && m.act); } };
     ws.onclose = () => { if (this.dead || ws !== this.ws) return; this.emit('link', false); this.timer = setTimeout(() => this.open(), Math.min(8000, 600 * 2 ** this.tries++)); };
   }

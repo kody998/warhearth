@@ -32,7 +32,7 @@ export function createState(code) {
   return {
     code, status: 'lobby', host: null, order: [], players: {}, cards: {}, defs: {}, stack: [],
     turn: { n: 0, active: null, phase: 0 }, combat: [], log: [], logN: 0, monarch: null, initiative: null, day: null,
-    settings: { life: 40, autoUntap: true, autoDraw: true, openTable: true, cmdLethal: 21, rules: true, guide: true }, z: 1, arrows: [],
+    settings: { life: 40, autoUntap: true, autoDraw: true, openTable: true, cmdLethal: 21, rules: true, guide: true, ranked: true }, z: 1, arrows: [],
     winner: null, startedAt: 0,
   };
 }
@@ -304,7 +304,7 @@ const A = {
   settings(s, p, a) {
     if (s.host !== p.id) return 'Only the host can change table settings.';
     if (a.life != null) s.settings.life = int(a.life, 1, 999, 40);
-    for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
+    for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide', 'ranked']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
   },
   // The host names the computer players and hands them their decks.
   editBot(s, p, a) {

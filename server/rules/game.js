@@ -17,7 +17,7 @@ for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => { closeAll(); setTi
 
 export class RulesGame {
   // room: { s, push(pid, view, need, events), end(reason) }. lookup reaches the card database.
-  constructor(room, lookup) { Object.assign(this, { room, lookup, tags: new Map(), keys: new Map(), over: false, winner: null, closed: false }); }
+  constructor(room, lookup) { Object.assign(this, { room, lookup, tags: new Map(), keys: new Map(), over: false, winner: null, closed: false, down: [], gave: [], turnN: 0 }); }
   async start() {
     const s = this.room.s, people = s.order.filter(i => !s.players[i].bot), bots = s.order.filter(i => s.players[i].bot), ids = [...people, ...bots], deckOf = i => s.players[i].deck;
     this.names = new Names(Object.fromEntries(ids.map(i => [i, deckOf(i)])), this.lookup, () => this.refresh()); live.add(this);
@@ -79,10 +79,13 @@ export class RulesGame {
     if (this.dice?.length) this.letGo();
     if (!this.began || this.closed || !seat.mirror.ready || !seat.mirror.game.Players) return; clearTimeout(seat.later); seat.later = null;
     const g = seat.mirror.game, p = seat.prompt, sig = JSON.stringify([g.Turn, g.Phase, (g.Stack || []).map(r => r.ref), p?.message, p?.ok, p?.cancel, (p?.selectable || []).length, p?.highlighted]); if (seat.sig !== sig) { seat.sig = sig; seat.promptN++; } if (g.GameOver && !this.over) this.finish(seat, true);
-    const was = seat.view, { view, need } = buildView(this, seat), ev = was ? diffEvents(this, seat, was, view, seat.raw, seat.hints) : [{ e: 'start' }]; seat.raw = []; if (ev.some(e => e.e === 'move' || e.e === 'wipe')) seat.hints = { sacrifice: 0, destroy: 0 }; seat.view = view; seat.need = need; this.room.push(seat.p.id, [...ev, ...more]); if (!this.grant(seat)) this.autopass(seat);
+    const was = seat.view, { view, need } = buildView(this, seat); this.fall(view); const ev = was ? diffEvents(this, seat, was, view, seat.raw, seat.hints) : [{ e: 'start' }]; seat.raw = []; if (ev.some(e => e.e === 'move' || e.e === 'wipe')) seat.hints = { sacrifice: 0, destroy: 0 }; seat.view = view; seat.need = need; this.room.push(seat.p.id, [...ev, ...more]); if (!this.grant(seat)) this.autopass(seat);
   }
+  // Who is out, in the order it happened. Two who fall in the same moment share it.
+  fall(v) { if (this.settled) return; this.turnN = Math.max(this.turnN, v.turn.n); const had = this.down.flat(), now = v.order.filter(i => v.players[i].out && !had.includes(i)); if (now.length) this.down.push(now); }
+  gives(pid) { if (!this.gave.includes(pid)) this.gave.push(pid); }
   crown(seat) { this.winner = this.pids[seat.mirror.game.WinningPlayerName] || null; this.room.s.winner = this.winner; }
-  finish(seat, quiet) { if (this.over || !this.began) return; this.over = true; this.crown(seat || this.table.host); this.room.s.status = 'ended'; if (!quiet) this.refresh(); else for (const x of this.table.seats.values()) if (x !== seat) this.soon(x); }
+  finish(seat, quiet) { if (this.over || !this.began) return; this.over = true; seat ||= this.table.host; this.crown(seat); this.fall({ order: this.order, turn: { n: seat.mirror.game.Turn || 0 }, players: Object.fromEntries(this.order.map(i => { const p = seat.mirror.list(seat.mirror.game.Players).find(x => this.pids[x.LobbyPlayerName] === i); return [i, { out: !p || !!p.HasLost }]; })) }); this.room.settle?.(this); this.room.s.status = 'ended'; if (!quiet) this.refresh(); else for (const x of this.table.seats.values()) if (x !== seat) this.soon(x); }
   // Between a choice and the engine's next prompt, the old prompt is still on file. Nothing may be pressed or skipped then.
   send(seat, what, data) { clearTimeout(seat.freeing); seat.busy = true; seat.cleared = seat.live = false; seat.fromPriority = !!seat.prompt?.priority; seat.link.send(what, data); seat.freeing = setTimeout(() => this.free(seat, false), data ? 1200 : 6000); this.soon(seat); }
   free(seat, live) { if (live) seat.live = true; clearTimeout(seat.freeing); if (seat.busy) { seat.busy = false; seat.promptN++; this.soon(seat); } }
@@ -103,9 +106,9 @@ export class RulesGame {
   act(pid, a) {
     const seat = this.table?.seats.get(pid); if (!seat) return 'You’re watching this game.'; if (a.a === 'chat') { const t = String(a.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 240); if (t) this.say(pid, t); return; } if (a.a === 'roll') { const e = { e: 'roll', pid, sides: 20, r: [1 + Math.floor(Math.random() * 20)], v: [tidy(a.v) || toss()], fun: true }; for (const x of this.table.seats.values()) { this.line(x, { pid, kind: 'roll', text: `rolls a d20: ${e.r[0]}` }); this.flush(x, [e]); } return; }
     if (this.over) return; if (this.room.s.first) { if (a.a === 'tray') atTray(this.room.s, pid); else if (a.a === 'throw') { const ev = [], no = throwDie(this.room.s, pid, a.v, ev); if (no) return no; this.share(ev); } if (a.a !== 'concede') return; } const L = seat.link, key = i => (typeof i === 'string' ? this.keys.get(i) : null), M = seat.mirror;
-    if (a.a === 'concede') { L.send('concede'); return; }
+    if (a.a === 'concede') { this.gives(pid); L.send('concede'); return; }
     if (a.a === 'auto') { seat.auto = !!a.v; this.flush(seat); return; }
-    if (a.a === 'eliminate') { const p = this.room.s.players[a.pid], other = this.table.seats.get(a.pid); if (pid !== this.room.s.host || !other || p.connected) return 'You can only do that for someone who has lost their connection.'; other.link.send('concede'); return; }
+    if (a.a === 'eliminate') { const p = this.room.s.players[a.pid], other = this.table.seats.get(a.pid); if (pid !== this.room.s.host || !other || p.connected) return 'You can only do that for someone who has lost their connection.'; this.gives(a.pid); other.link.send('concede'); return; }
     if (a.a !== 'r') return 'The rules handle that. Tap a glowing card to play it.';
     const stale = a.n !== seat.promptN; switch (a.do) {
       case 'ok': case 'cancel': case 'endTurn': if (stale || seat.busy) return; this.send(seat, a.do); return;

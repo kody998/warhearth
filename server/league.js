@@ -1,0 +1,112 @@
+// Who plays here, who is friends with whom, and how everyone's games went.
+// There are no passwords or email addresses. A player is a long random key kept on their own device, and everybody else only ever sees the id made from it.
+import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { writeFileSync, existsSync } from 'node:fs';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { join } from 'node:path';
+import { ABC, cleanKey, rankOf, scoreReal, scoreNpc } from '../shared/ranks.js';
+const LOG = 25, FRIENDS = 200, ASKS = 40, HERE = 45e3, INVITE = 10 * 60e3, DAY = 864e5, BIG = 3e5, sha = s => createHash('sha256').update(s);
+let file, L, locks = [], timer, dirty = false, lasting = true, whereIs = () => null; const seen = new Map(), calls = new Map();
+const oops = (m, code = 400) => Object.assign(new Error(m), { code });
+export const idOf = key => sha('player:' + key).digest('hex').slice(0, 20);
+// Six letters a friend can type. Made from the id, so it never changes.
+export const codeOf = id => { let n = parseInt(id.slice(0, 12), 16), s = ''; for (let i = 0; i < 6; i++) { s += ABC[n % 31]; n = Math.floor(n / 31); } return s; };
+const blank = () => ({ p: 0, top: 0, n: 0, w: 0, run: 0, best: 0, cmd: {} }), int = (v, a, b) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, Math.trunc(+v))) : 0), str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n), isId = i => typeof i === 'string' && /^[0-9a-f]{20}$/.test(i);
+const FACE = f => (typeof f === 'string' && (/^(wiz:[a-z]{2,10})?$/.test(f) || /^https:\/\/cards\.scryfall\.io\/[\w./?-]{1,200}$/.test(f) || /^\/uploads\/[a-z0-9]+\.(jpg|png|webp)$/.test(f)) ? f : ''), PIC = f => (FACE(f).startsWith('https:') ? f : '');
+
+// ---- keeping it
+// The records live in one file. Where the disk is wiped by every update (a host with no storage attached), players' own devices hold a sealed copy and hand it back.
+export async function initLeague(dir) {
+  file = join(dir, 'league.json'); await mkdir(dir, { recursive: true }); const read = async f => { const j = JSON.parse(await readFile(f, 'utf8')); if (!j?.players) throw 0; return j; }, got = await read(file).catch(() => read(file + '.bak').catch(() => null));
+  L = { id: randomBytes(8).toString('hex'), born: Date.now(), rev: 1, players: {}, lock: randomBytes(32).toString('hex'), ...got }; const E = process.env, host = E.RAILWAY_SERVICE_ID; lasting = !host || !!E.RAILWAY_VOLUME_MOUNT_PATH;
+  // The host's own numbers are the only thing that outlives a wiped disk. They aren't secret, so a copy sealed with them is only ever used to fill gaps, never to change a record the server has.
+  const own = Buffer.from(L.lock, 'hex'), shared = host && sha(`league:${E.RAILWAY_PROJECT_ID}:${E.RAILWAY_ENVIRONMENT_ID}:${host}`).digest(); locks = lasting ? [own, shared].filter(Boolean) : [shared]; for (const [k, p] of Object.entries(L.players)) if (!p.gone && !p.real.n && !p.npc.n && !Object.keys(p.friends).length && Date.now() - p.seen > 60 * DAY) delete L.players[k]; // looked in once and never played
+  dirty = !got; await flush(); if (got) await writeFile(file + '.bak', JSON.stringify(got)).catch(() => {});
+}
+async function flush() { clearTimeout(timer); timer = null; if (!dirty || !file) return; dirty = false; try { await writeFile(file + '.new', JSON.stringify(L)); await rename(file + '.new', file); } catch (e) { dirty = true; console.error('league:', e.message); } }
+const save = () => { L.rev++; dirty = true; timer ||= setTimeout(flush, 800); timer.unref?.(); };
+process.once('exit', () => { if (dirty && file && existsSync(join(file, '..'))) try { writeFileSync(file, JSON.stringify(L)); } catch { /* nowhere to put it */ } });
+export const setWhere = f => { whereIs = f; };
+export const stamp = () => ({ ledger: L.id, rev: L.rev });
+export const mayRestore = () => !lasting || Date.now() - L.born < 14 * DAY;
+export const keeps = () => ({ lasting, players: Object.values(L.players).filter(p => !p.gone).length });
+// Nothing in a returned copy is believed as it stands: every field is rebuilt.
+function rebuild(id, x) {
+  const board = b => { const o = blank(), n = int(b?.n, 0, 1e6); Object.assign(o, { n, w: int(b?.w, 0, n), p: int(b?.p, 0, 1e5), run: int(b?.run, -1e6, 1e6), best: int(b?.best, 0, 1e6) }); o.top = Math.max(o.p, int(b?.top, 0, 1e5)); for (const [k, v] of Object.entries(b?.cmd || {}).slice(0, 60)) if (!(k in {})) o.cmd[str(k, 80)] = [int(v?.[0], 0, 1e6), int(v?.[1], 0, 1e6), PIC(v?.[2])]; return o; };
+  const p = { id, name: str(x.name, 24) || 'Player', face: FACE(x.face), pic: PIC(x.pic), at: int(x.at, 0, 9e15), seen: int(x.seen, 0, 9e15), rev: int(x.rev, 1, 1e9), real: board(x.real), npc: board(x.npc), friends: {}, vs: {}, log: [] }; if (x.gone) p.gone = 1;
+  for (const [k, v] of Object.entries(x.friends || {}).slice(0, FRIENDS + ASKS * 4)) if (isId(k) && ['yes', 'in', 'out', 'no'].includes(v)) p.friends[k] = v; for (const [k, v] of Object.entries(x.vs || {}).slice(0, 300)) if (isId(k)) p.vs[k] = [0, 1, 2].map(i => int(v?.[i], 0, 1e6));
+  for (const g of (Array.isArray(x.log) ? x.log : []).slice(0, LOG)) p.log.push({ t: int(g.t, 0, 9e15), b: g.b === 'npc' ? 'npc' : 'real', p: int(g.p, 1, 6), of: int(g.of, 2, 6), w: g.w ? 1 : 0, d: int(g.d, -999, 999), cmd: str(g.cmd, 80), turn: int(g.turn, 0, 9999), mins: int(g.mins, 0, 9999), who: (Array.isArray(g.who) ? g.who : []).slice(0, 5).map(w => ({ n: str(w?.n, 24), p: int(w?.p, 1, 6), ...(isId(w?.i) && { i: w.i }), ...(w?.b && { b: 1 }) })) }); return p;
+}
+export function sealed(id) {
+  if (!at(id)) throw oops('Choose a name first.'); let l = Object.values(L.players); if (JSON.stringify(l).length > BIG) { const me = L.players[id], near = new Set([id, ...Object.keys(me?.friends || {}), ...Object.keys(me?.vs || {})]); l = l.filter(p => near.has(p.id)).slice(0, 120); }
+  const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', locks[0], iv), b = Buffer.concat([c.update(gzipSync(JSON.stringify(l.map(({ old, ...p }) => (p.face.startsWith('/') ? { ...p, face: '' } : p))))), c.final()]); return { ...stamp(), data: Buffer.concat([iv, c.getAuthTag(), b]).toString('base64') };
+}
+export function restore(data) {
+  if (!mayRestore()) return 0; const b = Buffer.from(String(data || ''), 'base64'); let l; for (const k of locks) try { const d = createDecipheriv('aes-256-gcm', k, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); l = JSON.parse(gunzipSync(Buffer.concat([d.update(b.subarray(28)), d.final()]), { maxOutputLength: 3e7 })); break; } catch { /* sealed with another lock */ }
+  if (!Array.isArray(l)) return 0; let n = 0; for (const x of l.slice(0, 20000)) { if (!isId(x?.id)) continue; const had = L.players[x.id], p = rebuild(x.id, x), games = q => q.real.n + q.npc.n, fresh = had && !had.gone && !had.old && !games(had); if (had && !(fresh ? games(p) || Object.keys(p.friends).length : had.old && p.rev > had.rev)) continue; if (fresh) { p.name = had.name; p.face = had.face; Object.assign(p.friends, had.friends); } p.old = 1; L.players[x.id] = p; n++; }
+  // Two copies from different days can disagree about a friendship. One side is enough.
+  for (const p of Object.values(L.players)) for (const [k, v] of Object.entries(p.friends)) if (v === 'yes' && L.players[k] && !L.players[k].gone && L.players[k].friends[p.id] !== 'yes') L.players[k].friends[p.id] = 'yes'; if (n) save(); return n;
+}
+
+// ---- players
+const at = id => { const p = L.players[id]; return p && !p.gone ? p : null; }, bump = p => { p.rev++; delete p.old; save(); };
+// Remembers somebody, or what they are called now.
+export function touch(id, { name, face } = {}) {
+  let p = L.players[id]; const now = Date.now(); if (!p || p.gone) { if (!str(name, 24)) return null; p = L.players[id] = { id, name: str(name, 24), face: FACE(face), pic: '', at: now, seen: now, rev: (p?.rev || 0) + 1, real: blank(), npc: blank(), friends: {}, vs: {}, log: [] }; save(); return p; }
+  const n = str(name, 24) || p.name, f = face == null ? p.face : FACE(face); if (n !== p.name || f !== p.face) { p.name = n; p.face = f; p.rev++; save(); } if (now - p.seen > 36e5) { p.seen = now; dirty = true; timer ||= setTimeout(flush, 800); } return p;
+}
+export const here = id => { seen.set(id, Date.now()); if (seen.size > 5000) for (const [k, t] of seen) if (Date.now() - t > HERE) seen.delete(k); };
+export const ranks = id => { const p = at(id); return p ? { real: p.real.n ? p.real.p : null, npc: p.npc.n ? p.npc.p : null } : null; };
+const short = b => ({ p: b.p, n: b.n, w: b.w, run: b.run, best: b.best }), tie = (a, b) => (a && b && a.friends[b.id] === 'yes' ? 'yes' : (a && a.friends[b.id] === 'out' && 'out') || (a && a.friends[b.id] === 'in' && 'in') || null);
+// How someone looks to someone else. Their own photo is only for friends.
+const face = (p, me) => (p.face.startsWith('/') && p !== me && tie(me, p) !== 'yes' ? '' : p.face) || p.pic, card = (p, me) => ({ id: p.id, name: p.name, face: face(p, me), real: short(p.real), npc: short(p.npc), ...(p === me ? { me: true } : tie(me, p) && { tie: tie(me, p) }) });
+// Where a friend is: at a table, looking around, or away.
+const place = p => { const w = whereIs(p.id); return w ? { on: true, table: { status: w.status, n: w.n, ...(w.open && { code: w.code }) } } : Date.now() - (seen.get(p.id) || 0) < HERE ? { on: true } : { on: false, seen: p.seen }; };
+const best = b => Object.entries(b.cmd).map(([name, [n, w, pic]]) => ({ name, n, w, pic })).sort((a, b) => b.n - a.n || b.w - a.w).slice(0, 5);
+export function home(id) {
+  const me = at(id); if (!me) return { me: null }; const l = k => Object.entries(me.friends).filter(([i, v]) => v === k && at(i)).map(([i]) => at(i)), now = Date.now(), mine = (calls.get(id) || []).filter(c => now - c.at < INVITE && at(c.from) && whereIs(c.from)?.code === c.code && whereIs(c.from).status === 'lobby'); mine.length ? calls.set(id, mine) : calls.delete(id);
+  const friends = l('yes').map(p => ({ ...card(p, me), ...place(p) })).sort((a, b) => b.on - a.on || (b.seen || 0) - (a.seen || 0) || a.name.localeCompare(b.name));
+  return { me: { ...card(me, me), code: codeOf(id), top: { real: me.real.top, npc: me.npc.top } }, friends, asks: l('in').map(p => card(p, me)), sent: l('out').map(p => card(p, me)), calls: mine.map(c => ({ ...card(at(c.from), me), table: c.code, n: whereIs(c.from).n, at: c.at })) };
+}
+// Everything about one player: both records, who they play, and how it went between the two of you.
+export function profile(id, meId) {
+  const p = at(id), me = at(meId); if (!p) throw oops('That player isn’t here any more.', 404); const own = p === me, near = own || tie(me, p) === 'yes', vs = me && !own && me.vs[id];
+  return { ...card(p, me), since: p.at, top: { real: p.real.top, npc: p.npc.top }, cmds: { real: best(p.real), npc: best(p.npc) }, ...(near && !own && place(p)), ...(vs && { vs }), ...(near && { log: p.log.map(g => ({ ...g, who: g.who.map(w => ({ ...w, i: w.i && at(w.i) ? w.i : undefined })) })) }), ...(own && { code: codeOf(id), rivals: Object.entries(p.vs).filter(([i]) => at(i)).map(([i, [n, w, l]]) => ({ ...card(at(i), me), vs: [n, w, l] })).sort((a, b) => b.vs[0] - a.vs[0]).slice(0, 30) }) };
+}
+export function board(which, scope, meId, sort) {
+  const b = which === 'npc' ? 'npc' : 'real', me = at(meId), by = { wins: (x, y) => y[b].w - x[b].w || y[b].p - x[b].p, rate: (x, y) => y[b].w / y[b].n - x[b].w / x[b].n || y[b].n - x[b].n }[sort] || ((x, y) => y[b].p - x[b].p || y[b].w - x[b].w);
+  const all = Object.values(L.players).filter(p => !p.gone && p[b].n && (scope !== 'friends' || p === me || tie(me, p) === 'yes')).sort((x, y) => by(x, y) || x.at - y.at), rows = all.slice(0, 100).map((p, i) => ({ ...card(p, me), at: i + 1 })), i = me ? all.indexOf(me) : -1; return { rows, total: all.length, ...(i >= 100 && { mine: { ...card(me, me), at: i + 1 } }) };
+}
+export function find(q, meId) {
+  q = str(q, 24).toLowerCase(); const me = at(meId), code = q.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (q.length < 2) return []; const hit = [];
+  for (const p of Object.values(L.players)) { if (p.gone || p === me) continue; const n = p.name.toLowerCase(), s = code.length === 6 && codeOf(p.id) === code ? 0 : n === q ? 1 : n.startsWith(q) ? 2 : n.includes(q) ? 3 : 9; if (s < 9) hit.push([s, p]); } return hit.sort((a, b) => a[0] - b[0] || b[1].seen - a[1].seen).slice(0, 12).map(([, p]) => card(p, me));
+}
+// ---- friends
+const count = (p, k) => Object.values(p.friends).filter(v => v === k).length;
+export function befriend(meId, id, what) {
+  const me = at(meId), p = at(id); if (!me) throw oops('Choose a name first.'); if (!p) throw oops('That player isn’t here any more.', 404); if (p === me) throw oops('That’s you.'); const mine = me.friends[id], theirs = p.friends[meId];
+  if (what === 'add' || what === 'yes') {
+    if (mine === 'yes') return 'yes'; if (count(me, 'yes') >= FRIENDS) throw oops(`You already have ${FRIENDS} friends.`); if (mine === 'in' || theirs === 'out') { me.friends[id] = p.friends[meId] = 'yes'; bump(me); bump(p); return 'yes'; }
+    if (count(me, 'out') >= ASKS) throw oops('You have a lot of requests waiting. Let some of them answer first.'); me.friends[id] = 'out'; if (theirs !== 'no' && count(p, 'in') < ASKS * 3) { p.friends[meId] = 'in'; bump(p); } bump(me); return 'out'; // someone who said no isn't asked twice, and the asker isn't told
+  }
+  if (what === 'no') { me.friends[id] = 'no'; bump(me); return null; } // their request stays open on their side
+  delete me.friends[id]; if (theirs !== 'no') delete p.friends[meId]; bump(me); bump(p); return null;
+}
+export function call(meId, id) { const me = at(meId), p = at(id), w = me && whereIs(meId); if (!me || !p || tie(me, p) !== 'yes') throw oops('You can only invite friends.'); if (!w || w.status !== 'lobby') throw oops('Sit down at a table first.'); calls.set(id, [{ from: meId, code: w.code, at: Date.now() }, ...(calls.get(id) || []).filter(c => c.from !== meId)].slice(0, 5)); return !!place(p).on; }
+export const uncall = (meId, from) => { const l = (calls.get(meId) || []).filter(c => c.from !== from); l.length ? calls.set(meId, l) : calls.delete(meId); };
+export function forget(id) { const p = at(id); if (!p) return; for (const o of Object.values(L.players)) if (o.friends[id] || o.vs[id]) { delete o.friends[id]; delete o.vs[id]; for (const g of o.log) for (const w of g.who) if (w.i === id) { delete w.i; w.n = 'Someone'; } o.rev++; delete o.old; } L.players[id] = { ...rebuild(id, { rev: p.rev + 1 }), name: 'Player', gone: 1 }; seen.delete(id); calls.delete(id); save(); }
+
+// ---- games
+// seats: [{ pid, id, name, bot, place, cmd, pic }], winner: a pid or null. Returns what the game did for each person at the table.
+export function record({ board: b, seats, winner, turn, mins }) {
+  const people = seats.filter(s => s.id && at(s.id)), out = {}, bots = seats.filter(s => s.bot).length, w = seats.find(s => s.pid === winner), moved = b === 'real' ? scoreReal(people.map(s => ({ id: s.id, p: at(s.id).real.p, place: s.place })), w?.id || null) : people[0] && { [people[0].id]: scoreNpc(at(people[0].id).npc.p, people[0] === w, bots, !w) };
+  for (const s of people) {
+    const p = at(s.id), B = p[b], won = s === w, m = moved[s.id]; B.n++; B.p = m.now; B.top = Math.max(B.top, B.p); if (won) { B.w++; B.run = Math.max(0, B.run) + 1; B.best = Math.max(B.best, B.run); } else if (w || b === 'real' && s.place > 1) B.run = Math.min(0, B.run) - 1;
+    if (s.cmd && !(s.cmd in {})) { const k = str(s.cmd, 80), c = B.cmd[k] ||= [0, 0, '']; c[0]++; if (won) c[1]++; if (PIC(s.pic)) p.pic = c[2] = PIC(s.pic); const all = Object.entries(B.cmd); if (all.length > 60) delete B.cmd[all.sort((x, y) => x[1][0] - y[1][0])[0][0]]; }
+    if (b === 'real') for (const o of people) if (o !== s) { const v = p.vs[o.id] ||= [0, 0, 0]; v[0]++; if (won) v[1]++; if (o === w) v[2]++; }
+    p.log = [{ t: Date.now(), b, p: s.place, of: seats.length, w: won ? 1 : 0, d: m.d, cmd: str(s.cmd, 80), turn, mins, who: seats.filter(o => o !== s).map(o => ({ n: o.name, p: o.place, ...(o.id && { i: o.id }), ...(o.bot && { b: 1 }) })) }, ...p.log].slice(0, LOG); out[s.pid] = { place: s.place, won, ...m, up: rankOf(m.now).level - rankOf(m.was).level, first: B.n === 1 }; bump(p);
+  }
+  return out;
+}
+export { cleanKey };

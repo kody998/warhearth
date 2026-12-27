@@ -39,7 +39,7 @@ export async function backSheet(app, now, set) {
 export async function faceSheet(app, { now = P.face || '', set } = {}) {
   await ready; const go = v => { s.close(); audio.sfx('tap2', { v: .7 }); set(v); }, b = bring('face', go), grid = h('div.faces'), tile = (v, label, inside) => h('button.facet', { type: 'button', class: now === v ? 'on' : '', 'aria-label': label, 'aria-pressed': String(now === v), onclick: () => go(v) }, h('span.medal', h('i.pface', inside), h('i.mring')), h('b', label));
   const draw = () => grid.replaceChildren(...mine('face').map(x => own('face', x, tile(x.id, 'Your photo', portrait({ face: x.id })), id => { if (now === id) { now = USUAL.face; set(now); } draw(); })), tile('', 'Commander', h('i.fcmd', icon('crown'))), ...Object.entries(GANG).map(([k, n]) => tile('wiz:' + k, n, portrait({ face: 'wiz:' + k })))); draw();
-  const s = b.over(sheet('Your photo', [h('div.row.wrap.pbar', b.el, OFFLINE ? '' : btn('Any Magic card’s art', 'cards', async () => { s.close(); const a = await app.pickArt('Choose a card’s art for your portrait'); if (a) set(a.url); })), grid, h('p.dim.fine', 'Only the people at your table see your pictures.')], { wide: true })); return s;
+  const s = b.over(sheet('Your photo', [h('div.row.wrap.pbar', b.el, OFFLINE ? '' : btn('Any Magic card’s art', 'cards', async () => { s.close(); const a = await app.pickArt('Choose a card’s art for your portrait'); if (a) set(a.url); })), grid, h('p.dim.fine', 'Only friends and the people at your table see your photo.')], { wide: true })); return s;
 }
 // All of it on one page: from the first screen, from a table, and in the middle of a game.
 export function lookSheet(app, { game, done } = {}) {

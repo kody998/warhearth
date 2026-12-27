@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, stat, readdir, unlink } from 'node:fs/promises';
 import { join, extname, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -13,6 +13,7 @@ import { bundled, FEATURED, initPrecons, precon, preconList } from './precons.js
 import { initRooms, createRoom, getRoom, onSocket, machine, lastStart } from './rooms.js';
 import { rulesReady } from './rules/game.js';
 import { initUploads, keepPicture } from './uploads.js';
+import * as league from './league.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PORT = Number(process.env.PORT) || 3000, DATA = process.env.DATA_DIR || join(ROOT, 'data');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.gz': 'application/gzip', '.txt': 'text/plain; charset=utf-8' };
@@ -21,7 +22,9 @@ const files = new Map(), buckets = new Map();
 let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
 const box = await bundled(); ship(box?.cards);
-await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await initUploads(join(DATA, 'uploads'));
+await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await initUploads(join(DATA, 'uploads'));
+// A transfer holds somebody's whole player, so it goes as soon as its day is over.
+const tidySync = async () => { for (const f of await readdir(join(DATA, 'sync')).catch(() => [])) if (/^[A-Z2-9]{12}\.json$/.test(f)) { const p = join(DATA, 'sync', f), s = await stat(p).catch(() => null); if (s && Date.now() - s.mtimeMs > 864e5) await unlink(p).catch(() => {}); } }; tidySync(); setInterval(tidySync, 36e5).unref();
 setInterval(() => buckets.clear(), 60000).unref();
 
 const json = (res, code, body) => { const s = JSON.stringify(body), big = s.length > 1500 && /gzip/.test(res.req.headers['accept-encoding'] || ''), b = big ? gzipSync(s, { level: 4 }) : Buffer.from(s); res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(big && { 'Content-Encoding': 'gzip' }) }); res.end(b); };
@@ -31,6 +34,7 @@ const readJson = async (req, max = 3e6) => { try { return JSON.parse(await body(
 const face = d => d && { id: d.id, name: d.name, faces: d.faces.slice(0, 1).map(({ name, type, img, small, big }) => ({ name, type, img, small, big })) };
 const ipOf = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
 const bad = (m, code = 400) => Object.assign(new Error(m), { code });
+const keyOf = req => league.cleanKey(req.headers['x-player']), idIf = req => { const k = keyOf(req); return k ? league.idOf(k) : null; }, who = req => { const id = idIf(req); if (!id) throw bad('Choose a name first.', 401); return id; };
 
 export function lanUrl() { for (const l of Object.values(networkInterfaces())) for (const a of l) if (a.family === 'IPv4' && !a.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(a.address)) return `http://${a.address}:${PORT}`; return `http://localhost:${PORT}`; }
 export const setPublicUrl = u => { publicUrl = u; };
@@ -49,7 +53,7 @@ async function buildDeck(lines, meta) {
   return { ...meta, cards, tokens: Object.values(first), missing };
 }
 const api = {
-  'GET /api/health': async () => ({ ok: true, rules, machine: machine(), lastStart }),
+  'GET /api/health': async () => ({ ok: true, rules, machine: machine(), league: league.keeps(), lastStart }),
   'GET /api/info': async () => ({ lan: lanUrl(), url: publicUrl, rules }),
   'GET /api/names': async () => ({ names: await allNames() }),
   'GET /api/search': async q => search(String(q.get('q') || '').slice(0, 300), Math.max(1, +q.get('page') || 1), ['edhrec', 'name', 'cmc', 'usd', 'released'].includes(q.get('order')) ? q.get('order') : 'edhrec'),
@@ -63,8 +67,22 @@ const api = {
   'GET /api/discover': async q => discover({ commander: (q.get('commander') || '').slice(0, 120), name: (q.get('name') || '').slice(0, 80), page: Math.max(1, +q.get('page') || 1) }),
   // The commanders of up to 24 public decks, in the order asked. null where a deck couldn't be read.
   'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x || [])); let k = 0; return { decks: l.map(x => x && x.map(() => face(defs[k++])).filter(Boolean)) }; },
-  'POST /api/rooms': async () => ({ code: createRoom().code }),
+  'POST /api/rooms': async (q, req) => ({ code: createRoom((await readJson(req, 1000).catch(() => null))?.open).code }),
   'GET /api/room': async q => { const r = await getRoom(q.get('code')); if (!r) throw bad('No table has that code.', 404); return { code: r.code, status: r.s.status, seats: r.s.order.length }; },
+  // ---- rankings and friends. A player shows who they are with their key, in a header. A cookie keeps a copy of it, because phones clear a site's own storage after a while.
+  'POST /api/me': async (q, req, res) => {
+    const j = await readJson(req, 4000), own = keyOf(req), key = own || league.cleanKey(/(?:^|;\s*)wizard=([A-Z0-9]+)/.exec(req.headers.cookie || '')?.[1]); if (!key) return { me: null, ...league.stamp() };
+    const id = league.idOf(key); if (j.had && j.had !== league.stamp().ledger && league.mayRestore()) return { want: true, ...league.stamp() };
+    if (j.name || league.ranks(id)) league.touch(id, { name: j.name, face: j.face }); league.here(id); res.setHeader('Set-Cookie', `wizard=${key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`); return { ...(!own && { key }), ...league.stamp(), ...league.home(id) };
+  },
+  'GET /api/player': async (q, req) => league.profile(String(q.get('id') || ''), idIf(req)),
+  'GET /api/board': async (q, req) => league.board(q.get('b'), q.get('who'), idIf(req), q.get('by')),
+  'GET /api/find': async (q, req) => ({ players: league.find(q.get('q'), who(req)) }),
+  'POST /api/friend': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (!['add', 'yes', 'no', 'drop'].includes(j.what)) throw bad('Bad request.'); const tie = league.befriend(id, String(j.id || ''), j.what); return { tie, ...league.stamp(), ...league.home(id) }; },
+  'POST /api/call': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (j.off) { league.uncall(id, String(j.id)); return { ok: true }; } return { on: league.call(id, String(j.id || '')) }; },
+  'POST /api/forget': async (q, req, res) => { league.forget(who(req)); res.setHeader('Set-Cookie', 'wizard=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'); return { ok: true }; },
+  'GET /api/keep': async (q, req) => league.sealed(who(req)),
+  'POST /api/restore': async (q, req) => { who(req); return { back: league.restore((await readJson(req, 12e6)).data) }; },
   'POST /api/upload': async (q, req) => ({ url: await keepPicture(await body(req, 4e6), ipOf(req)) }),
   // Carries decks and collection from one of your devices to another. The code is the only key, so it is long and random.
   'POST /api/sync': async (q, req) => { const b = await body(req, 12e6); JSON.parse(b); const code = Array.from(randomBytes(12), x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join(''); await writeFile(join(DATA, 'sync', code + '.json'), b); return { code: code.replace(/(.{4})(?=.)/g, '$1-') }; },
@@ -76,7 +94,7 @@ async function handle(req, res) {
     const ip = ipOf(req), n = (buckets.get(ip) || 0) + 1; buckets.set(ip, n); if (n > 240) return json(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
     if (u.pathname === '/api/qr') { const t = (u.searchParams.get('text') || '').slice(0, 300); res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' }); return res.end(await QRCode.toString(t || ' ', { type: 'svg', margin: 1, color: { dark: '#1b120c', light: '#f6ecd4' } })); }
     const h = api[`${req.method} ${u.pathname}`]; if (!h) return json(res, 404, { error: 'Not found' });
-    try { return json(res, 200, await h(u.searchParams, req)); } catch (e) { if (!e.code && !/[.?’]$/.test(e.message)) console.error(u.pathname, e.message); return json(res, typeof e.code === 'number' ? e.code : 502, { error: /[.?]$/.test(e.message) ? e.message : 'Something went wrong. Check the connection and try again.' }); }
+    try { return json(res, 200, await h(u.searchParams, req, res)); } catch (e) { if (!e.code && !/[.?’]$/.test(e.message)) console.error(u.pathname, e.message); return json(res, typeof e.code === 'number' ? e.code : 502, { error: /[.?]$/.test(e.message) ? e.message : 'Something went wrong. Check the connection and try again.' }); }
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
   let p; try { p = normalize(decodeURIComponent(u.pathname)); } catch { return res.writeHead(400).end(); } if (p.endsWith(sep)) p += 'index.html';

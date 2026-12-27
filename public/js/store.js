@@ -13,7 +13,7 @@ export async function deleteDeck(id) { await set('decks', (await decks()).filter
 export const collection = async () => get('collection', {}); // oracle id -> {q, def}
 export async function own(def, d) { const c = { ...await collection() }, k = def.oid || def.id, q = (c[k]?.q || 0) + d; if (q <= 0) delete c[k]; else c[k] = { q, def }; await set('collection', c); return Math.max(0, q); }
 export const customCards = async () => get('custom', []);
-export async function exportAll() { return { v: 1, decks: await decks(), collection: await collection(), custom: await customCards(), prefs: { name: P.name, mat: P.mat, sleeve: P.sleeve, face: P.face, die: P.die } }; }
+export async function exportAll() { return { v: 1, key: P.key, decks: await decks(), collection: await collection(), custom: await customCards(), prefs: { name: P.name, mat: P.mat, sleeve: P.sleeve, face: P.face, die: P.die } }; }
 // A new device takes on the look you bring. One where you've already chosen keeps its own.
 const USUAL = { mat: 'gang', sleeve: 'classic', die: 'shadow' };
 export async function importAll(j) {
