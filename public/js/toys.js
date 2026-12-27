@@ -72,7 +72,7 @@ class Toys {
     this.spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m, MAX + 8); this.spots.setColorAt(0, new THREE.Color(1, 1, 1)); this.spots.frustumCulled = false; this.spots.renderOrder = 1; this.coins.renderOrder = 2; s.add(this.spots); this.mood(true); this.lay();
   }
   unstage() { cancelAnimationFrame(this.raf); this.raf = 0; const r = this.r; this.r = null; this.world.b = []; this.cv?.remove(); this.cv = null; if (r) { this.coins?.geometry.dispose(); r.dispose(); r.forceContextLoss?.(); putAway(); } }
-  run() { if (this.raf || !this.r || this.dead) return; this.last = performance.now(); const go = t => { this.raf = 0; if (this.dead || !this.r) return; if (!this.home.isConnected) return clearTable(); const dt = Math.min(.058, Math.max(.001, (t - this.last) / 1000)); this.last = t; const busy = this.world.step(dt); this.draw(dt); if (busy || this.world.rest < .4 || this.fading > 0) this.raf = requestAnimationFrame(go); }; this.raf = requestAnimationFrame(go); }
+  run() { if (this.raf || !this.r || !this.spots || this.dead) return; this.last = performance.now(); const go = t => { this.raf = 0; if (this.dead || !this.r) return; if (!this.home.isConnected) return clearTable(); const dt = Math.min(.058, Math.max(.001, (t - this.last) / 1000)); this.last = t; const busy = this.world.step(dt); this.draw(dt); if (busy || this.world.rest < .4 || this.fading > 0) this.raf = requestAnimationFrame(go); }; this.raf = requestAnimationFrame(go); }
   draw(dt = 0) {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = V(), k = V(), C = new THREE.Color(), w = this.world; let n = 0, m = 0; if (this.fading > 0) { this.fading -= dt; this.mood(false, dt); }
     for (const b of w.b) {
