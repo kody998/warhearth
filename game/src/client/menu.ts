@@ -703,7 +703,10 @@ export class Menu {
       cx = a.x + a.width / 2,
       cy = a.y + a.height / 2;
     let best: HTMLElement | null = null,
-      bd = 1e9;
+      bd = 1e9,
+      // Sideways with nothing level: the nearest thing wholly on that side.
+      wide: HTMLElement | null = null,
+      wd = 1e9;
     for (const e of all) {
       if (e === cur) continue;
       const r = e.getBoundingClientRect(),
@@ -716,7 +719,14 @@ export class Menu {
       } else {
         main = (ex - cx) * (d === 'right' ? 1 : -1);
         off = Math.abs(ey - cy);
-        if (off > (a.height + r.height) / 2) continue;
+        if (off > (a.height + r.height) / 2) {
+          const gap = d === 'right' ? r.left - a.right : a.left - r.right;
+          if (gap > -4 && gap + off < wd) {
+            wd = gap + off;
+            wide = e;
+          }
+          continue;
+        }
       }
       if (main < 4) continue;
       const s = main + off * 1.6;
@@ -725,6 +735,7 @@ export class Menu {
         best = e;
       }
     }
+    best ??= wide;
     if (best) {
       best.focus();
       best.scrollIntoView({ block: 'nearest' });

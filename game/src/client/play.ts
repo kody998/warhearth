@@ -181,7 +181,7 @@ export class Play {
           for (const c of list.children) c.setAttribute('aria-pressed', String(c === b));
           this.told();
         },
-        `<img src="${still(id)}" alt=""><b>${esc(buildMap(id).name)}</b>`,
+        `<img src="${still(id)}" alt="" onerror="this.remove()"><b>${esc(buildMap(id).name)}</b>`,
       );
       b.dataset.k = id;
       b.setAttribute('aria-pressed', String(s.map === id));
@@ -417,7 +417,7 @@ export class Play {
       c = el(
         'aside',
         'next',
-        `<img src="${still(s.map)}" alt=""><div><h3 class="title">${esc(mode.name)}</h3><p>${esc(buildMap(s.map).name)}. ${esc(SKILLS[s.difficulty].name)} enemies.</p><p class="kitline">${mode.armed ? 'Guns handed out' : `${esc(k.name)}: ${esc(WEAPONS[k.guns[0]].name)}, ${esc(WEAPONS[k.guns[1]].name)}`}</p></div>`,
+        `<img src="${still(s.map)}" alt="" onerror="this.remove()"><div><h3 class="title">${esc(mode.name)}</h3><p>${esc(buildMap(s.map).name)}. ${esc(SKILLS[s.difficulty].name)} enemies.</p><p class="kitline">${mode.armed ? 'Guns handed out' : `${esc(k.name)}: ${esc(WEAPONS[k.guns[0]].name)}, ${esc(WEAPONS[k.guns[1]].name)}`}</p></div>`,
       );
     c.querySelector('img')!.onerror = (e) => (e as Event).target && ((e as Event).target as HTMLElement).remove();
     c.lastElementChild!.append(this.m.btn('Drop in', 'btn go', () => this.m.hooks.deploy()));

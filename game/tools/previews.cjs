@@ -68,7 +68,23 @@ function join(id, dir) {
   const enc = (pass) =>
     execFileSync('ffmpeg', [
       ...['-y', '-loglevel', 'error', '-framerate', String(FPS), '-pattern_type', 'glob', '-i', `${dir}/*.jpg`],
-      ...['-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '41', '-deadline', 'good', '-cpu-used', '3', '-row-mt', '1', '-pix_fmt', 'yuv420p', '-an'],
+      ...[
+        '-c:v',
+        'libvpx-vp9',
+        '-b:v',
+        '0',
+        '-crf',
+        '41',
+        '-deadline',
+        'good',
+        '-cpu-used',
+        '3',
+        '-row-mt',
+        '1',
+        '-pix_fmt',
+        'yuv420p',
+        '-an',
+      ],
       ...[
         '-pass',
         String(pass),
