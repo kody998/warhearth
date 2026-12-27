@@ -2,6 +2,7 @@ import type { V3 } from './math';
 import type { WeaponId, Kit } from './weapons';
 import type { MapId } from './mapkit';
 import type { ModeId } from './modes';
+import type { Build } from './builds';
 export type Team = 0 | 1;
 export type Surface = 'concrete' | 'brick' | 'metal' | 'wood' | 'dirt' | 'cloth' | 'flesh';
 export const BTN = {
@@ -28,7 +29,7 @@ export interface Cmd {
 }
 export type HitPart = 'head' | 'torso' | 'limb';
 export type SimEvent =
-  | { type: 'shot'; who: number; weapon: WeaponId; origin: V3; dir: V3; last: boolean }
+  | { type: 'shot'; who: number; weapon: WeaponId; origin: V3; dir: V3; last: boolean; quiet: boolean }
   | { type: 'dry'; who: number }
   | { type: 'bolt'; who: number }
   | { type: 'reload'; who: number; empty: boolean; time: number }
@@ -73,6 +74,8 @@ export type SimEvent =
   | { type: 'slide'; who: number; surface: Surface }
   | { type: 'mantle'; who: number; height: number }
   | { type: 'spawn'; who: number }
+  /** New guns handed over in the field. */
+  | { type: 'rekit'; who: number; weapon: WeaponId }
   | { type: 'phase'; phase: Phase }
   /** winner is a side; in everyone-for-themselves modes `id` is the soldier who won. */
   | { type: 'over'; winner: Team | -1; id: number }
@@ -104,6 +107,8 @@ export interface MatchOptions {
   scoreLimit: number;
   timeLimit: number;
   playerLoadout: Kit;
+  /** Parts fitted to the player's two guns. */
+  playerBuilds?: [Build, Build];
   playerTeam: Team;
   teamSize: number;
   warmup: number;

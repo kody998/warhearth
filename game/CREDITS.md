@@ -53,6 +53,15 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Yugoslavia M79 rocket launcher](https://sketchfab.com/3d-models/yugoslavia-m79-rocket-launcher-26dac487d1044a3a82c55d7152b23040) by [Gewehrschutze](https://sketchfab.com/Gewehrschutze), CC BY 4.0. Used for the Gantry 90.
 - [Game Ready PBR Grenade Launcher GL-06](https://sketchfab.com/3d-models/game-ready-pbr-grenade-launcher-gl-06-c06031637904402c85179bfce8b73e28) by [Leo_Newman](https://sketchfab.com/Leo_Newman), CC BY 4.0. Used for the Mallow 40. Maker's marks painted out.
 - [M32-Grenade laucher](https://sketchfab.com/3d-models/m32-grenade-laucher-f7dea83e9f114de99f2e964572f8d7d7) by [hpedrors](https://sketchfab.com/hpedrors), CC BY 4.0. Used for the Hopper 6.
+- [Kar98k (Mauser Karabiner 98k) bolt action rifle](https://sketchfab.com/3d-models/kar98k-mauser-karabiner-98k-bolt-action-rifle-d2e0c38707c742d88ed4bd85df4ec8bf) by [Harri Snellman](https://sketchfab.com/rivetech), CC BY 4.0. Used for the Garrow 31. Bolt and rounds split off to move; maker's marks painted out.
+- [M24 Bounty Hunter Sniper Rifle](https://sketchfab.com/3d-models/m24-bounty-hunter-sniper-rifle-d40e74e2259549f5b025807163f1028c) by [Naudaff3D](https://sketchfab.com/Naudaff3D), CC BY 4.0. Used for the Dunlin 65.
+- [USMC M40A5 Sniper](https://sketchfab.com/3d-models/usmc-m40a5-sniper-f724d89f40db46b0afce2b57ac6d4823) by [Urpo](https://sketchfab.com/Urpo), CC BY 4.0. Used for the Sexton 300. Bolt and magazine cut free to move; bare metal darkened.
+- [Sniper Rifle](https://sketchfab.com/3d-models/sniper-rifle-e5930a4ddbec4cae9909706e29c8d55a) by [awakov_dawid](https://sketchfab.com/awakov_dawid), CC BY 4.0. Used for the Headland 127. Bipod removed; maker's marks painted out.
+- [Silencers Pack 1](https://sketchfab.com/3d-models/silencers-pack-1-e96a019757a6440390edfef888f0867e) by [Pedro Silva](https://sketchfab.com/pxdrosilva), CC BY 4.0. One of the set, used for the suppressor. Recoloured.
+- [Muzzle brakes](https://sketchfab.com/3d-models/muzzle-brakes-a87806f980c14687aa5297add55c7aad) by [triMakar](https://sketchfab.com/triMakar), CC BY 4.0. One of the set, used for the muzzle brake. Maker's marks painted out.
+- [FREE Tactical grip](https://sketchfab.com/3d-models/free-tactical-grip-cccb429647ad4101b128488751b007ad) by [r4m](https://sketchfab.com/r4m), CC BY 4.0. Used for the upright grip.
+- [Rifle Laser Sight](https://sketchfab.com/3d-models/rifle-laser-sight-55d74d7d4f6a4071af856d2ffc2c429a) by [trolosqlfod](https://sketchfab.com/trolosqlfod), CC BY 4.0. Used for the laser. Maker's marks painted out.
+- [Holographic Sight (Game Model)](https://sketchfab.com/3d-models/holographic-sight-game-model-cc0295f767894ac8a12e443ac59836f5) by [Michael Makivic](https://sketchfab.com/makivic), CC BY 4.0. Used for the window sight. Maker's marks painted out.
 
 ## 3D models from Poly Haven (CC0)
 

@@ -247,7 +247,8 @@ if (isMainThread) {
           F.transformPrimitive(q, w);
           mm.addPrimitive(q);
         });
-        items.push([n.getName(), mm]);
+        // Some models name every mesh alike; `path` tells them apart by their parent and their place in the file.
+        items.push([c.path ? `${n.getParentNode()?.getName()}#${items.length}` : n.getName(), mm]);
       }
       if (c.gun) standardGun(items, c.gun, { d, F, buf });
       let groups = c.pieces || c.parts || { [name]: '.' };

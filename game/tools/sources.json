@@ -1,6 +1,9 @@
 {
   "polyhavenModels": {
-    "2k": ["bolt_action_rifle_7_62", "service_pistol"],
+    "2k": [
+      "bolt_action_rifle_7_62",
+      "service_pistol"
+    ],
     "1k": [
       "sofa_02",
       "old_bed_frame",
@@ -79,7 +82,9 @@
     ]
   },
   "polyhavenHdri": {
-    "4k": ["wasteland_clouds_puresky"]
+    "4k": [
+      "wasteland_clouds_puresky"
+    ]
   },
   "sketchfab": {
     "ar15": "50d33435445e439c95e3b36e9d4bd798",
@@ -126,6 +131,15 @@
     "g_rocket": "99c0af8a1803490a86edc48cd3bfc700",
     "g_tube": "26dac487d1044a3a82c55d7152b23040",
     "g_glauncher": "c06031637904402c85179bfce8b73e28",
-    "g_drum": "f7dea83e9f114de99f2e964572f8d7d7"
+    "g_drum": "f7dea83e9f114de99f2e964572f8d7d7",
+    "g_iron": "d2e0c38707c742d88ed4bd85df4ec8bf",
+    "g_scout": "d40e74e2259549f5b025807163f1028c",
+    "g_match": "f724d89f40db46b0afce2b57ac6d4823",
+    "g_heavy": "e5930a4ddbec4cae9909706e29c8d55a",
+    "a_suppressor": "e96a019757a6440390edfef888f0867e",
+    "a_brake": "a87806f980c14687aa5297add55c7aad",
+    "a_grip": "cccb429647ad4101b128488751b007ad",
+    "a_laser": "55d74d7d4f6a4071af856d2ffc2c429a",
+    "a_holo": "cc0295f767894ac8a12e443ac59836f5"
   }
 }

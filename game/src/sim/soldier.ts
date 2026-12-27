@@ -1,5 +1,6 @@
 import { type V3, v3 } from './math';
-import { type WeaponId, type Kit, WEAPONS } from './weapons';
+import type { WeaponDef, WeaponId, Kit } from './weapons';
+import { tune, type Build } from './builds';
 import type { Cmd, Team, HitPart } from './types';
 import type { Order } from './modes';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -11,7 +12,11 @@ export interface Slot {
   id: WeaponId;
   ammo: number;
   reserve: number;
+  /** The gun as built, parts and all. */
+  def: WeaponDef;
+  build: Build;
 }
+export type Builds = [Build, Build];
 export type WState = 'raise' | 'lower' | 'ready' | 'reload' | 'bolt' | 'melee';
 export class Soldier {
   alive = false;
@@ -81,6 +86,9 @@ export class Soldier {
   spawnT = -9;
   protect = 0;
   lastSeenT = -99;
+  /** A different kit, waiting for the next moment it may be handed over, and when the last one was. */
+  want: { kit: Kit; builds: Builds } | null = null;
+  kitT = -99;
   /** Kills, rungs or bullets that count towards an everyone-for-themselves win. */
   tally = 0;
   /** 0 to 1 while planting or cutting a charge. */
@@ -104,27 +112,29 @@ export class Soldier {
     public name: string,
     public isBot: boolean,
     public loadout: Kit,
+    /** What is bolted onto each of the two. */
+    public builds: Builds = [{}, {}],
   ) {}
   get slot() {
     return this.slots[this.cur];
   }
   get def() {
-    return WEAPONS[this.slots[this.cur].id];
+    return this.slots[this.cur].def;
   }
   get height() {
     return STAND + (CROUCH - STAND) * this.crouch;
   }
   arm(ids?: [WeaponId, WeaponId], ammo?: [number, number][]) {
-    const own = ids || this.loadout;
-    this.slots = own.map((id, i) => ({
-      id,
-      ammo: ammo ? ammo[i][0] : WEAPONS[id].mag,
-      reserve: ammo ? ammo[i][1] : WEAPONS[id].reserve,
-    }));
+    // Guns the mode hands out are stock; your own come as you built them.
+    this.slots = (ids || this.loadout).map((id, i) => {
+      const build = !ids || id === this.loadout[i] ? this.builds[i] : {},
+        def = tune(id, build);
+      return { id, def, build, ammo: ammo ? ammo[i][0] : def.mag, reserve: ammo ? ammo[i][1] : def.reserve };
+    });
     this.cur = 0;
     this.next = -1;
     this.wstate = 'raise';
-    this.wdur = WEAPONS[own[0]].raise;
+    this.wdur = this.slots[0].def.raise;
     this.wt = 0;
     this.needBolt = false;
     this.volley = 0;

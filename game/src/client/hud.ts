@@ -43,12 +43,64 @@ export interface Mark {
   p: V3;
   a: number;
 }
+/** A name over a soldier: always for your side, and for an enemy only while you have eyes on them. */
+export interface Tag {
+  id: string;
+  x: number;
+  y: number;
+  /** Size, 1 up close. */
+  k: number;
+  a: number;
+  name: string;
+  /** Health to draw as a bar, or -1 for none. */
+  hp: number;
+  cls: 'ally' | 'foe' | 'ally down';
+}
+/** A map from above: raised ground, then everything a person cannot walk through on either level. K is pixels to the metre. */
+export function planOf(map: MapData, K: number) {
+  const c = document.createElement('canvas'),
+    Q = map.deck,
+    B = map.bounds;
+  c.width = (B.x * 2 + 8) * K;
+  c.height = (B.z * 2 + 8) * K;
+  const g = c.getContext('2d')!;
+  g.translate(c.width / 2, c.height / 2);
+  g.scale(K, K);
+  g.fillStyle = 'rgba(214,218,214,.13)';
+  g.fillRect(-B.x, -B.z, B.x * 2, B.z * 2);
+  for (const s of solidsOf(map)) {
+    const lo = s.c.y - s.h.y,
+      hi = s.c.y + s.h.y;
+    const floor = Q && hi > Q - 0.05 && hi < Q + 0.1 && lo < 0.1,
+      low = hi >= 0.8 && lo <= 1.6 && !(Q && lo < 0.1 && hi > Q - 0.6 && hi < Q + 0.1),
+      up = Q > 0 && hi >= Q + 0.8 && lo <= Q + 1.6;
+    if (s.pitch || (!floor && !low && !up)) continue;
+    g.save();
+    g.translate(s.c.x, s.c.z);
+    g.rotate(-s.yaw);
+    g.fillStyle = floor
+      ? 'rgba(205,212,206,.26)'
+      : hi - (up ? Q : 0) > 2.6
+        ? 'rgba(236,238,234,.78)'
+        : 'rgba(224,226,222,.42)';
+    if (s.kind === 'cyl') {
+      g.beginPath();
+      g.arc(0, 0, s.h.x, 0, 7);
+      g.fill();
+    } else g.fillRect(-s.h.x, -s.h.z, s.h.x * 2, s.h.z * 2);
+    g.restore();
+  }
+  return c;
+}
 /** In-match overlay. Plain DOM, touched only when a value changes. */
 export class Hud {
   private q: Record<string, HTMLElement> = {};
   private memo = new Map<string, string>();
   private map = document.createElement('canvas');
   private markL = new Map<string, HTMLElement>();
+  private tagL = new Map<string, HTMLElement>();
+  /** Your side and theirs, for what is drawn rather than styled. */
+  colors = { ally: '#6db8f2', foe: '#ff5136' };
   private hard = false;
   private rctx: CanvasRenderingContext2D;
   private pings = new Map<number, number>();
@@ -72,6 +124,7 @@ export class Hud {
       `<svg viewBox="-100 -100 200 200" fill="none" stroke="#0a0a0a"><path stroke-width="1.5" d="M-100 0H-34M34 0H100M0 34V100"/><path stroke-width=".32" d="M-34 0H-1.6M1.6 0H34M0 1.6V34M0-1.6V-20"/>${[8, 16, 24].map((v) => `<path stroke-width=".4" d="M${-v}-1.5v3M${v}-1.5v3M-1.8 ${v}h3.6"/>`).join('')}<circle r=".55" fill="#ff5a1a" stroke="none"/></svg><div class="breath"><i></i></div>`,
     );
     add('dmg', 'dmg');
+    add('tags', 'tags');
     add('marks', 'marks');
     add('x', 'x', '<i></i><i></i><i></i><i></i><i></i>');
     add('hit', 'hit', '<i></i><i></i><i></i><i></i>');
@@ -92,6 +145,8 @@ export class Hud {
     this.rctx = rd.getContext('2d')!;
     add('feed', 'feed');
     add('ammo', 'ammo', '<div class="n"><b></b><span></span></div><p></p>');
+    add('next', 'nextkit');
+    add('kits', 'kitbar hide');
     add('vital', 'vital', '<p></p><div class="hp"><i></i></div>');
     add('hint', 'hint');
     add('big', 'big hide', '<h1></h1><p></p>');
@@ -99,43 +154,10 @@ export class Hud {
     add('board', 'boardwrap hide');
   }
   private reach = 40;
-  /** Draws the radar base: raised ground, then everything a person cannot walk through on either level. */
   setMap(map: MapData, hard = false) {
     this.hard = hard;
     this.reach = Math.min(map.bounds.x, map.bounds.z * 1.4);
-    const K = this.K,
-      c = (this.map = document.createElement('canvas')),
-      Q = map.deck,
-      B = map.bounds;
-    c.width = (B.x * 2 + 8) * K;
-    c.height = (B.z * 2 + 8) * K;
-    const g = c.getContext('2d')!;
-    g.translate(c.width / 2, c.height / 2);
-    g.scale(K, K);
-    g.fillStyle = 'rgba(214,218,214,.13)';
-    g.fillRect(-B.x, -B.z, B.x * 2, B.z * 2);
-    for (const s of solidsOf(map)) {
-      const lo = s.c.y - s.h.y,
-        hi = s.c.y + s.h.y;
-      const floor = Q && hi > Q - 0.05 && hi < Q + 0.1 && lo < 0.1,
-        low = hi >= 0.8 && lo <= 1.6 && !(Q && lo < 0.1 && hi > Q - 0.6 && hi < Q + 0.1),
-        up = Q > 0 && hi >= Q + 0.8 && lo <= Q + 1.6;
-      if (s.pitch || (!floor && !low && !up)) continue;
-      g.save();
-      g.translate(s.c.x, s.c.z);
-      g.rotate(-s.yaw);
-      g.fillStyle = floor
-        ? 'rgba(205,212,206,.26)'
-        : hi - (up ? Q : 0) > 2.6
-          ? 'rgba(236,238,234,.78)'
-          : 'rgba(224,226,222,.42)';
-      if (s.kind === 'cyl') {
-        g.beginPath();
-        g.arc(0, 0, s.h.x, 0, 7);
-        g.fill();
-      } else g.fillRect(-s.h.x, -s.h.z, s.h.x * 2, s.h.z * 2);
-      g.restore();
-    }
+    this.map = planOf(map, this.K);
   }
   private set(k: string, v: string, f: () => void) {
     if (this.memo.get(k) !== v) {
@@ -206,6 +228,8 @@ export class Hud {
     this.bigT = 0;
     for (const e of this.markL.values()) e.remove();
     this.markL.clear();
+    for (const e of this.tagL.values()) e.remove();
+    this.tagL.clear();
     this.q.big.classList.add('hide');
     this.hitT = 9;
     this.pings.clear();
@@ -221,7 +245,13 @@ export class Hud {
       vfov: number;
       scope: number;
       hint: string;
-      onFoe: boolean;
+      /** Who the crosshair is on. */
+      aim: 'foe' | 'ally' | '';
+      tags: Tag[];
+      /** Loadouts to choose from while you wait to come back. */
+      kits: { names: string[]; guns: string[]; active: number; hint: string } | null;
+      /** A loadout on its way. */
+      next: string;
       board: boolean;
       dead: string;
       fps: string;
@@ -253,6 +283,13 @@ export class Hud {
     this.set('st', o.status, () => (q.status.textContent = o.status));
     this.zones(w.rules.zones, my, !!w.rules.def.solo);
     this.marks(o.marks);
+    this.tags(o.tags);
+    this.set('nx', o.next, () => (q.next.textContent = o.next));
+    this.set('kt', o.kits ? o.kits.active + o.kits.hint + o.kits.names.join() : '', () => {
+      q.kits.classList.toggle('hide', !o.kits);
+      if (o.kits)
+        q.kits.innerHTML = `<div>${o.kits.names.map((n, i) => `<p class="${i === o.kits!.active ? 'on' : ''}"><span class="key">${i + 1}</span><b>${esc(n)}</b><small>${esc(o.kits!.guns[i])}</small></p>`).join('')}</div><span>${o.kits.hint}</span>`;
+    });
     this.set('wk', o.work ? o.work.text + o.work.k.toFixed(2) : '', () => {
       q.work.classList.toggle('hide', !o.work);
       if (!o.work) return;
@@ -281,12 +318,12 @@ export class Hud {
     const H = innerHeight,
       gap = ((Math.tan((o.spread * Math.PI) / 180) / Math.tan((o.vfov * Math.PI) / 360)) * H) / 2 + 3,
       a = dead || this.hard || o.scope > 0.2 ? 0 : Math.max(0, 1 - me.ads * 2.4) * (1 - me.sprintT);
-    this.set('x', gap.toFixed(1) + a.toFixed(2) + o.onFoe, () => {
+    this.set('x', gap.toFixed(1) + a.toFixed(2) + o.aim, () => {
       const x = q.x,
         L = 9 + H * 0.004,
         W = 2;
       x.style.opacity = String(a);
-      x.className = 'x' + (o.onFoe ? ' foe' : '');
+      x.className = 'x ' + o.aim;
       const p = [
         [-gap - L, -W / 2, L, W],
         [gap, -W / 2, L, W],
@@ -411,6 +448,29 @@ export class Hud {
         this.markL.delete(id);
       }
   }
+  private tags(L: Tag[]) {
+    const seen = new Set<string>();
+    for (const t of L) {
+      seen.add(t.id);
+      let e = this.tagL.get(t.id);
+      if (!e) {
+        this.tagL.set(t.id, (e = el('div', '', '<span></span><em><i></i></em><u></u>')));
+        this.q.tags.append(e);
+      }
+      const cls = t.cls + (t.name ? '' : ' bare') + (t.hp < 0 ? '' : ' life'),
+        [n, bar] = e.children as unknown as HTMLElement[];
+      if (e.className !== cls) e.className = cls;
+      if (n.textContent !== t.name) n.textContent = t.name;
+      if (t.hp >= 0) (bar.firstChild as HTMLElement).style.width = Math.max(2, t.hp) + '%';
+      e.style.transform = `translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) scale(${t.k.toFixed(2)}) translate(-50%,-100%)`;
+      e.style.opacity = t.a.toFixed(2);
+    }
+    for (const [id, e] of this.tagL)
+      if (!seen.has(id)) {
+        e.remove();
+        this.tagL.delete(id);
+      }
+  }
   private radar(dt: number, w: World, me: Soldier, at: Soldier, yaw: number, marks: Mark[]) {
     const g = this.rctx,
       S = 408,
@@ -462,7 +522,7 @@ export class Hud {
         y *= m / l;
       }
       g.globalAlpha = a;
-      g.fillStyle = foe ? '#ff5b3d' : '#8fc1e3';
+      g.fillStyle = foe ? this.colors.foe : this.colors.ally;
       g.strokeStyle = 'rgba(0,0,0,.6)';
       g.lineWidth = 2;
       g.save();
@@ -502,7 +562,7 @@ export class Hud {
       const small = m.cls.includes('case'),
         t = small ? '◆' : m.label.length > 1 ? '●' : m.label;
       g.globalAlpha = small ? 0.9 : 1;
-      g.fillStyle = m.cls.includes('ally') ? '#8fc1e3' : m.cls.includes('foe') ? '#ff5b3d' : '#f3f1ec';
+      g.fillStyle = m.cls.includes('ally') ? this.colors.ally : m.cls.includes('foe') ? this.colors.foe : '#f3f1ec';
       g.strokeStyle = 'rgba(0,0,0,.75)';
       g.strokeText(t, C + x, C + y);
       g.fillText(t, C + x, C + y);

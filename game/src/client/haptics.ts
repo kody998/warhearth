@@ -16,6 +16,14 @@ const RELOAD_FEEL: Record<Play['kind'], [number, number, number][]> = {
     [0.5, 0.36, 0.5],
     [-0.72, 0.45, 0.65],
   ],
+  clip: [
+    [0.09, 0.12, 0.4],
+    [0.17, 0.3, 0.35],
+    [0.44, 0.2, 0.4],
+    [0.58, 0.35, 0.45],
+    [0.74, 0.34, 0.45],
+    [0.8, 0.2, 0.5],
+  ],
   shells: [[0.55, 0.2, 0.4]],
   break: [
     [0.18, 0.2, 0.45],
@@ -60,7 +68,10 @@ export class Haptics {
   }
   shot(w: WeaponId) {
     const d = WEAPONS[w];
-    if (w === 'sniper' || d.cls === 'shotgun' || w === 'sawn') {
+    if (w === 'heavy') {
+      this.pulse(1, 1, 150, 0, 0.5);
+      this.pulse(0.85, 0.35, 380, 110);
+    } else if ((d.bolt && d.cls === 'marksman') || d.cls === 'shotgun' || w === 'sawn') {
       this.pulse(1, 1, 90, 0, 0.4);
       this.pulse(w === 'auto12' ? 0.45 : 0.65, 0.2, w === 'auto12' ? 170 : 260, 70);
     } else if (d.hold === 'shoulder') {
@@ -230,7 +241,7 @@ export type TriggerFeel = 'off' | 'rifle' | 'rifleFire' | 'pistol' | 'sniper' | 
 export function pull(w: WeaponId, firing: boolean): TriggerFeel {
   const d = WEAPONS[w];
   if (d.auto && !d.round) return firing ? 'rifleFire' : 'rifle';
-  if (d.scoped || d.round || w === 'sawn' || w === 'pump' || w === 'revolver') return 'sniper';
+  if (d.scoped || d.bolt || d.round || w === 'sawn' || w === 'pump' || w === 'revolver') return 'sniper';
   return 'pistol';
 }
 const zones = (from: number, force: number) => {

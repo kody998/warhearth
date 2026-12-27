@@ -198,6 +198,77 @@ export const MODELS = {
     move: [['rocket', -0.0615, -0.1195, -0.36]],
     pieces: { body: '^pCube', round: '^pCylinder' },
   }),
+  // Bolt-action rifles. The bolt and its handle come away from the shroud so the handle can turn.
+  gun_iron: gun('g_iron', [1, 0, 0], 1.11, {
+    clean: ['Kar98k_Materials'],
+    path: true,
+    drop: '#6$',
+    pieces: {
+      body: '^(Body|Trigger|Magazine)#|#12$',
+      bolt: '#5$',
+      shroud: '#(8|9|10)$',
+      trigger: '#4$',
+      rounds: '#[01]$',
+      round: '#3$',
+    },
+  }),
+  gun_scout: gun('g_scout', [1, 0, 0], 1.06, {
+    pieces: {
+      body: '^Object_(5|6|7|8|12|16|20|21|22|23|25)$',
+      mag: '^Object_14$',
+      bolt: '^Object_18$',
+      trigger: '^Object_10$',
+    },
+  }),
+  gun_match: gun('g_match', [0.518, 0.17, 0.838], 1.13, {
+    clean: ['02___Default'],
+    up: [0.4951, 0.7396, -0.456],
+    x: 0.0135,
+    cut: {
+      bolt: [[-0.012, 0.042, 0.09, 0.15, 0.66, 0.81]],
+      mag: [[-0.0115, 0.0125, 0.055, 0.095, 0.66, 0.742]],
+      trigger: [[-0.004, 0.005, 0.06, 0.092, 0.76, 0.795]],
+    },
+    pieces: { body: '^defaultMaterial', bolt: '^cut:bolt', mag: '^cut:mag', trigger: '^cut:trigger' },
+  }),
+  gun_heavy: gun('g_heavy', [-0.9959, 0.0907, 0], 1.42, {
+    clean: ['Base', 'Zoom'],
+    up: [0.0907, 0.9959, 0],
+    drop: '^Soshki|^Bolts\\.(8|9|1\\d)_',
+    pieces: {
+      body: '^(Handle|Butt|Snaps|Scope|Bolts|Barrel|Switch|Base|Handguard|Spusk\\.1)',
+      mag: '^(Cartridge|Bullet)',
+      bolt: '^Shutter',
+      trigger: '^Spusk\\.2',
+    },
+  }),
+  // What can be bolted on.
+  att_suppressor: gun('a_suppressor', [0, 0, -1], 0.2, {
+    hq: false,
+    tex: 512,
+    only: '^SR8',
+    pieces: { att_suppressor: '^SR8' },
+  }),
+  att_brake: gun('a_brake', [0, 0, -1], 0.072, {
+    clean: ['Rifle.001'],
+    hq: false,
+    tex: 512,
+    only: '^Object_4$',
+    pieces: { att_brake: '^Object_4$' },
+  }),
+  att_grip: gun('a_grip', [0, 0, 1], 0.042, { hq: false, tex: 512, pieces: { att_grip: '.' } }),
+  att_laser: gun('a_laser', [1, 0, 0], 0.09, {
+    clean: ['Default_OBJ'],
+    hq: false,
+    tex: 512,
+    pieces: { att_laser: '.' },
+  }),
+  att_holo: gun('a_holo', [0, 0, 1], 0.095, {
+    clean: ['01_-_Default'],
+    hq: false,
+    tex: 512,
+    pieces: { att_holo: '01', lens: '07' },
+  }),
   gun_tube: gun('g_tube', [-1, 0, 0], 1.3, { pieces: { body: '.' } }),
   gun_glauncher: gun('g_glauncher', [-0.124, 0.178, 0.976], 0.6, {
     clean: ['Material_27'],

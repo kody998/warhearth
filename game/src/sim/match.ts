@@ -89,7 +89,7 @@ export class Match {
       return a;
     });
     let id = 0;
-    if (human) w.addSoldier(new Soldier(id++, opt.playerTeam, 'You', false, opt.playerLoadout));
+    if (human) w.addSoldier(new Soldier(id++, opt.playerTeam, 'You', false, opt.playerLoadout, opt.playerBuilds));
     const bot = (t: Team, i: number, n: number) => {
       // Each side draws from the same rack, starting at a different place, with one long gun among them.
       const lo: Kit =

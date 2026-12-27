@@ -4,7 +4,7 @@ import { Assets } from './gfx/assets';
 import { buildLevel, LAYER, shadowTaps, type Level } from './gfx/level';
 import { LitMaterial } from './gfx/lighting';
 import { Post } from './gfx/post';
-import { Viewmodel } from './gfx/viewmodel';
+import { SPEC, Viewmodel } from './gfx/viewmodel';
 import { SoldierFactory, type SoldierView } from './gfx/soldiers';
 import { Effects } from './gfx/effects';
 import { Objects } from './gfx/objects';
@@ -14,14 +14,14 @@ import type { MapData } from '../sim/map';
 import type { MatchOptions, SimEvent } from '../sim/types';
 import type { Soldier } from '../sim/soldier';
 import type { V3 } from '../sim/math';
-import { WEAPONS, type WeaponId } from '../sim/weapons';
+import { BOLT_GUNS, WEAPONS, type WeaponId } from '../sim/weapons';
 import { TOUGH } from '../sim/walls';
 import type { Input } from './input';
 import { pull, type Haptics, type TriggerFeel } from './haptics';
 import type { Mixer } from './audio';
-import { Hud, type Mark } from './hud';
+import { Hud, type Mark, type Tag } from './hud';
 import { Charge } from '../sim/modes';
-import { keyName, padName, type Action, type Settings } from './settings';
+import { buildsOf, keyName, kitOf, PALETTES, padName, saveSettings, type Action, type Settings } from './settings';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   lerp = THREE.MathUtils.lerp,
   clamp = THREE.MathUtils.clamp,
@@ -200,6 +200,15 @@ export class Game {
   private watching: Soldier | null = null;
   private watchAt = V();
   private zoomKick = 0;
+  /** Where everyone is drawn this frame. */
+  private at: V3[] = [];
+  /** Who the crosshair is on, and until when their name stays up. */
+  private aim: Soldier | null = null;
+  private eyed = new Map<number, number>();
+  private clear = new Map<number, boolean>();
+  private fallen: { p: V3; t: number }[] = [];
+  private ally = new THREE.Color();
+  private foeC = new THREE.Color();
   private tickT = 0;
   private workN = 0;
   private flipped = false;
@@ -233,6 +242,7 @@ export class Game {
       st.scene.add(v.root);
     }
     this.see(this.me, eyes < 0);
+    this.tint();
     this.a = w.soldiers.map((s) => this.snap(s));
     this.b = this.a.map((x) => ({ ...x }));
     this.events(w.drain());
@@ -240,6 +250,71 @@ export class Game {
     this.eyeY = this.me.eye().y;
     st.vm.hide = eyes < 0;
     st.vm.root.visible = eyes >= 0;
+  }
+  /** Takes the team colours from the settings. */
+  tint() {
+    const p = PALETTES[this.s.palette];
+    this.ally.set(p.ally);
+    this.foeC.set(p.foe);
+  }
+  /** Whether loadouts mean anything here. */
+  get armed() {
+    const d = this.match.world.rules.def;
+    return !!d.armed && d.id !== 'long';
+  }
+  /** Hands the chosen loadout over, now if things are quiet or else when they are. */
+  outfit() {
+    const w = this.match.world,
+      me = this.me,
+      kit = kitOf(this.s),
+      builds = buildsOf(this.s),
+      same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    if (this.armed || w.phase === 'over') return;
+    if (same(me.loadout, kit) && same(me.builds, builds)) {
+      me.want = null;
+      return;
+    }
+    if (me.want && same(me.want.kit, kit) && same(me.want.builds, builds)) return;
+    w.rekit(me, kit, builds);
+  }
+  /** When a new loadout would reach your hands, in words. */
+  handover() {
+    const w = this.match.world,
+      t = w.kitIn(this.me);
+    return t === Infinity
+      ? 'You get it when the next round starts.'
+      : !this.me.alive
+        ? 'You come back with it.'
+        : t > 0
+          ? 'You get it once nobody has shot at you, or you at them, for a few seconds.'
+          : 'It is in your hands as soon as you go back.';
+  }
+  /** On the ground waiting: number keys or left and right on the pad pick what to come back with. */
+  private choose() {
+    const I = this.input!,
+      n = this.s.kits.length;
+    let i = -1;
+    for (let k = 0; k < n; k++) if (I.key('Digit' + (k + 1)) || I.key('Numpad' + (k + 1))) i = k;
+    if (I.device === 'pad') {
+      if (I.padPressed(14)) i = (this.s.active + n - 1) % n;
+      if (I.padPressed(15)) i = (this.s.active + 1) % n;
+    }
+    if (i < 0 || i === this.s.active) return;
+    this.s.active = i;
+    saveSettings(this.s);
+    this.au?.uiSound('move');
+    this.hap?.ui();
+    this.outfit();
+  }
+  /** Where the laser lands. */
+  private dot() {
+    const { cam } = this.st,
+      d = cam.getWorldDirection(V()),
+      hit = this.match.world.col.cast(cam.position as V3, d as V3, 70),
+      foe = this.aim?.alive ? this.at[this.aim.id] : null,
+      wall = hit ? hit.t : 70,
+      t = foe ? Math.min(wall, cam.position.distanceTo(foe as THREE.Vector3) - 0.35) : wall;
+    if (t < 69) this.st.fx.laser(cam.position.clone().addScaledVector(d, t - 0.03), t);
   }
   private see(s: Soldier, on: boolean) {
     this.views[s.id].root.traverse((o) => {
@@ -280,6 +355,7 @@ export class Game {
       this.look.x = damp(this.look.x, (-wrap(b.yaw - a.yaw) / TICK / 60 / 0.0011) * 0.05, 22, dt);
       this.look.y = damp(this.look.y, (-(b.pitch - a.pitch) / TICK / 60 / 0.0011) * 0.05, 22, dt);
     }
+    if (I && !me.alive && !this.armed && w.phase !== 'over') this.choose();
     this.acc += Math.min(dt, 0.1);
     let n = 0;
     while (this.acc >= TICK) {
@@ -319,17 +395,19 @@ export class Game {
         case 'shot': {
           if (mine(e.who)) {
             vm.shot(e.weapon);
-            au?.shot(e.weapon, e.last, e.origin);
+            au?.shot(e.weapon, e.last, e.quiet);
             hap?.shot(e.weapon);
             this.shots++;
             const m = vm.world(vm.muzzle);
-            fx.muzzle(m, e.dir, e.weapon, true, this.scoped);
+            fx.muzzle(m, e.dir, e.weapon, true, this.scoped, e.quiet);
             const def = WEAPONS[e.weapon],
               size = CASE[e.weapon];
             if (size !== undefined) this.eject(size);
             const k =
-              (e.weapon === 'sniper'
-                ? 2.4
+              (def.bolt && def.cls === 'marksman'
+                ? e.weapon === 'heavy'
+                  ? 4
+                  : 2.4
                 : e.weapon === 'pistol'
                   ? 0.7
                   : def.hold === 'shoulder'
@@ -341,9 +419,9 @@ export class Game {
             const v = this.views[e.who];
             v.shot(e.weapon);
             const m = v.muzzle.clone().applyMatrix4(v.root.matrixWorld);
-            if (this.camPos.distanceTo(m) < 90) fx.muzzle(m, e.dir, e.weapon, false);
-            au?.shotAt(e.weapon, e.origin, w.col.blocked(e.origin, this.camPos));
-            if (w.foe(S[e.who], me) && !WEAPONS[e.weapon].quiet) this.hud?.ping(e.who);
+            if (this.camPos.distanceTo(m) < 90) fx.muzzle(m, e.dir, e.weapon, false, false, e.quiet);
+            au?.shotAt(e.weapon, e.origin, w.col.blocked(e.origin, this.camPos), e.quiet);
+            if (w.foe(S[e.who], me) && !e.quiet) this.hud?.ping(e.who);
           }
           break;
         }
@@ -355,7 +433,7 @@ export class Game {
               ? vm.world(vm.muzzle)
               : this.views[e.who].muzzle.clone().applyMatrix4(this.views[e.who].root.matrixWorld);
           fx.path(e, m, WEAPONS[e.weapon].tracerEvery === 1 || e.id % WEAPONS[e.weapon].tracerEvery === 0);
-          if (e.weapon === 'sniper') {
+          if (BOLT_GUNS.includes(e.weapon)) {
             const from = m || V(e.from.x, e.from.y, e.from.z);
             fx.trail(from, e.to);
           }
@@ -441,6 +519,7 @@ export class Game {
           if (mine(e.by) && e.by !== e.who) {
             const head = e.part === 'head';
             this.hud?.hit(e.killed);
+            this.eyed.set(e.who, this.time + 1.3);
             // The view gives a little with every round that lands, and more when one finishes the job.
             this.punchV.x += (e.killed ? 1 : 0.34) * this.s.shake;
             this.punchV.z += (Math.random() - 0.5) * (e.killed ? 1.7 : 0.75) * this.s.shake;
@@ -462,8 +541,10 @@ export class Game {
           const f =
             e.weapon === 'blast' || (e.weapon !== 'melee' && WEAPONS[e.weapon].round)
               ? 15
-              : e.weapon === 'sniper'
-                ? 11.5
+              : e.weapon !== 'melee' && BOLT_GUNS.includes(e.weapon)
+                ? e.weapon === 'heavy'
+                  ? 14
+                  : 11.5
                 : e.weapon === 'melee'
                   ? 5
                   : e.weapon === 'pistol'
@@ -488,6 +569,8 @@ export class Game {
             au?.stopFoley();
           }
           v.die(s, spot, e.dir, f, w.col);
+          this.eyed.delete(e.who);
+          if (this.eyes >= 0 && !mine(e.who) && !w.foe(s, me)) this.fallen.push({ p: { ...s.pos }, t: this.time });
           au?.voice('death', mine(e.who) ? null : s.pos);
           this.hud?.kill(w, s, by, e.weapon, e.head, me, e.bounce);
           if (mine(e.by) && e.by !== e.who)
@@ -545,16 +628,19 @@ export class Game {
           if (mine(e.who)) {
             au?.reload(S[e.who].def.id, e.empty, e.time);
             hap?.reload(S[e.who].def.id, e.empty, e.time);
+            // A bolt gun run dry still has the last case in it.
+            if (e.empty && S[e.who].def.bolt && !S[e.who].def.shells)
+              this.bolt = this.time + e.time * (SPEC[S[e.who].def.id].play?.kind === 'mag' ? 0.735 : 0.19);
           } else au?.reloadAt(S[e.who].def.id, S[e.who].pos);
           break;
         case 'bolt':
           if (mine(e.who)) {
             const pump = S[e.who].def.id === 'pump';
-            au?.bolt(pump);
+            au?.bolt(pump, S[e.who].def.boltTime);
             if (pump) hap?.rack();
             else hap?.bolt(S[e.who].def.boltTime);
-            this.bolt = this.time + (pump ? 0.2 : 0.4);
-          } else au?.boltAt(S[e.who].pos, S[e.who].def.id === 'pump');
+            this.bolt = this.time + (pump ? 0.2 : S[e.who].def.boltTime * 0.38);
+          } else au?.boltAt(S[e.who].pos, S[e.who].def.id === 'pump', S[e.who].def.boltTime);
           break;
         case 'dry':
           if (mine(e.who)) {
@@ -564,6 +650,13 @@ export class Game {
           break;
         case 'swap':
           if (mine(e.who)) au?.swap();
+          break;
+        case 'rekit':
+          if (mine(e.who)) {
+            au?.swap();
+            hap?.rack();
+            this.hud?.pop(0, `${this.s.kits[this.s.active].name} in hand`);
+          }
           break;
         case 'melee':
           if (mine(e.who)) {
@@ -939,6 +1032,7 @@ export class Game {
       }
       vm.root.visible = !vm.hide;
       vm.root.updateMatrixWorld(true);
+      if (me.alive && me.slot.build.laser && me.sprintT < 0.4 && me.wstate === 'ready') this.dot();
       if (this.bolt > 0 && this.time > this.bolt) {
         this.bolt = -1;
         if (me.alive && !vm.hide) this.eject(me.def.id === 'pump' ? 3 : 1);
@@ -949,6 +1043,8 @@ export class Game {
         if (me.alive) this.au?.ads(ads);
       }
     }
+    this.at = P;
+    const mine0 = this.eyes >= 0;
     for (const s of L) {
       const i = s.id,
         a = this.a[i],
@@ -964,6 +1060,10 @@ export class Game {
         pitch: lerp(a.pitch, b.pitch, k),
         near,
       });
+      const foe = w.foe(s, me),
+        c = foe ? this.foeC : this.ally,
+        rim = mine0 && s !== me && s.alive && !(foe && this.opt.hard) ? this.s.glow * (foe ? 1 : 0.8) : 0;
+      this.views[i].rim.set(c.r, c.g, c.b, damp(this.views[i].rim.w, rim, 9, dt));
       this.views[i].root.updateMatrixWorld(true);
       if (!s.alive && this.views[i].dead > 1.6 && !this.pooled.has(i)) {
         this.pooled.add(i);
@@ -1113,28 +1213,7 @@ export class Game {
       else if (this.scoped && me.breath > 0.95 && me.steady < 0.1 && this.time < 90)
         hint = `${this.key('steady')}Hold breath`;
     }
-    let foe = false;
-    if (me.alive && me.ads < 0.4 && this.frames % 3 === 0) {
-      const e = me.eye(),
-        y = this.camYaw,
-        p = this.camPitch,
-        dir = { x: -Math.sin(y) * Math.cos(p), y: Math.sin(p), z: -Math.cos(y) * Math.cos(p) };
-      for (const s of w.soldiers) {
-        if (!s.alive || !w.foe(s, me)) continue;
-        const dx = s.pos.x - e.x,
-          dy = s.pos.y + 1.1 - e.y,
-          dz = s.pos.z - e.z,
-          t = dx * dir.x + dy * dir.y + dz * dir.z;
-        if (t < 1 || t > 50) continue;
-        if (
-          Math.hypot(dx - dir.x * t, dz - dir.z * t) < 0.35 &&
-          Math.abs(dy - dir.y * t) < 0.85 &&
-          !w.col.blocked(e, { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z })
-        )
-          foe = true;
-      }
-      this.foe = foe;
-    }
+    if (this.frames % 2 === 0) this.sight();
     const K = w.soldiers[this.killer];
     const t = Math.max(0, me.respawnAt - w.time);
     const back = w.rules.def.rounds ? 'Out until the next round' : `Back in ${Math.ceil(t)}`;
@@ -1163,7 +1242,21 @@ export class Game {
       vfov: this.st.cam.fov,
       scope: this.scoped ? 1 : 0,
       hint,
-      onFoe: this.foe,
+      aim: !this.aim ? '' : w.foe(this.aim, me) ? 'foe' : 'ally',
+      tags: w.phase === 'over' ? [] : this.tags(),
+      kits:
+        me.alive || this.armed || w.phase === 'over' || !I
+          ? null
+          : {
+              names: this.s.kits.map((k) => k.name),
+              guns: this.s.kits.map((k) => WEAPONS[k.guns[0]].name),
+              active: this.s.active,
+              hint:
+                I.device === 'pad'
+                  ? `${padName(14, I.sony)} ${padName(15, I.sony)} to choose`
+                  : `${this.key('kit')}Change guns`,
+            },
+      next: me.alive && me.want ? `${this.s.kits[this.s.active].name} next` : '',
       board: !!I?.held2('scores'),
       dead,
       fps: this.fpsText,
@@ -1174,8 +1267,107 @@ export class Game {
       watching: this.watching,
     });
   }
-  private foe = false;
   private lastWarm = -1;
+  /** Finds who the crosshair is on. Anything solid in the way and it is on nobody. */
+  private sight() {
+    const me = this.me,
+      w = this.match.world;
+    this.aim = null;
+    if (!me.alive) return;
+    const e = me.eye(),
+      y = this.camYaw,
+      p = this.camPitch,
+      dir = { x: -Math.sin(y) * Math.cos(p), y: Math.sin(p), z: -Math.cos(y) * Math.cos(p) },
+      reach = me.ads > 0.6 ? 45 + me.def.zoom * 25 : 50;
+    let best = reach;
+    for (const s of w.soldiers) {
+      if (!s.alive || s === me) continue;
+      const dx = s.pos.x - e.x,
+        dy = s.pos.y + s.height * 0.55 - e.y,
+        dz = s.pos.z - e.z,
+        t = dx * dir.x + dy * dir.y + dz * dir.z;
+      if (t < 1 || t > best) continue;
+      const wide = 0.33 + t * 0.004;
+      if (
+        Math.hypot(dx - dir.x * t, dz - dir.z * t) < wide &&
+        Math.abs(dy - dir.y * t) < s.height * 0.55 + t * 0.004 &&
+        !w.col.blocked(e, { x: s.pos.x, y: s.pos.y + s.height * 0.72, z: s.pos.z })
+      ) {
+        best = t;
+        this.aim = s;
+      }
+    }
+    if (this.aim) this.eyed.set(this.aim.id, Math.max(this.eyed.get(this.aim.id) || 0, this.time + 0.45));
+  }
+  /** Names over heads. Your own side is always marked, faintly through walls; an enemy only while you are looking right at them. */
+  private tags(): Tag[] {
+    const w = this.match.world,
+      me = this.me,
+      from = this.watching || me,
+      { cam } = this.st,
+      out: Tag[] = [],
+      n = w.soldiers.length,
+      sharp = me.alive ? me.ads : 0;
+    const add = (
+      id: string,
+      p: V3,
+      up: number,
+      f: (d: number, mid: number) => Omit<Tag, 'id' | 'x' | 'y' | 'k'> | null,
+    ) => {
+      const q = V(p.x, p.y + up, p.z),
+        d = q.distanceTo(cam.position);
+      if (q.clone().applyMatrix4(cam.matrixWorldInverse).z > -0.3) return;
+      q.project(cam);
+      if (Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05) return;
+      const t = f(d, Math.hypot(q.x * cam.aspect, q.y));
+      if (t && t.a > 0.02)
+        out.push({
+          id,
+          x: ((q.x + 1) / 2) * innerWidth,
+          y: ((1 - q.y) / 2) * innerHeight,
+          k: clamp(1.06 - d * 0.009, 0.72, 1),
+          ...t,
+        });
+    };
+    for (const s of w.soldiers) {
+      const p = this.at[s.id];
+      if (!p || !s.alive || s === from) continue;
+      const foe = w.foe(s, me);
+      if (foe) {
+        const left = (this.eyed.get(s.id) || 0) - this.time;
+        if (this.opt.hard || left <= 0 || !me.alive) continue;
+      }
+      // One look per soldier every few frames is plenty.
+      if (!this.clear.has(s.id) || this.frames % n === s.id)
+        this.clear.set(s.id, !w.col.blocked(cam.position as V3, { x: p.x, y: p.y + s.height * 0.9, z: p.z }));
+      const seen = this.clear.get(s.id)!;
+      add('t' + s.id, p, s.height + 0.24, (d, mid) => {
+        if (foe)
+          return seen
+            ? { a: clamp((this.eyed.get(s.id)! - this.time) * 5, 0, 1), name: s.name, hp: s.health, cls: 'foe' }
+            : null;
+        const T = this.s.tags;
+        if (!T || (T === 1 && (d > 20 || !seen))) return null;
+        // Out of the way of the sights, so a friend never hides a target.
+        const hush = lerp(1, clamp(0.12 + (mid - 0.1) * 2.2, 0.12, 1), sharp);
+        return {
+          a: (seen ? clamp(1.15 - d / 160, 0.6, 1) : 0.42) * hush,
+          name: seen && (d < 32 || mid < 0.16) ? s.name : '',
+          hp: -1,
+          cls: 'ally',
+        };
+      });
+    }
+    this.fallen = this.fallen.filter((f) => this.time - f.t < 3.4);
+    for (const f of this.fallen)
+      add('d' + f.t, f.p, 0.9, () => ({
+        a: clamp((3.4 - (this.time - f.t)) * 1.4, 0, 0.9),
+        name: '',
+        hp: -1,
+        cls: 'ally down',
+      }));
+    return out;
+  }
   /** Trigger resistance follows the gun in hand. */
   private feel() {
     const h = this.hap;

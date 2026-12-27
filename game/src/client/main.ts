@@ -6,7 +6,10 @@ import { Menu } from './menu';
 import { Input } from './input';
 import { Haptics } from './haptics';
 import { Mixer } from './audio';
-import { limitOf, loadSettings, type Settings } from './settings';
+import { buildsOf, gunOf, kitOf, limitOf, loadSettings, PALETTES, type Settings } from './settings';
+import { Showroom } from './gfx/showroom';
+import { sides } from './gfx/objects';
+import { Color } from 'three/webgpu';
 import { buildMap } from '../sim/map';
 import { Match } from '../sim/match';
 import { modeOf } from '../sim/modes';
@@ -37,6 +40,8 @@ async function boot() {
     resume: () => resume(),
     quit: () => toMenu(),
     changed: (k) => changed(k),
+    handover: () => (live && game ? game.handover() : ''),
+    armed: () => !!game?.armed,
   });
   const progress = menu.load();
   hudRoot.classList.add('hide');
@@ -46,6 +51,7 @@ async function boot() {
   let map = buildMap(settings.map);
   const hud = new Hud(hudRoot);
   hud.setMap(map, settings.hard);
+  palette();
   stage = new Stage(r, (q.get('q') as Quality) || settings.quality);
   stage.assets.onProgress = (done, total, name) => progress(Math.min(0.9, (done / Math.max(total, 60)) * 0.9), name);
   mixer = new Mixer(settings);
@@ -56,6 +62,10 @@ async function boot() {
   progress(0.96, 'Shaders');
   stage.scale = baseScale;
   await r.compileAsync(stage.scene, stage.cam);
+  stage.vm.finishOf = (w) => gunOf(settings, w).finish;
+  const bench = (menu.armoury.room = new Showroom(r, stage.vm)),
+    first = kitOf(settings)[0];
+  await bench.warm(first, gunOf(settings, first).parts, gunOf(settings, first).finish);
 
   const options = (demo: boolean): MatchOptions => ({
     seed: (Math.random() * 1e9) | 0,
@@ -66,7 +76,8 @@ async function boot() {
     hard: !demo && settings.hard,
     scoreLimit: demo ? 9999 : limitOf(settings, settings.mode),
     timeLimit: demo ? 3600 : modeOf(settings.mode).time,
-    playerLoadout: settings.loadout,
+    playerLoadout: kitOf(settings),
+    playerBuilds: buildsOf(settings),
     playerTeam: settings.team,
     teamSize: demo ? 6 : settings.size,
     warmup: demo ? 0 : 4,
@@ -127,6 +138,7 @@ async function boot() {
     resume();
   }
   function resume() {
+    if (paused) game?.outfit();
     paused = false;
     menu.close();
     hud.show(true);
@@ -144,7 +156,24 @@ async function boot() {
     mixer!.stopFoley();
     menu.pause();
   }
+  /** Out of the fight and onto the bench, straight from the kit key. */
+  function rearm() {
+    if (!live || paused || !game || game.armed || game.match.world.phase === 'over') return;
+    pause();
+    menu.armoury.from = 'match';
+    menu.armoury.kits();
+  }
+  /** Your colour and theirs, everywhere they appear. */
+  function palette() {
+    const p = PALETTES[settings.palette];
+    document.documentElement.style.setProperty('--ally', p.ally);
+    document.documentElement.style.setProperty('--foe', p.foe);
+    hud.colors = { ally: p.ally, foe: p.foe };
+    sides(new Color(p.ally), new Color(p.foe));
+    game?.tint();
+  }
   function changed(k: keyof Settings) {
+    if (k === 'palette') palette();
     if (k === 'master' || k === 'sfx' || k === 'music') mixer!.volumes();
     if (k === 'scale' || k === 'autoScale') {
       baseScale = stage!.scale = settings.scale;
@@ -177,8 +206,12 @@ async function boot() {
     input.poll();
     menu.update(dt);
     if (live && !paused && input.pressed('pause')) pause();
+    else if (live && !paused && input.pressed('kit')) rearm();
+    const benched = menu.armoury.on;
+    hudRoot.classList.toggle('away', benched);
+    if (benched) menu.armoury.update(dt);
     if (!live && game && game.eyes < 0) fly(dt);
-    if (game && !paused) game.frame(dt);
+    if (game && !paused && !benched) game.frame(dt);
     haptics.update(); // after the step, so a shot reaches the motors in the frame it was fired
     if (paused || !live) input.endFrame();
     draw();
@@ -203,6 +236,7 @@ async function boot() {
     c.updateMatrixWorld();
   }
   function draw() {
+    if (menu.armoury.on) return bench.render();
     if (!stage?.post || !game) return;
     stage.post.render(game.exposure);
   }

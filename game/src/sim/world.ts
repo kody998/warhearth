@@ -20,12 +20,15 @@ import {
 } from './math';
 import { Collision, solidsOf } from './collision';
 import type { MapData } from './map';
-import { WEAPONS, damageAt, wallDamage, type WeaponDef, type WeaponId } from './weapons';
+import { WEAPONS, damageAt, wallDamage, type Kit, type WeaponDef, type WeaponId } from './weapons';
 import { Broken, cellAt, cellOf, GIVE, wallsOf } from './walls';
 import { BTN, type Cmd, type MatchOptions, type Phase, type SimEvent, type Surface, type Team } from './types';
-import { Soldier, RADIUS, STAND, CROUCH } from './soldier';
+import { Soldier, RADIUS, STAND, CROUCH, type Builds } from './soldier';
 import { makeRules, work, type Rules } from './modes';
 export const TICK = 1 / 120;
+/** Seconds out of trouble before new guns are handed over in the field, and between one hand-over and the next. */
+const KIT_QUIET = 4,
+  KIT_REST = 15;
 /** A loaded soldier leaves the ground with a shove and comes down harder than they went up. */
 const RISE = 18.5,
   FALL = 26,
@@ -64,6 +67,8 @@ interface Bullet {
   id: number;
   who: number;
   w: WeaponId;
+  /** The gun it left, as built. */
+  def: WeaponDef;
   p: V3;
   v: V3;
   dist: number;
@@ -113,9 +118,6 @@ export class World {
     s.score += pts;
     this.emit({ type: 'award', who: s.id, pts, text });
   }
-  fullReserve(id: WeaponId) {
-    return WEAPONS[id].reserve;
-  }
   /** Hands a soldier what the mode says they carry. */
   gear(s: Soldier) {
     const k = this.rules.kit(s);
@@ -124,6 +126,34 @@ export class World {
   regear(s: Soldier) {
     this.gear(s);
     this.emit({ type: 'swap', who: s.id, weapon: s.slots[0].id });
+  }
+  /**
+   * Asks for a different kit. It is handed over at once when that cannot decide a fight: before the first shot,
+   * between lives, or once a soldier has been out of trouble for a few seconds. Otherwise it waits for the next life.
+   */
+  rekit(s: Soldier, kit: Kit, builds: Builds) {
+    s.want = { kit, builds };
+    return this.handOver(s);
+  }
+  /** Seconds until a waiting kit may be handed over in the field; Infinity if only the next life will do. */
+  kitIn(s: Soldier) {
+    const R = this.rules.def;
+    if (!s.alive || this.phase === 'warmup' || s.lastShot < s.spawnT) return R.rounds && !s.alive ? Infinity : 0;
+    if (R.rounds || this.phase !== 'live') return Infinity;
+    return Math.max(0, KIT_QUIET - (this.time - Math.max(s.lastShot, s.lastHurt)), KIT_REST - (this.time - s.kitT));
+  }
+  private handOver(s: Soldier) {
+    const q = s.want;
+    if (!q || (s.alive && (this.kitIn(s) > 0 || s.mantle || s.use > 0))) return false;
+    s.want = null;
+    s.loadout = q.kit;
+    s.builds = q.builds;
+    if (!s.alive) return true;
+    s.kitT = this.time;
+    this.gear(s);
+    s.ads = 0;
+    this.emit({ type: 'rekit', who: s.id, weapon: s.slots[0].id });
+    return true;
   }
   /** Everybody is in place: lets the mode set out its objectives. */
   ready() {
@@ -449,6 +479,11 @@ export class World {
     s.stagger = 0;
     s.jolt = 0;
     s.order = null;
+    if (s.want) {
+      s.loadout = s.want.kit;
+      s.builds = s.want.builds;
+      s.want = null;
+    }
     this.gear(s);
     this.syncBody(s, STAND);
     this.emit({ type: 'spawn', who: s.id });
@@ -490,6 +525,7 @@ export class World {
       if (s.stagger > 0) s.stagger = Math.max(0, s.stagger - TICK * 2.8);
       this.move(s, s.cmd);
       this.weapon(s, s.cmd);
+      if (s.want) this.handOver(s);
       s.prevButtons = s.cmd.buttons;
       if (this.time - s.lastHurt > 4.2 && s.health < 100) s.health = Math.min(100, s.health + 42 * TICK);
     }
@@ -961,7 +997,7 @@ export class World {
       up = cross(right, fwd),
       d = norm(add(fwd, add(mul(right, Math.cos(a) * r), mul(up, Math.sin(a) * r)))),
       o = s.eye();
-    this.emit({ type: 'shot', who: s.id, weapon: w.id, origin: o, dir: d, last: k.ammo === 0 });
+    this.emit({ type: 'shot', who: s.id, weapon: w.id, origin: o, dir: d, last: k.ammo === 0, quiet: !!w.quiet });
     if (w.round) this.launch(s, w, o, d);
     else
       for (let i = 0, n = w.pellets ? w.pellets[0] : 1; i < n; i++) {
@@ -976,6 +1012,7 @@ export class World {
           id: this.bid++,
           who: s.id,
           w: w.id,
+          def: w,
           p: o,
           v: mul(q, w.velocity),
           dist: 0,
@@ -1001,7 +1038,7 @@ export class World {
   }
   /** Advances one bullet a tick: gravity, soldiers, then walls, with penetration through thin cover. */
   private fly(b: Bullet): boolean {
-    const w = WEAPONS[b.w];
+    const w = b.def;
     b.life -= TICK;
     b.v.y -= w.drop * TICK;
     let left = TICK,

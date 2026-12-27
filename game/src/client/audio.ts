@@ -1,4 +1,4 @@
-import { WEAPONS, type WeaponId } from '../sim/weapons';
+import { BOLT_GUNS, WEAPONS, type WeaponId } from '../sim/weapons';
 import { ARSENAL } from './gfx/arsenal';
 import type { WallKind } from '../sim/walls';
 import type { Surface } from '../sim/types';
@@ -21,6 +21,10 @@ const LOUD: Record<WeaponId, [number, number]> = {
   lmg: [0.78, 1.15],
   dmr: [0.9, 1.25],
   sniper: [1.14, 1.4],
+  scout: [0.98, 1.28],
+  iron: [1.08, 1.36],
+  match: [1.16, 1.42],
+  heavy: [1.36, 1.7],
   pistol: [0.56, 0.75],
   magnum: [0.86, 1.05],
   revolver: [0.84, 1.05],
@@ -257,10 +261,17 @@ export class Mixer {
   }
   private takes = new Map<string, number>();
   /** Your own gun: the shot, then its own recorded echo off open ground. Indoors the building answers instead. */
-  shot(w: WeaponId, last: boolean, me: V3) {
-    const k = LOUD[w][0],
+  /** A gun with a can on it borrows the report of the one built that way, pitched to its own weight. */
+  private hush(w: WeaponId, quiet: boolean): [WeaponId, number, number] {
+    if (!quiet || WEAPONS[w].quiet) return [w, 1, 1];
+    const heavy = clamp((LOUD[w][0] - 0.6) / 0.6);
+    return ['burst', 1.14 - 0.36 * heavy, 0.82 + 0.4 * heavy];
+  }
+  shot(own: WeaponId, last: boolean, quiet = false) {
+    const [w, pitch, gain] = this.hush(own, quiet),
+      k = LOUD[w][0] * gain,
       big = clamp((k - 0.66) / 0.48),
-      rate = R(0.99, 1.012);
+      rate = R(0.99, 1.012) * pitch;
     this.play(`${w}_close${this.take(w, 4)}`, {
       gain: k,
       rate,
@@ -281,15 +292,15 @@ export class Mixer {
     dip.setTargetAtTime(1, t + 0.05 + 0.11 * big, 0.1 + 0.12 * big);
     if (last) this.play('dry', { gain: 0.25, delay: 0.05 });
     this.duckMusic(0.75 - 0.2 * big);
-    void me;
   }
-  shotAt(w: WeaponId, p: V3, blocked: boolean) {
-    const d = this.dist(p),
+  shotAt(own: WeaponId, p: V3, blocked: boolean, quiet = false) {
+    const [w, pitch] = this.hush(own, quiet),
+      d = this.dist(p),
       delay = Math.min(0.34, d / 343),
       abs = 17000 * Math.exp(-d / 62) * (blocked ? 0.22 : 1) + 350,
       k = LOUD[w][1],
       near = 1 / (1 + (d / 11) ** 1.35),
-      rate = R(0.985, 1.015);
+      rate = R(0.985, 1.015) * pitch;
     if (d < 85)
       this.play(`${w}_mid${this.take(w + 'm', 2)}`, {
         at: p,
@@ -364,10 +375,23 @@ export class Mixer {
         f('swap1', 0.02, 0.2);
         f(out, at(0.15));
         f(into, at(0.445), 0.75);
-        if (empty && A.rack)
+        if (empty && A.turn) {
+          f('sniper_lift', at(0.645), 0.6);
+          f('sniper_back', at(0.7), 0.75);
+          f('sniper_fwd', at(0.8), 0.8);
+          f('sniper_down', at(0.86), 0.65);
+        } else if (empty && A.rack)
           f(short ? 'pistol_slide' : w === 'smg' || w === 'pdw' ? 'pistol_slide' : 'rifle_bolt', at(0.63), 0.72);
         else if (empty) f('pistol_slide', at(0.58), 0.7);
         else f('rifle_tap', at(0.56), 0.42);
+      } else if (A.kind === 'clip') {
+        f('sniper_lift', at(0.085), 0.6);
+        f('sniper_back', at(0.14), 0.72);
+        f('round_in0', at(0.41), 0.6);
+        f('round_in1', at(0.54), 0.8);
+        f('round_in2', at(0.59), 0.8);
+        f('sniper_fwd', at(0.715), 0.8);
+        f('sniper_down', at(0.785), 0.65);
       } else if (A.kind === 'shells') f('swap2', 0.03, 0.25);
       else if (A.kind === 'break') {
         const gl = w === 'glauncher';
@@ -405,9 +429,10 @@ export class Mixer {
       f('sniper_down', 2.2 * s);
     }
   }
-  bolt(pump = false) {
+  bolt(pump = false, time = 1.08) {
     this.stopFoley();
-    const f = (k: string, u: number, g?: number) => this.hand.push(this.foley(k, u, g));
+    const s = time / 1.08,
+      f = (k: string, u: number, g?: number) => this.hand.push(this.foley(k, pump ? u : u * s, g));
     if (pump) return void f('rack', 0.06, 1);
     f('sniper_lift', 0.18, 0.6);
     f('sniper_back', 0.33, 0.78);
@@ -424,17 +449,17 @@ export class Mixer {
     const d = this.dist(p);
     if (d > 16) return;
     const g = 0.5 / (1 + d / 4),
-      k = WEAPONS[w].hold === 'short' ? 'pistol' : w === 'sniper' ? 'sniper' : 'rifle';
+      k = WEAPONS[w].hold === 'short' ? 'pistol' : w === 'sniper' || w === 'iron' ? 'sniper' : 'rifle';
     this.play(k === 'sniper' ? 'sniper_back' : k + '_out', { at: p, gain: g, delay: 0.3 });
     this.play(k === 'sniper' ? 'sniper_fwd' : k + '_in', { at: p, gain: g, delay: k === 'sniper' ? 0.6 : 0.95 });
   }
-  boltAt(p: V3, pump = false) {
+  boltAt(p: V3, pump = false, time = 1.08) {
     const d = this.dist(p);
     if (d > 20) return;
     const g = 0.5 / (1 + d / 5);
     if (pump) return void this.play('rack', { at: p, gain: g, delay: 0.06 });
-    this.play('sniper_back', { at: p, gain: g, delay: 0.33 });
-    this.play('sniper_fwd', { at: p, gain: g, delay: 0.55 });
+    this.play('sniper_back', { at: p, gain: g, delay: 0.31 * time });
+    this.play('sniper_fwd', { at: p, gain: g, delay: 0.51 * time });
   }
   dry() {
     this.play('dry', { gain: 0.32 });
@@ -469,7 +494,16 @@ export class Mixer {
   /** A round striking a person. When it is your round it is mixed so the weight of it reaches you at any range. */
   body2(p: V3, mine: boolean, killed: boolean, w: WeaponId | 'melee' | 'blast') {
     const d = this.dist(p),
-      k = w === 'sniper' ? 1.35 : w === 'melee' ? 1.1 : w === 'pistol' ? 0.85 : 1;
+      k =
+        w !== 'melee' && w !== 'blast' && BOLT_GUNS.includes(w)
+          ? w === 'heavy'
+            ? 1.6
+            : 1.35
+          : w === 'melee'
+            ? 1.1
+            : w === 'pistol'
+              ? 0.85
+              : 1;
     if (!mine && d > 38) return;
     this.play('hit_body' + this.take('body', 4), {
       at: p,

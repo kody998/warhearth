@@ -1,4 +1,7 @@
-import { PRIMARIES, SECONDARIES, type Kit } from '../sim/weapons';
+import { PRIMARIES, SECONDARIES, WEAPONS, type Kit, type WeaponId } from '../sim/weapons';
+import { legal, type Build } from '../sim/builds';
+import type { Builds } from '../sim/soldier';
+import { FINISH_IDS, type FinishId } from './finishes';
 import type { Quality } from './gfx/renderer';
 import { MODES, type ModeId } from '../sim/modes';
 import { MAPS, type MapId } from '../sim/map';
@@ -19,6 +22,7 @@ export const ACTIONS = [
   'swap',
   'primary',
   'secondary',
+  'kit',
   'scores',
   'pause',
 ] as const;
@@ -40,6 +44,7 @@ export const ACTION_NAMES: Record<Action, string> = {
   swap: 'Switch weapon',
   primary: 'Primary weapon',
   secondary: 'Sidearm',
+  kit: 'Change loadout',
   scores: 'Scoreboard',
   pause: 'Pause',
 };
@@ -60,6 +65,7 @@ export const DEFAULT_KEYS: Record<Action, string[]> = {
   swap: ['KeyQ', 'Wheel'],
   primary: ['Digit1'],
   secondary: ['Digit2'],
+  kit: ['KeyB'],
   scores: ['Tab'],
   pause: ['Escape', 'KeyP'],
 };
@@ -81,9 +87,34 @@ export const DEFAULT_PAD: Record<Action, number[]> = {
   swap: [3],
   primary: [14],
   secondary: [15],
+  kit: [12],
   scores: [17, 8],
   pause: [9],
 };
+/** A loadout as saved: a name and two guns. What is bolted to each gun is kept with the gun, so it is the same in all of them. */
+export interface SavedKit {
+  name: string;
+  guns: Kit;
+}
+export interface SavedGun {
+  parts: Build;
+  finish: FinishId;
+}
+const KITS: SavedKit[] = [
+  { name: 'Rifleman', guns: ['rifle', 'pistol'] },
+  { name: 'Runner', guns: ['smg', 'magnum'] },
+  { name: 'Breacher', guns: ['pump', 'mpistol'] },
+  { name: 'Long watch', guns: ['scout', 'mpistol'] },
+  { name: 'Support', guns: ['lmg', 'pistol'] },
+];
+export const KIT_NAME = 16;
+/** Colours for your side and theirs. The first is the house style; the others stay apart for colour-blind eyes. */
+export const PALETTES = {
+  blue: { name: 'Blue, red', ally: '#6db8f2', foe: '#ff5136' },
+  gold: { name: 'Blue, yellow', ally: '#63a8ff', foe: '#ffd02e' },
+  mint: { name: 'Green, pink', ally: '#5fe0a0', foe: '#ff5cc0' },
+};
+export type PaletteId = keyof typeof PALETTES;
 export interface Settings {
   sens: number;
   adsSens: number;
@@ -109,8 +140,16 @@ export interface Settings {
   shake: number;
   keys: Record<Action, string[]>;
   pad: Record<Action, number[]>;
-  /** What you carry: a primary and a second weapon. */
-  loadout: Kit;
+  /** Five loadouts, and which one you carry. */
+  kits: SavedKit[];
+  active: number;
+  /** Parts and paint for every gun that has any. */
+  guns: Partial<Record<WeaponId, SavedGun>>;
+  palette: PaletteId;
+  /** Names over your own side: 0 none, 1 when close, 2 always. */
+  tags: number;
+  /** Strength of the coloured edge on soldiers. */
+  glow: number;
   team: 0 | 1;
   /** Skill of the other side, 0 to 4. */
   difficulty: number;
@@ -150,7 +189,12 @@ export const DEFAULTS: Settings = {
   shake: 1,
   keys: DEFAULT_KEYS,
   pad: DEFAULT_PAD,
-  loadout: ['rifle', 'pistol'],
+  kits: KITS,
+  active: 0,
+  guns: {},
+  palette: 'blue',
+  tags: 2,
+  glow: 0.6,
   team: 0,
   difficulty: 1,
   mates: 1,
@@ -177,6 +221,9 @@ const RANGE: Partial<Record<keyof Settings, [number, number]>> = {
   difficulty: [0, 4],
   mates: [0, 4],
   size: [3, 8],
+  active: [0, KITS.length - 1],
+  tags: [0, 2],
+  glow: [0, 1],
 };
 /** Reads saved settings, dropping anything missing, mistyped or out of range. */
 export function loadSettings(
@@ -197,18 +244,26 @@ export function loadSettings(
   }
   for (const k of Object.keys(s) as (keyof Settings)[]) {
     const v = o[k];
-    // Older saves named a class instead of listing guns.
-    if (k === 'loadout' && v === 'marksman') s.loadout = ['sniper', 'pistol'];
     if (v === undefined || typeof v !== typeof s[k]) continue;
     if (k === 'limits') {
       for (const m of MODES) {
         const n = (v as Record<string, unknown>)?.[m.id];
         if (m.limits.includes(n as number)) s.limits[m.id] = n as number;
       }
-    } else if (k === 'loadout') {
-      const [a, b] = Array.isArray(v) ? v : [];
-      if (PRIMARIES.includes(a)) s.loadout[0] = a;
-      if (SECONDARIES.includes(b)) s.loadout[1] = b;
+    } else if (k === 'kits') {
+      s.kits.forEach((kit, i) => {
+        const q = (v as SavedKit[])[i];
+        if (typeof q?.name === 'string' && q.name.trim()) kit.name = q.name.trim().slice(0, KIT_NAME);
+        take(kit.guns, q?.guns);
+      });
+    } else if (k === 'guns') {
+      for (const w of Object.keys(WEAPONS) as WeaponId[]) {
+        const g = (v as Record<string, SavedGun>)?.[w];
+        if (!g || typeof g !== 'object') continue;
+        const parts = legal(w, g.parts && typeof g.parts === 'object' ? g.parts : {}),
+          finish = FINISH_IDS.includes(g.finish) ? g.finish : 'factory';
+        if (Object.keys(parts).length || finish !== 'factory') s.guns[w] = { parts, finish };
+      }
     } else if (k === 'keys' || k === 'pad') {
       for (const a of ACTIONS) {
         const l = (v as Record<string, unknown>)?.[a];
@@ -220,13 +275,26 @@ export function loadSettings(
       if (Number.isFinite(v)) (s as unknown as Record<string, unknown>)[k] = r ? Math.min(r[1], Math.max(r[0], v)) : v;
     } else (s as unknown as Record<string, unknown>)[k] = v;
   }
+  // Saves from before there were five: one pair of guns, or older still, the name of a class.
+  if (o.kits === undefined && o.loadout !== undefined)
+    take(s.kits[0].guns, o.loadout === 'marksman' ? ['sniper', 'pistol'] : o.loadout);
   if (!['low', 'medium', 'high'].includes(s.quality)) s.quality = DEFAULTS.quality;
+  if (!Object.hasOwn(PALETTES, s.palette)) s.palette = DEFAULTS.palette;
   if (s.team !== 1) s.team = 0;
   if (!Object.hasOwn(MAPS, s.map)) s.map = DEFAULTS.map;
   if (!MODES.some((m) => m.id === s.mode)) s.mode = DEFAULTS.mode;
-  for (const k of ['difficulty', 'mates', 'size'] as const) s[k] = Math.round(s[k]);
+  for (const k of ['difficulty', 'mates', 'size', 'active', 'tags'] as const) s[k] = Math.round(s[k]);
   return s;
 }
+/** Copies a pair of guns over, slot by slot, where each belongs in its slot. */
+function take(to: Kit, from: unknown) {
+  const [a, b] = Array.isArray(from) ? from : [];
+  if (PRIMARIES.includes(a)) to[0] = a;
+  if (SECONDARIES.includes(b)) to[1] = b;
+}
+export const gunOf = (s: Settings, w: WeaponId): SavedGun => s.guns[w] ?? { parts: {}, finish: 'factory' };
+export const kitOf = (s: Settings): Kit => [...s.kits[s.active].guns];
+export const buildsOf = (s: Settings) => kitOf(s).map((w) => ({ ...gunOf(s, w).parts })) as Builds;
 export const limitOf = (s: Settings, m: ModeId) => s.limits[m] ?? MODES.find((q) => q.id === m)!.limit;
 /** Two actions that never apply at the same moment may sit on one button. */
 export const mayShare = (a: Action, b: Action) => ['sprint,steady', 'reload,use'].includes([a, b].sort().join());

@@ -7,7 +7,7 @@ import type { Assets } from './assets';
 import type { Collision } from '../../sim/collision';
 import type { V3 } from '../../sim/math';
 import type { Surface } from '../../sim/types';
-import { WEAPONS, type WeaponId } from '../../sim/weapons';
+import { BOLT_GUNS, WEAPONS, type WeaponId } from '../../sim/weapons';
 import { SPEC } from './viewmodel';
 import { cellOf, type Wall, type WallKind } from '../../sim/walls';
 import type { Round } from '../../sim/world';
@@ -299,15 +299,17 @@ interface Trace {
 const heft = (w: WeaponId) => (w === 'sniper' ? 1.7 : SPEC[w].flash),
   bite = (w: WeaponId) => {
     const d = WEAPONS[w];
-    return w === 'sniper'
-      ? 1.6
-      : d.pellets
-        ? 0.6
-        : d.cls === 'smg' || w === 'pistol' || w === 'mpistol'
-          ? 0.75
-          : w === 'dmr' || w === 'magnum' || w === 'revolver'
-            ? 1.3
-            : 1;
+    return w === 'heavy'
+      ? 2.3
+      : BOLT_GUNS.includes(w)
+        ? 1.6
+        : d.pellets
+          ? 0.6
+          : d.cls === 'smg' || w === 'pistol' || w === 'mpistol'
+            ? 0.75
+            : w === 'dmr' || w === 'magnum' || w === 'revolver'
+              ? 1.3
+              : 1;
   };
 const DUST: Record<Surface, [number, number, number]> = {
   concrete: [0.52, 0.5, 0.47],
@@ -366,6 +368,7 @@ export class Effects {
   private vapor!: Sprites;
   private traces = new Map<number, Trace>();
   private traceMesh!: Sprites;
+  private red!: Sprites;
   private decals!: THREE.InstancedMesh;
   private dFrame!: THREE.InstancedBufferAttribute;
   private dn = 0;
@@ -421,7 +424,18 @@ export class Effects {
     this.side = new Sprites(40, side, 2, true);
     this.vapor = new Sprites(60, null, 1, false);
     this.traceMesh = new Sprites(80, null, 1, true);
-    for (const s of [this.smoke, this.bits, this.glow, this.spark, this.flash, this.side, this.vapor, this.traceMesh])
+    this.red = new Sprites(1, flash, 2, true);
+    for (const s of [
+      this.smoke,
+      this.bits,
+      this.glow,
+      this.spark,
+      this.flash,
+      this.side,
+      this.vapor,
+      this.traceMesh,
+      this.red,
+    ])
       this.group.add(s.mesh);
     const m = ghost(
       new LitMaterial({
@@ -601,15 +615,12 @@ export class Effects {
     b.l.position.set(p.x, p.y, p.z);
   }
   /** Third-person muzzle blast. */
-  muzzle(p: THREE.Vector3, dir: V3, w: WeaponId, fp: boolean, scoped = false) {
-    const k = heft(w),
-      d0 = WEAPONS[w];
+  muzzle(p: THREE.Vector3, dir: V3, w: WeaponId, fp: boolean, scoped = false, quiet = false) {
+    const d0 = WEAPONS[w],
+      k = heft(w) * (quiet && !d0.quiet ? 0.6 : 1);
     if (d0.round) return this.lob(p, dir, w, fp);
-    this.pointLight(
-      { x: p.x + dir.x * 0.3, y: p.y + dir.y * 0.3, z: p.z + dir.z * 0.3 },
-      26 * k * (d0.quiet ? 0.12 : 1),
-    );
-    if (!fp && !d0.quiet) {
+    this.pointLight({ x: p.x + dir.x * 0.3, y: p.y + dir.y * 0.3, z: p.z + dir.z * 0.3 }, 26 * k * (quiet ? 0.12 : 1));
+    if (!fp && !quiet) {
       const d = V(dir.x, dir.y, dir.z);
       this.flash.add({
         p: p.clone().addScaledVector(d, 0.1),
@@ -630,7 +641,7 @@ export class Effects {
       });
     }
     const L = this.light(p);
-    const n = scoped ? 1 : Math.ceil((w === 'sniper' || d0.pellets ? 5 : fp ? 1 : 2) * this.density);
+    const n = scoped ? 1 : Math.ceil((d0.bolt || d0.pellets ? 5 : fp ? 1 : 2) * this.density);
     for (let i = 0; i < n; i++)
       this.puff(
         V(p.x + dir.x * 0.12, p.y + dir.y * 0.12, p.z + dir.z * 0.12),
@@ -771,13 +782,19 @@ export class Effects {
         head: V(e.from.x, e.from.y, e.from.z),
         dir: d,
         gone: 0,
-        len: e.weapon === 'sniper' ? 16 : WEAPONS[e.weapon].pellets ? 4 : 7.5,
+        len: BOLT_GUNS.includes(e.weapon) ? 16 : WEAPONS[e.weapon].pellets ? 4 : 7.5,
         off: muzzle ? muzzle.clone().sub(e.from as THREE.Vector3) : V(),
         end: false,
         age: 0,
         idle: 0,
         hot: (hot ? 1 : 0.16) * (WEAPONS[e.weapon].quiet ? 0.35 : WEAPONS[e.weapon].pellets ? 0.5 : 1),
-        w: e.weapon === 'sniper' ? 0.035 : WEAPONS[e.weapon].pellets ? 0.014 : 0.022,
+        w: BOLT_GUNS.includes(e.weapon)
+          ? e.weapon === 'heavy'
+            ? 0.05
+            : 0.035
+          : WEAPONS[e.weapon].pellets
+            ? 0.014
+            : 0.022,
       };
       this.traces.set(e.id, t);
     }
@@ -1331,6 +1348,11 @@ export class Effects {
       hits: 0,
     });
   }
+  /** A laser's dot, for one frame. It widens with range so it never shrinks to nothing. */
+  laser(p: THREE.Vector3, d: number) {
+    const f = LitMaterial.fill.value as number;
+    this.red.add({ p, s: 0.05 + d * 0.0042, life: 0.05, c: [9 * f, 0.5 * f, 0.35 * f], rot: 0 });
+  }
   update(dt: number, cam: THREE.Vector3) {
     this.smoke.update(dt, cam, null);
     this.bits.update(dt, null, this.col);
@@ -1364,6 +1386,7 @@ export class Effects {
       if (t.end || t.age > 1.2 || t.idle > Math.max(0.04, dt * 1.5)) this.traces.delete(t.id);
     }
     this.traceMesh.update(0, null, null);
+    this.red.update(dt, null, null);
     for (const [bi, s] of this.shells.entries()) {
       const m = new THREE.Matrix4(),
         one = V(1, 1, 1);

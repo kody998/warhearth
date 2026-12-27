@@ -5,39 +5,36 @@ import {
   DEFAULT_KEYS,
   DEFAULT_PAD,
   keyName,
-  limitOf,
   mayShare,
   padName,
   saveSettings,
+  PALETTES,
   type Action,
+  type PaletteId,
   type Settings,
 } from './settings';
 import type { Input } from './input';
 import type { Haptics } from './haptics';
 import type { Mixer } from './audio';
-import { SKILLS } from '../sim/bots';
+import { Armoury } from './armoury';
+import { Play } from './play';
 import { FACTIONS } from '../sim/match';
-import { MAPS, buildMap, type MapId } from '../sim/map';
-import { MODES, modeOf, type ModeId } from '../sim/modes';
 import type { Soldier } from '../sim/soldier';
-import { PRIMARIES, SECONDARIES, WEAPONS, type WeaponId } from '../sim/weapons';
 import type { World } from '../sim/world';
 import CREDITS from '../../CREDITS.md?raw';
-const SKILL_NOTES = [
-  'Slow to react, misses often, rarely uses cover.',
-  'Holds angles, misses under pressure.',
-  'Uses cover, checks corners, calls out what it sees.',
-  'Quick and accurate. Flanks, trades and works the objective.',
-  'Reads your last position, pre-aims it and rarely gives a second chance.',
-];
 export interface MenuHooks {
   deploy(): void;
   resume(): void;
   quit(): void;
   again(): void;
   changed(k: keyof Settings): void;
+  /** When a loadout changed in the middle of a match reaches your hands, in words. */
+  handover(): string;
+  /** Whether loadouts mean anything in the match being played. */
+  armed(): boolean;
 }
-type Name = 'main' | 'deploy' | 'settings' | 'credits' | 'pause' | 'result' | 'none' | 'load' | 'error';
+type Name =
+  'main' | 'play' | 'kits' | 'pick' | 'smith' | 'settings' | 'credits' | 'pause' | 'result' | 'none' | 'load' | 'error';
 /** Every screen works with mouse, keyboard and pad. Focusable controls carry .nav; the pad moves between them by position. */
 export class Menu {
   name: Name = 'none';
@@ -48,15 +45,19 @@ export class Menu {
   private back: (() => void) | null = null;
   api = '';
   private result: { w: World; me: Soldier } | null = null;
-  private node: HTMLElement | null = null;
+  node: HTMLElement | null = null;
+  armoury: Armoury;
+  play: Play;
   constructor(
     private root: HTMLElement,
     private s: Settings,
-    private input: Input,
+    public input: Input,
     private hap: Haptics,
     private audio: () => Mixer | null,
-    private hooks: MenuHooks,
+    public hooks: MenuHooks,
   ) {
+    this.armoury = new Armoury(this, s);
+    this.play = new Play(this, s);
     root.addEventListener('pointerover', (e) => {
       const b = (e.target as HTMLElement).closest?.('.nav');
       if (b && b !== document.activeElement && e.pointerType === 'mouse') this.audio()?.uiSound('move');
@@ -74,7 +75,7 @@ export class Menu {
       }
     });
   }
-  private open(name: Name, solid: boolean, back: (() => void) | null) {
+  open(name: Name, solid: boolean, back: (() => void) | null) {
     this.name = name;
     this.back = back;
     const n = el('div', 'screen' + (solid ? ' solid' : ''));
@@ -87,12 +88,12 @@ export class Menu {
     this.root.replaceChildren();
     this.node = null;
   }
-  private goBack() {
+  goBack() {
     this.audio()?.uiSound('back');
     this.hap.ui();
     this.back?.();
   }
-  private btn(label: string, cls: string, f: () => void, html = '') {
+  btn(label: string, cls: string, f: () => void, html = '') {
     const b = el('button', cls + ' nav', html || esc(label)) as HTMLButtonElement;
     b.type = 'button';
     b.onclick = () => {
@@ -103,7 +104,7 @@ export class Menu {
     };
     return b;
   }
-  private foot(items: [Action | 'ok' | 'back', string][]) {
+  foot(items: [Action | 'ok' | 'back', string][]) {
     const f = el('footer', 'foot');
     if (this.input.device === 'pad')
       f.innerHTML = items
@@ -152,17 +153,22 @@ export class Menu {
     n.append(el('header', '', '<h1 class="wordmark">Slagline</h1><div class="seam"></div>'));
     const m = el('nav', 'menu');
     m.append(
-      this.btn('Deploy', '', () => this.deploy()),
+      this.btn('Play', '', () => this.play.show(0)),
+      this.btn('Loadouts', '', () => {
+        this.armoury.from = 'main';
+        this.armoury.kits();
+      }),
       this.btn('Settings', '', () => {
         this.from = 'main';
         this.settings();
       }),
       this.btn('Credits', '', () => this.credits()),
     );
-    n.append(m, this.foot([['ok', 'Select']]));
+    n.classList.add('front');
+    n.append(m, this.play.next(), this.foot([['ok', 'Select']]));
     (m.children[0] as HTMLElement).focus({ preventScroll: true });
   }
-  private choice<T extends string | number>(opts: [T, string, string?][], get: () => T, set: (v: T) => void) {
+  choice<T extends string | number>(opts: [T, string, string?][], get: () => T, set: (v: T) => void) {
     const g = el('div', 'opts');
     for (const [v, t, d] of opts) {
       const b = this.btn(
@@ -180,184 +186,20 @@ export class Menu {
     }
     return g;
   }
-  /** Map, mode, rules, bots and side on one screen. Changing the mode redraws it, because each mode has its own rules. */
-  deploy(keep = '') {
-    const s = this.s,
-      old = this.name === 'deploy' ? (this.node?.scrollTop ?? 0) : 0,
-      n = this.open('deploy', true, () => this.main()),
-      map = buildMap(s.map),
-      mode = modeOf(s.mode),
-      redo = (k: string) => this.deploy(k);
-    n.append(
-      el(
-        'header',
-        '',
-        `<h2>${esc(mode.name)}</h2><p class="lede">${esc(mode.blurb)} ${esc(map.name)}: ${esc(map.blurb)}</p>`,
-      ),
-    );
-    const c = el('div', 'cols'),
-      a = el('div'),
-      b = el('div');
-    const grp = (t: string, x: HTMLElement, cols = 0) => {
-      const g = el('section', 'group', `<h3>${t}</h3>`);
-      if (cols) x.classList.add('grid', 'c' + cols);
-      x.dataset.g = t;
-      g.append(x);
-      return g;
-    };
-    const arm = (title: string, list: WeaponId[], slot: 0 | 1) => {
-      const say = el('p', 'note'),
-        tell = () => {
-          const d = WEAPONS[s.loadout[slot]];
-          say.textContent = `${d.name}: ${d.blurb}`;
-        },
-        g = grp(
-          title,
-          this.choice(
-            list.map((w) => [w, WEAPONS[w].name, WEAPONS[w].kind] as [WeaponId, string, string]),
-            () => s.loadout[slot],
-            (v) => {
-              s.loadout[slot] = v;
-              tell();
-            },
-          ),
-          3,
-        );
-      tell();
-      g.append(say);
-      return g;
-    };
-    a.append(
-      grp(
-        'Map',
-        this.choice(
-          (Object.keys(MAPS) as MapId[]).map((id) => [id, buildMap(id).name] as [MapId, string]),
-          () => s.map,
-          (v) => {
-            s.map = v;
-            redo('Map');
-          },
-        ),
-      ),
-      grp(
-        'Mode',
-        this.choice(
-          MODES.map((m) => [m.id, m.name] as [ModeId, string]),
-          () => s.mode,
-          (v) => {
-            s.mode = v;
-            redo('Mode');
-          },
-        ),
-        3,
-      ),
-      grp(
-        mode.unit,
-        this.choice(
-          mode.limits.map((v) => [v, String(v)] as [number, string]),
-          () => limitOf(s, mode.id),
-          (v) => {
-            s.limits[mode.id] = v;
-          },
-        ),
-      ),
-    );
-    if (!mode.armed) a.append(arm('Primary', PRIMARIES, 0), arm('Secondary', SECONDARIES, 1));
-    const skills = (get: () => number, set: (v: number) => void) =>
-      this.choice(
-        SKILLS.map((k, i) => [i, k.name] as [number, string]),
-        get,
-        set,
-      );
-    const about = el('p', 'note', esc(SKILL_NOTES[s.difficulty]));
-    const foe = grp(
-      mode.solo ? 'Bot skill' : 'Enemy skill',
-      skills(
-        () => s.difficulty,
-        (v) => {
-          s.difficulty = v;
-          about.textContent = SKILL_NOTES[v];
-        },
-      ),
-      5,
-    );
-    foe.append(about);
-    b.append(foe);
-    if (!mode.solo)
-      b.append(
-        grp(
-          'Team-mate skill',
-          skills(
-            () => s.mates,
-            (v) => {
-              s.mates = v;
-            },
-          ),
-          5,
-        ),
-      );
-    b.append(
-      grp(
-        mode.solo ? 'Soldiers' : 'Soldiers a side',
-        this.choice(
-          (mode.solo ? [3, 4, 6] : [3, 4, 6, 8]).map(
-            (v) => [v, String(mode.solo ? Math.min(12, v * 2) : v)] as [number, string],
-          ),
-          () => (mode.solo ? Math.min(6, s.size) : s.size),
-          (v) => {
-            s.size = v;
-          },
-        ),
-      ),
-      grp(
-        'Rules',
-        this.choice(
-          [
-            [0, 'Standard', 'Radar shows gunfire. Crosshair on.'],
-            [1, 'Hard', 'Fewer hits to kill. No crosshair, no pings.'],
-          ],
-          () => +s.hard,
-          (v) => {
-            s.hard = !!v;
-          },
-        ),
-      ),
-    );
-    if (!mode.solo)
-      b.append(
-        grp(
-          'Side',
-          this.choice(
-            [
-              [0, FACTIONS[0].name, map.sides[0]],
-              [1, FACTIONS[1].name, map.sides[1]],
-            ],
-            () => s.team,
-            (v) => {
-              s.team = v as 0 | 1;
-            },
-          ),
-        ),
-      );
-    c.append(a, b);
-    n.append(c);
-    const f = this.foot([
-      ['ok', 'Select'],
-      ['back', 'Back'],
-    ]);
-    const go = this.btn('Drop in', 'btn go', () => this.hooks.deploy());
-    f.prepend(go);
-    n.append(f);
-    const back = keep && (n.querySelector(`[data-g="${keep}"] [aria-pressed="true"]`) as HTMLElement | null);
-    (back || go).focus({ preventScroll: true });
-    if (keep) n.scrollTop = old;
-  }
   pause() {
     const n = this.open('pause', false, () => this.hooks.resume());
     n.append(el('header', '', '<h2>Paused</h2><div class="seam"></div>'));
     const m = el('nav', 'menu');
     m.append(
       this.btn('Resume', '', () => this.hooks.resume()),
+      ...(this.hooks.armed()
+        ? []
+        : [
+            this.btn('Change loadout', '', () => {
+              this.armoury.from = 'pause';
+              this.armoury.kits();
+            }),
+          ]),
       this.btn('Settings', '', () => {
         this.from = 'pause';
         this.settings();
@@ -381,12 +223,26 @@ export class Menu {
               'melee',
               'swap',
               'use',
+              'kit',
               'scores',
             ] as Action[]
           ).map((a) => [ACTION_NAMES[a], s.keys[a].slice(0, 2).map(keyName).join(' / ')] as [string, string]),
         ]
       : (
-          ['sprint', 'jump', 'crouch', 'fire', 'ads', 'steady', 'reload', 'melee', 'swap', 'use', 'scores'] as Action[]
+          [
+            'sprint',
+            'jump',
+            'crouch',
+            'fire',
+            'ads',
+            'steady',
+            'reload',
+            'melee',
+            'swap',
+            'use',
+            'kit',
+            'scores',
+          ] as Action[]
         ).map((a) => [ACTION_NAMES[a], s.pad[a].map((b) => padName(b, this.input.sony)).join(' / ')]);
     const w = el(
       'div',
@@ -481,7 +337,7 @@ export class Menu {
   settings() {
     const s = this.s,
       n = this.open('settings', true, () => (this.from === 'pause' ? this.pause() : this.main()));
-    const T = ['Aim', 'Controller', 'Bindings', 'Video', 'Sound'],
+    const T = ['Aim', 'Controller', 'Bindings', 'Display', 'Video', 'Sound'],
       hd = el('header', '', '<h2>Settings</h2>'),
       tabs = el('div', 'tabs'),
       body = el('div', 'rows');
@@ -678,6 +534,52 @@ export class Menu {
         row('Defaults', '', w);
       }
       if (t === 3) {
+        const c = el('div', 'wide');
+        c.append(
+          this.choice(
+            (Object.keys(PALETTES) as PaletteId[]).map((p) => [p, PALETTES[p].name] as [PaletteId, string]),
+            () => s.palette,
+            (v) => {
+              s.palette = v;
+              done('palette');
+            },
+          ),
+        );
+        [...c.firstElementChild!.children].forEach((b, i) => {
+          const p = Object.values(PALETTES)[i];
+          b.insertAdjacentHTML(
+            'afterbegin',
+            `<i class="dot" style="background:${p.ally}"></i><i class="dot" style="background:${p.foe}"></i>`,
+          );
+        });
+        row('Team colours', 'Your side first, theirs second. The last two stay apart for colour-blind eyes.', c);
+        const g = el('div', 'wide');
+        g.append(
+          this.choice(
+            [
+              [2, 'Always'],
+              [1, 'When close'],
+              [0, 'Off'],
+            ],
+            () => s.tags,
+            (v) => {
+              s.tags = v;
+              done('tags');
+            },
+          ),
+        );
+        row('Names over team-mates', '', g);
+        slide(
+          'glow',
+          'Coloured edge on soldiers',
+          0,
+          1,
+          0.05,
+          pc,
+          'A thin line of light in your colour or theirs, on whatever you can see of them.',
+        );
+      }
+      if (t === 4) {
         const w = el('div', 'wide');
         w.append(
           this.choice(
@@ -706,7 +608,7 @@ export class Menu {
           })(),
         );
       }
-      if (t === 4) {
+      if (t === 5) {
         slide('master', 'Overall', 0, 1, 0.02, pc);
         slide('sfx', 'Effects', 0, 1, 0.02, pc);
         slide('music', 'Music', 0, 1, 0.02, pc);
@@ -728,10 +630,12 @@ export class Menu {
     if (this.name === 'main') this.main();
     else if (this.name === 'pause') this.pause();
     else if (this.name === 'result' && this.result) this.end(this.result.w, this.result.me);
+    else if (this.name === 'kits') this.armoury.kits();
     this.first();
   }
   // -------------------------------------------------------------- pad navigation
   update(dt: number) {
+    this.play.update(dt);
     if (this.name === 'none' || this.name === 'load' || this.input.onCapture) return;
     const I = this.input,
       [x, y] = I.stickLeft;
@@ -760,8 +664,16 @@ export class Menu {
     if (I.padPressed(0)) (document.activeElement as HTMLElement | null)?.click?.();
     if (I.padPressed(1) && this.back) this.goBack();
     if (I.padPressed(9) && this.name === 'pause') this.hooks.resume();
+    if (
+      (this.name === 'play' || (this.name === 'kits' && this.armoury.from === 'play')) &&
+      (I.padPressed(4) || I.padPressed(5))
+    ) {
+      this.audio()?.uiSound('move');
+      this.play.step(I.padPressed(5) ? 1 : -1);
+      return;
+    }
     if (this.name === 'settings' && (I.padPressed(4) || I.padPressed(5))) {
-      this.tab = (this.tab + (I.padPressed(5) ? 1 : 4)) % 5;
+      this.tab = (this.tab + (I.padPressed(5) ? 1 : 5)) % 6;
       this.audio()?.uiSound('move');
       this.redraw?.();
     }

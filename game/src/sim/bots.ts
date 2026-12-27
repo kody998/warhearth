@@ -210,7 +210,7 @@ export class Bot {
   }
   get sniper() {
     const g = this.s.slots[0];
-    return !!g && WEAPONS[g.id].scoped;
+    return !!g && g.def.scoped;
   }
 
   hear(e: SimEvent) {
@@ -235,7 +235,7 @@ export class Bot {
     const o = this.w.soldiers[e.who];
     if (!this.w.foe(o, s) || !o.alive) return;
     const d = dist(o.pos, s.pos),
-      r = e.type === 'shot' ? (WEAPONS[e.weapon].quiet ? 17 : 48) : 15 * e.loud;
+      r = e.type === 'shot' ? (e.quiet ? 17 : 48) : 15 * e.loud;
     if (d > r) return;
     const m = this.recall(o);
     if (m.visible) return;
@@ -984,7 +984,7 @@ export class Bot {
           }
         }
       }
-      const back = WEAPONS[s.slots[1].id];
+      const back = s.slots[1].def;
       if (primary && back.round && back.id !== def.id) {
         // The launcher: for a knot of them, or one who has ducked behind something that will not stop it.
         if (

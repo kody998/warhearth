@@ -31,6 +31,7 @@ Use a desktop version of Chrome or Edge. WebGPU is used where it works and WebGL
 | Strike | V | R3 or R1 |
 | Plant, defuse (hold) | F | □ |
 | Hold breath (scoped) | Left Shift | L3 or L1 |
+| Change loadout | B | D-pad up |
 | Scoreboard | Tab | Touchpad |
 
 Everything can be rebound in Settings.
@@ -60,13 +61,19 @@ Plug in or pair a DualSense and press any button. Vibration works in Chrome and 
 | No Returns | One life a round, no objective |
 | Arms Ladder | A new weapon with every kill |
 | One Round | One bullet; a kill earns the next |
-| Long Watch | Sniper rifles only |
+| Long Watch | Bolt-action rifles and pistols only |
 
-Enemy and team-mate skill are set separately on the deploy screen: Recruit, Regular, Veteran, Elite or Merciless. Match size, limits and hard rules are there too.
+Play shows every map with pictures and a plan from above, and every mode with a short clip. Enemy and team-mate skill are set separately under Rules: Recruit, Regular, Veteran, Elite or Merciless. Match size and hard rules are there too.
+
+### Friend or foe
+
+- Your side: blue edges, blue names overhead, a faint marker through walls, and a cross where one of them falls.
+- The other side: red edges. Look straight at one, or hit one, and you see their name and health. The crosshair turns red on an enemy and blue on a friend.
+- Settings, Display has two more colour pairs, how much of this to show and how strong the edges are. Hard rules hide it for enemies.
 
 ## Weapons
 
-Nineteen: ten you carry in your hands, nine that ride on your hip or back. Pick one of each on the deploy screen. All handle differently, and heavier ones make you slower to start, stop and turn.
+Twenty-three: fourteen you carry in your hands, nine that ride on your hip or back. All handle differently, and heavier ones make you slower to start, stop and turn.
 
 | Main weapon | |
 |---|---|
@@ -80,6 +87,10 @@ Nineteen: ten you carry in your hands, nine that ride on your hip or back. Pick 
 | Breakwater 100 | Belt-fed machine gun. Chews through walls |
 | Fenlark D10 | Semi-automatic marksman rifle |
 | Longcoat 762 | Bolt-action sniper rifle. One hit to the chest or head |
+| Dunlin 65 | Light bolt-action. Quick to aim and to work; one to the chest inside 45 m |
+| Garrow 31 | Old bolt-action with iron sights |
+| Sexton 300 | Precision bolt-action for long range |
+| Headland 127 | Anti-materiel rifle. One hit anywhere, through most walls, and very heavy |
 
 | Second weapon | |
 |---|---|
@@ -92,6 +103,13 @@ Nineteen: ten you carry in your hands, nine that ride on your hip or back. Pick 
 | Hopper 6 | Six-shot grenade launcher. Its grenades bounce, then go off |
 | Marrow 85 | Rocket launcher |
 | Gantry 90 | Rocket launcher that bores through one breakable wall and bursts behind it |
+
+### Loadouts and customising
+
+- Five loadouts, each a main and a second weapon with a name of your own. The gun turns on the bench as you choose, with its numbers beside it.
+- Sixteen guns take parts: window sight, suppressor, muzzle brake, upright grip, long or quick magazine, laser. Each gives something and costs something, and the bars show both before you fit it.
+- Every gun takes a finish, eleven in all.
+- Press **B** (D-pad up) during a match to change. You get the new guns at once if nobody has been shooting, otherwise when it goes quiet or when you come back. While you wait to come back, 1 to 5 picks a loadout. In modes with rounds, a change waits for the next round.
 
 ### Walls and ricochets
 
@@ -112,6 +130,8 @@ npm run bake -- corrow 64   # re-bake one map's light after changing it, breakab
 ```
 
 `tools/clip.cjs` records footage offline, one exact frame at a time, with its sound mixed separately. `tools/scout.ts` searches seeded matches for stretches worth recording, with any pair of guns.
+
+`tools/thumbs.cjs` draws the gun pictures and `tools/previews.cjs` the map pictures and mode clips the menus use. Run them again after changing a gun or a map.
 
 `tools/patch-guns.py` paints out the maker's marks on the downloaded gun textures before `npm run assets:build` packs them.
 

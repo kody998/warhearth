@@ -57,10 +57,10 @@ beforeAll(async () => {
   for (const m of MAPS) await Match.load(m);
 }, 60000);
 describe('the rack', () => {
-  it('has nineteen guns, each in one slot, with names of their own', () => {
-    expect(ALL.length).toBe(19);
+  it('has twenty-three guns, each in one slot, with names of their own', () => {
+    expect(ALL.length).toBe(23);
     expect([...PRIMARIES, ...SECONDARIES].sort()).toEqual([...ALL].sort());
-    expect(new Set(ALL.map((w) => WEAPONS[w].name)).size).toBe(19);
+    expect(new Set(ALL.map((w) => WEAPONS[w].name)).size).toBe(23);
   });
   it('kills in a fair time at the range each bullet gun is made for', () => {
     const out: string[] = [];

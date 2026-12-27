@@ -15,6 +15,11 @@ JOBS = {
     'g_pdw': {'P90Body': [(668, 457, 709, 494)], 'Magazine': [(84, 508, 740, 527)]},
     'g_revolver': {'gun_diffuse': [(16, 314, 254, 344)]},
     'g_rocket': {'rocket': [(440, 26, 540, 245)], 'with_metal': [(692, 2, 872, 342)]},
+    'g_iron': {'Kar98k_Materials': [(617, 160, 631, 192), (677, 160, 690, 192), (646, 829, 680, 841)]},
+    'g_heavy': {'Base': [(8, 405, 30, 612), (808, 438, 834, 706), (900, 290, 926, 556)], 'Zoom': [(310, 526, 402, 552), (318, 670, 408, 695)]},
+    'a_brake': {'Rifle.001': [(520, 20, 612, 78), (106, 436, 174, 471), (378, 284, 400, 362), (414, 332, 436, 355)]},
+    'a_laser': {'Default_OBJ': [(42, 108, 98, 250), (14, 348, 90, 443), (112, 465, 152, 556)]},
+    'a_holo': {'01_-_Default': [(74, 472, 147, 506), (312, 518, 439, 540), (3, 584, 129, 600)]},
     'g_dmr': {'material_1': [(710, 387, 722, 434), (723, 389, 735, 433)]},
 }
 
@@ -25,6 +30,9 @@ def clean(a, x0, y0, x1, y1, rng):
     g = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), .8) * 2
     f[y0:y1, x0:x1] = np.clip(cv2.GaussianBlur(f[y0:y1, x0:x1], (0, 0), 3) + g[..., None], 0, 255); return f
 
+# Bare silver painted down to gun black, leaving coloured paint alone.
+DARK = {'g_match': ['02___Default']}
+for name in DARK: JOBS.setdefault(name, {}).update({m: [] for m in DARK[name]})
 for name, mats in JOBS.items():
     if sys.argv[3:] and name not in sys.argv[3:]: continue
     b = open(f'{src}/{name}.glb', 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); B = b[28 + n:]
@@ -40,4 +48,7 @@ for name, mats in JOBS.items():
                 else:
                     x, y, r = q[0], q[1], q[4]; yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; k = np.hypot(xx - x, yy - y) <= r
                     a[k] = (128, 128, 255) if tag == '_n' else np.clip(np.median(a[k], 0) + rng.normal(0, 3, (k.sum(), 1)), 0, 255)
+            if tag == '' and mat in DARK.get(name, []):
+                f = a.astype(np.float32); grey = 1 - np.clip((f.max(2) - f.min(2)) / np.maximum(f.max(2), 1) / .12, 0, 1)
+                a = np.clip(f * (1 - grey[..., None] * .72), 0, 255).astype(np.uint8)
             Image.fromarray(a).save(f'{out}/{name}_{mat}{tag}.webp', quality=95, method=6); print(name, mat, tag or 'colour', a.shape)

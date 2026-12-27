@@ -160,13 +160,15 @@ type Finish = Partial<
     | 'specularIntensity'
     | 'ior'
   >
-> & { sheenTint?: [number, number, number] };
+> & { sheenTint?: [number, number, number]; metalness?: number };
 /** What each real surface has on top of its base colour: lacquer, gun oil, cloth nap, coated glass. Matched on material name. */
 const FINISH: [RegExp, Finish][] = [
   [/accesories_glass/, { clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 0.5, iridescenceIOR: 1.7, ior: 1.52 }],
   [/_glass|^Glasses|_windows/, { clearcoat: 1, clearcoatRoughness: 0.04, ior: 1.52 }],
   [/^bolt_action_rifle_7_62$/, { clearcoat: 0.55, clearcoatRoughness: 0.32 }],
   [/^ar15_1|^service_pistol|7_62_accesories$/, { clearcoat: 0.3, clearcoatRoughness: 0.4 }],
+  [/^0[23]___Default$/, { metalness: 0.45, clearcoat: 0.1, clearcoatRoughness: 0.5 }],
+  [/^Kar98k/, { clearcoat: 0.3, clearcoatRoughness: 0.4 }],
   [/^ar_15_2/, { clearcoat: 0.12, clearcoatRoughness: 0.55 }],
   [/^PackedMaterial/, { sheen: 0.55, sheenRoughness: 0.62, sheenTint: [0.42, 0.4, 0.34] }],
   [/^arms$/, { sheen: 0.25, sheenRoughness: 0.5, sheenTint: [0.3, 0.32, 0.36] }],
@@ -247,7 +249,7 @@ export class LitMaterial extends THREE.MeshPhysicalNodeMaterial {
     LitMaterial.layered.add(this);
     if (f) {
       const { sheenTint, ...rest } = f;
-      for (const [k, v] of Object.entries(rest)) (this as N)[k] = on || /^ior|Rough|IOR/.test(k) ? v : 0;
+      for (const [k, v] of Object.entries(rest)) (this as N)[k] = on || /^ior|ough|IOR|^metal/.test(k) ? v : 0;
       if (sheenTint) this.sheenColor.setRGB(...sheenTint);
     }
     if (this.film) {

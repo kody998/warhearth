@@ -22,7 +22,7 @@ export const track = (t: number, k: Key[]): number[] => {
 type N3 = [number, number, number];
 /** How a gun's own parts move, in gun space. Everything here is measured off the model. */
 export interface Play {
-  kind: 'mag' | 'shells' | 'break' | 'belt' | 'wheel' | 'tube';
+  kind: 'mag' | 'clip' | 'shells' | 'break' | 'belt' | 'wheel' | 'tube';
   /** Offset of the whole gun while hands are busy: x, y, z, pitch, yaw, roll. */
   tip: number[];
   /** What cycles with each shot, how far back, how long it takes, and whether it stays open on empty. */
@@ -31,10 +31,14 @@ export interface Play {
   mag?: { parts: string[]; hand: N3; out: N3; top?: boolean };
   /** Handle worked after loading from empty, and how far it travels. */
   rack?: { hand: N3; dz: number };
+  /** A bolt worked by the right hand: its parts, the knob, a point on its axis, how far it turns up and how far it comes back. */
+  turn?: { parts: string[]; knob: N3; axis: N3; lift: number; dz: number };
   /** Pump: the forend, and its travel. */
   pump?: { parts: string[]; dz: number };
   /** Loading port, for guns fed one shell at a time. */
   port?: N3;
+  /** How far a clip of rounds is pressed down into the port. */
+  press?: number;
   /** Pivot of a barrel, a cover or a cylinder, and how far it swings, radians. */
   hinge?: N3;
   swing?: number;
@@ -70,6 +74,15 @@ const carry = (p: N3): Grip =>
 /** Palm-down hook over a handle. */
 const hook = (p: N3): Grip =>
   grip(p, [0.45, 0.1, -0.89], [0.75, -0.6, 0.25], [0.7, 0.85, 0.95, 1, 1], [0.35, 0.1, 0.3]);
+/** Fingers wrapped over the knob of a bolt. */
+const knob = (p: N3): Grip =>
+  grip(
+    [p[0] + 0.01, p[1] + 0.008, p[2]],
+    [-0.55, 0.1, -0.83],
+    [-0.45, -0.86, 0.2],
+    [0.62, 0.75, 0.85, 0.95, 1],
+    [0.35, 0.1, 0.3],
+  );
 /** Pinched between thumb and fingers, for a single shell. */
 const pinch = (p: N3): Grip =>
   grip(p, [0.55, 0.45, -0.7], [0.55, 0.75, 0.35], [0.55, 0.7, 0.95, 1.05, 1], [0.7, 0.2, 0.4]);
@@ -134,6 +147,52 @@ export function animate(c: PlayCtx): { L: Grip; R: Grip } {
     R.x += 0.05 * k;
     R.z -= 0.09 * k;
   }
+  // A bolt worked by hand: up, back, forward, down, with the right hand riding the knob.
+  const B = A.turn,
+    crank = (lift: number, open: number): Grip => {
+      const b = B!,
+        ax = V(b.axis),
+        a = b.lift * lift;
+      turn(b.parts, ax, 'z', a);
+      slide(b.parts, 0, 0, b.dz * open);
+      const k = V(b.knob).sub(ax).applyAxisAngle(AXIS.z, a).add(ax);
+      return knob([k.x - 0.006 * lift, k.y, k.z + b.dz * open]);
+    },
+    /** The right hand's trip: from the grip to `h`, held between `on` and `off`, and home again. */
+    trip = (t: number, h: Grip, on: number, off: number, len = 0.17) =>
+      t < on
+        ? mixGrip(c.Rg, h, ease((t - on + len) / len))
+        : t < off
+          ? h
+          : mixGrip(h, c.Rg, ease((t - off) / (len * 1.15)));
+  if (A.kind === 'clip') show(['rounds'], false);
+  if (B && s.wstate === 'bolt') {
+    const [lift, open] = track(u, [
+      [0.157, 0, 0],
+      [0.278, 1, 0],
+      [0.417, 1, 1],
+      [0.481, 1, 1],
+      [0.63, 1, 0],
+      [0.741, 0, 0],
+    ]);
+    Rg = trip(u, crank(lift, open), 0.18, 0.745);
+    const [py, pz, rx, rz, ry] = track(u, [
+        [0, 0, 0, 0, 0, 0],
+        [0.2, 0.034, -0.045, 0.035, 0.15, 0.05],
+        [0.42, 0.04, -0.062, 0.085, 0.2, 0.08],
+        [0.63, 0.036, -0.075, 0.02, 0.13, 0.05],
+        [0.76, 0.022, -0.03, 0, 0.04, 0.01],
+        [1, 0, 0, 0, 0, 0],
+      ]),
+      // Kept low and steady when the eye stays behind the sights.
+      k = 1 - 0.72 * s.ads;
+    P.y += py * (1 - s.ads) - 0.02 * s.ads * (lift * 0.4 + open * 0.6);
+    P.z += pz * (1 - s.ads) + 0.012 * s.ads * open;
+    R.x += rx * k;
+    R.z += rz * k;
+    R.y += ry * k;
+    return { L, R: Rg };
+  }
   if (A.kind === 'tube' && part.round) part.round.visible = ammo > 0;
   if (!reload) {
     if (A.kind === 'wheel' && cyc < 0.22) turn(A.ammo, V(A.hinge!), 'z', 0);
@@ -152,6 +211,7 @@ export function animate(c: PlayCtx): { L: Grip; R: Grip } {
   if (A.kind === 'mag') {
     const m = A.mag!,
       e = s.reloadEmpty && !!A.rack,
+      hand2 = s.reloadEmpty && !!B,
       end = e ? 0.62 : 0.6;
     tip(ease(u / 0.13) * ease((1 - u) / 0.3), knock(0.2) * -0.6 + knock(0.46, 0.06) + (e ? knock(0.7, 0.05) : 0));
     const [k, far] = track(u, [
@@ -205,6 +265,70 @@ export function animate(c: PlayCtx): { L: Grip; R: Grip } {
         [end, shift(rest, 0, -0.03, 0)],
         [0.82, hand],
       ]);
+    if (hand2) {
+      // Loaded from empty: the first round still has to be fed by hand.
+      const [lift, open] = track(u, [
+        [0.63, 0, 0],
+        [0.68, 1, 0],
+        [0.755, 1, 1],
+        [0.785, 1, 1],
+        [0.85, 1, 0],
+        [0.895, 0, 0],
+      ]);
+      Rg = u < 0.53 ? c.Rg : trip(u, crank(lift, open), 0.635, 0.9, 0.09);
+    }
+  } else if (A.kind === 'clip') {
+    // Open the bolt, press five rounds down off a clip, and close on the first of them.
+    tip(
+      ease(u / 0.14) * ease((1 - u) / 0.22),
+      knock(0.19, 0.05) * 0.5 + knock(0.42, 0.05) * -0.7 + knock(0.55, 0.09) * -0.9 + knock(0.755, 0.05),
+    );
+    const [lift, open] = track(u, [
+        [0.08, 0, 0],
+        [0.13, 1, 0],
+        [0.2, 1, 1],
+        [0.7, 1, 1],
+        [0.77, 1, 0],
+        [0.82, 0, 0],
+      ]),
+      h = crank(lift, open),
+      // Down off the clip: 1 is out of sight below, 0 is standing in its guide; then pressed in.
+      [far, down1, out] = track(u, [
+        [0.3, 1, 0, 0],
+        [0.42, 0, 0, 0],
+        [0.47, 0, 0.18, 0],
+        [0.52, 0, 0.18, 0],
+        [0.62, 0, 1, 0],
+        [0.645, 0, 1, 0],
+        [0.7, 0, 1, 1],
+      ]),
+      mid = V(A.port!),
+      dx = 0.12 * far + 0.02 * out,
+      dy = -0.27 * far + 0.012 * (1 - down1) - (A.press ?? 0.07) * down1,
+      dz = 0.08 * far,
+      // Clip pinched from the right, thumb over the top round.
+      top = grip(
+        [mid.x + 0.052, mid.y + 0.012, mid.z + 0.05],
+        [-0.72, 0.02, -0.7],
+        [-0.55, -0.62, 0.56],
+        [0.6, 0.72, 0.95, 1.05, 1],
+        [0.55, 0.25, 0.4],
+      ),
+      press = shift(top, dx, dy + 0.02 * (1 - down1), dz);
+    if (part.rounds) {
+      part.rounds.visible = u > 0.3 && u < 0.66;
+      slide(['rounds'], dx, dy, dz);
+    }
+    Rg =
+      u < 0.21
+        ? trip(u, h, 0.085, 1)
+        : u < 0.3
+          ? mixGrip(h, shift(top, 0.12, -0.27, 0.08), ease((u - 0.21) / 0.09))
+          : u < 0.625
+            ? press
+            : u < 0.7
+              ? mixGrip(press, h, ease((u - 0.625) / 0.075))
+              : trip(u, h, 0.7, 0.825, 0.13);
   } else if (A.kind === 'shells') {
     const f = s.feed,
       k = f === 0 ? ease(u) : f === 1 ? 1 : 1 - ease(u);

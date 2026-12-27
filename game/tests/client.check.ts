@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crc32, dualSenseReport, Haptics, triggerBytes } from '../src/client/haptics';
-import { DEFAULTS, loadSettings } from '../src/client/settings';
+import { buildsOf, DEFAULTS, loadSettings, kitOf } from '../src/client/settings';
 import { stick } from '../src/client/input';
 
 describe('controller output', () => {
@@ -68,5 +68,30 @@ describe('saved settings', () => {
     expect([s.fov, s.sens, s.difficulty, s.quality]).toEqual([120, 0.05, 2, 'low']);
     expect(s.keys.fire).toEqual(['KeyF']);
     expect(s.keys.jump).toEqual(DEFAULTS.keys.jump);
+  });
+  it('carries a pair of guns over from before there were five loadouts', () => {
+    const s = loadSettings(JSON.stringify({ loadout: ['lmg', 'magnum'] }));
+    expect(s.kits[0].guns).toEqual(['lmg', 'magnum']);
+    expect(s.kits.slice(1)).toEqual(DEFAULTS.kits.slice(1));
+    expect(loadSettings(JSON.stringify({ loadout: ['pistol', 'lmg'] }))).toEqual(DEFAULTS);
+  });
+  it('gives back every loadout, part and finish it saved, and nothing that does not fit', () => {
+    const s = loadSettings(''),
+      back = () => loadSettings(JSON.stringify(s));
+    s.active = 3;
+    s.palette = 'mint';
+    s.kits[3] = { name: 'Rooftop', guns: ['heavy', 'magnum'] };
+    s.guns.heavy = { parts: { mag: 'quickmag' }, finish: 'cobalt' };
+    expect(back()).toEqual(s);
+    expect(kitOf(s)).toEqual(['heavy', 'magnum']);
+    expect(buildsOf(s)).toEqual([{ mag: 'quickmag' }, {}]);
+    s.guns.heavy = { parts: { optic: 'holo', mag: 'nope' } as never, finish: 'plaid' as never };
+    s.kits[3].guns = ['magnum', 'heavy'];
+    s.palette = 'plaid' as never;
+    s.active = 40;
+    const b = back();
+    expect(b.guns).toEqual({});
+    expect(b.kits[3].guns).toEqual(DEFAULTS.kits[3].guns);
+    expect([b.palette, b.active]).toEqual(['blue', 4]);
   });
 });

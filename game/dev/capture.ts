@@ -3,6 +3,7 @@
 import { Game } from '../src/client/game';
 import { Mixer } from '../src/client/audio';
 import type { MapId } from '../src/sim/mapkit';
+import type { ModeId } from '../src/sim/modes';
 import type { Kit } from '../src/sim/weapons';
 import { hero, heroOptions } from './hero';
 export interface Shot {
@@ -10,6 +11,8 @@ export interface Shot {
   /** Corrow Close when left out. */
   map?: MapId;
   id: number;
+  /** Team Deathmatch when left out. */
+  mode?: ModeId;
   /** Guns to carry, instead of what the soldier would have. */
   kit?: Kit;
   /** Match time the footage starts and how long it runs, in seconds. */
@@ -47,7 +50,7 @@ export function begin(s: Shot, fps: number, mixer: Mixer | null = null) {
   (game || slag.game).dispose();
   slag.hud.clear();
   slag.hud.show(true);
-  game = new Game(slag.stage, heroOptions(s.seed, s.map), slag.settings, null, null, mixer, slag.hud, s.id);
+  game = new Game(slag.stage, heroOptions(s.seed, s.map, s.mode), slag.settings, null, null, mixer, slag.hud, s.id);
   hero(game.match, s.id, s.kit);
   game.me.name = 'You';
 }
@@ -104,4 +107,25 @@ export async function sound(shots: Shot[], tail = 0.6) {
   let str = '';
   for (let i = 0; i < b.length; i += 32768) str += String.fromCharCode(...b.subarray(i, i + 32768));
   return { b64: btoa(str), peak, seconds: L.length / RATE };
+}
+/** Points the camera from one of the map's own viewpoints, with nobody in the way and no gun in hand. */
+export function view(n: number) {
+  const { stage: st } = slag,
+    v = st.map.views[n],
+    yaw = (v[3] * Math.PI) / 180,
+    c = st.cam;
+  slag.menu.close();
+  slag.hud.show(false);
+  reseed(n);
+  for (let i = 0; i < 12; i++) {
+    slag.game.frame(1 / 30);
+    st.vm.root.visible = false;
+    for (const s of slag.game.views) s.root.visible = false;
+    c.position.set(v[0], v[1], v[2]);
+    c.rotation.set((v[4] * Math.PI) / 180, yaw, 0);
+    c.fov = 52;
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld(true);
+    draw();
+  }
 }

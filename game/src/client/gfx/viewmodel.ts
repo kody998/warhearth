@@ -5,7 +5,11 @@ import { animate, track, type Play } from './plays';
 import { Arms, grip, mixGrip, moveGrip, type Grip } from './arms';
 import { LitMaterial } from './lighting';
 import { ghost } from './effects';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dress, gunSpace, loadPieces, Paint, type Dressable, type Pieces } from './fit';
+import type { FinishId } from '../finishes';
 import type { Assets } from './assets';
+import type { Build } from '../../sim/builds';
 import type { WeaponId } from '../../sim/weapons';
 import type { Soldier } from '../../sim/soldier';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
@@ -154,15 +158,13 @@ export const SPEC: Record<WeaponId, Spec> = {
 const DEPTH = 0.5;
 /** Names the asset build gives to pieces that move. */
 const PARTS =
-  'body mag rounds round bolt trigger pump ramp barrel lever shellL shellR ejector cover belt charge slide hammer drum crane optic'.split(
+  'body mag rounds round bolt trigger pump ramp barrel lever shellL shellR ejector cover belt charge slide hammer drum crane optic shroud'.split(
     ' ',
   );
-interface Gun {
-  spec: Spec;
+export interface Gun extends Dressable {
   root: THREE.Group;
-  model: THREE.Group;
-  part: Record<string, THREE.Object3D>;
-  home: Record<string, THREE.Vector3>;
+  paint: Paint;
+  build: Build | null;
   /** Resting turn of each moving part. */
   rest: Record<string, THREE.Quaternion>;
   mid: THREE.Vector3 | null;
@@ -217,9 +219,12 @@ export class Viewmodel {
   private crouch = 0;
   private fire = 0;
   private mantle = 0;
+  private pieces!: Pieces;
+  /** The coat of paint each gun should wear. */
+  finishOf: (w: WeaponId) => FinishId = () => 'factory';
   async load(A: Assets) {
     const conv = new Map<THREE.Material, LitMaterial>();
-    const lit = (o: THREE.Object3D, hole = false) =>
+    const lit = (o: THREE.Object3D, hole = false, paint?: Paint) =>
       o.traverse((x) => {
         const m = x as THREE.Mesh;
         if (!m.isMesh) return;
@@ -246,24 +251,42 @@ export class Viewmodel {
               const { texture, uv, max } = S,
                 e = texture(src.emissiveMap, uv());
               keep = keep.and(max(e.r, max(e.g, e.b)).lessThan(0.25));
+              d.userData.card = src.emissiveMap;
               d.emissiveMap = null;
               d.emissive.setRGB(0, 0, 0);
             }
             d.maskNode = keep;
           }
+          paint?.coat(d);
         }
         m.material = d;
         m.castShadow = false;
         m.receiveShadow = true;
         m.frustumCulled = false;
       });
-    const [arms, loose, ...models] = await Promise.all([
+    const [pieces, arms, loose, ...models] = await Promise.all([
+      loadPieces(A),
       A.model('fp_arms'),
       A.model('shell_40'),
       ...(Object.keys(SPEC) as WeaponId[]).map((k) => A.model(SPEC[k].model)),
     ]);
     lit(arms.scene, true);
     lit(loose.scene);
+    this.pieces = pieces;
+    for (const p of Object.values(pieces)) lit(p);
+    // Its maker left it half bare; ours is black all over.
+    pieces.suppressor.traverse((o) => {
+      // Hard edges at the ends, or the whole tube shades like a sausage.
+      if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).geometry = toCreasedNormals((o as THREE.Mesh).geometry, 0.6);
+      const m = (o as THREE.Mesh).material as THREE.MeshPhysicalNodeMaterial | undefined;
+      if (!m) return;
+      m.map = m.metalnessMap = null;
+      m.vertexColors = m.transparent = false;
+      m.opacity = 1;
+      m.color.setHex(0x232527);
+      m.metalness = 0.4;
+      m.roughness = 0.5;
+    });
     this.arms = new Arms(arms.scene);
     this.rig.add(this.arms.object);
     this.root.add(this.rig);
@@ -274,7 +297,8 @@ export class Viewmodel {
         model = new THREE.Group(),
         turn = new THREE.Group();
       const src = models[i].scene;
-      lit(src, k === 'rifle' || !!spec.hole);
+      const paint = new Paint();
+      lit(src, k === 'rifle' || !!spec.hole, paint);
       turn.rotation.y = spec.turn;
       turn.add(src);
       model.add(turn);
@@ -320,9 +344,22 @@ export class Viewmodel {
       const mid = part.round
         ? model.worldToLocal(new THREE.Box3().setFromObject(part.round, true).getCenter(V()))
         : null;
-      const g: Gun = (this.guns[k] = { spec, root, model, part, home, rest, mid });
+      const g: Gun = (this.guns[k] = {
+        id: k,
+        stock: spec,
+        spec,
+        root,
+        model,
+        part,
+        home,
+        rest,
+        mid,
+        paint,
+        build: null,
+      });
+      gunSpace(model, paint);
       if (k === 'rifle') this.rifleOptic(g);
-      if (spec.dot) this.mark(g, spec.dot);
+      if (spec.dot) model.add((g.reticle = this.reticle(spec.dot)));
     });
     this.flash = this.makeFlash(await A.image('assets/fx/flash.webp'));
     this.rig.add(this.flash);
@@ -341,10 +378,49 @@ export class Viewmodel {
       const m = o as THREE.Mesh;
       if (m.isMesh && (m.material as THREE.Material).name.includes('glass')) m.visible = false;
     });
-    this.mark(g, [-0.0016, 0.0757, -0.06, 0.0105]);
+    g.model.add((g.reticle = this.reticle([-0.0016, 0.0757, -0.06, 0.0105])));
+  }
+  /** A copy of a gun at rest with nothing added, for the bench. */
+  bench(w: WeaponId) {
+    const g = this.guns[w],
+      worn = g.build;
+    dress(g, {}, this.pieces, (at) => this.reticle(at));
+    for (const n in g.rest) {
+      g.part[n].position.copy(g.home[n]);
+      g.part[n].quaternion.copy(g.rest[n]);
+    }
+    for (const n in g.part) g.part[n].visible = !/^rounds?$/.test(n) || !!g.stock.extra || n === 'rounds';
+    if (g.part.round && w !== 'rocket') g.part.round.visible = false;
+    if (g.stock.play?.kind === 'clip') g.part.rounds.visible = false;
+    const model = g.model.clone(true);
+    let reticle: THREE.Object3D | undefined;
+    model.traverse((o) => {
+      if (o.userData.mark) reticle = o;
+    });
+    if (worn) this.fit(w, worn);
+    return { model, reticle, stock: g.stock, pieces: this.pieces };
+  }
+  /** Puts parts and paint on a gun. Cheap enough to do as it is raised. */
+  fit(w: WeaponId, build: Build) {
+    const g = this.guns[w];
+    g.build = build;
+    dress(g, build, this.pieces, (at) => this.reticle(at));
+    g.model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) m.frustumCulled = false;
+    });
   }
   /** Our own amber reticle, floating in the optic. */
-  private mark(g: Gun, at: number[]) {
+  reticle(at: number[]) {
+    const m = (this.glow ??= this.amber()),
+      q = new THREE.Mesh(new THREE.PlaneGeometry(at[3], at[3]), m);
+    q.position.set(at[0], at[1], at[2]);
+    q.renderOrder = 5;
+    q.userData.mark = true;
+    return q;
+  }
+  private glow: THREE.Material | null = null;
+  private amber() {
     const m = ghost(
       new THREE.MeshBasicNodeMaterial({
         transparent: true,
@@ -365,11 +441,7 @@ export class Viewmodel {
       const a = max(dot, max(ring.mul(0.75), post.mul(0.7)));
       return vec4(vec3(5, 1.5, 0.25).mul(a), a);
     })();
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(at[3], at[3]), m);
-    q.position.set(at[0], at[1], at[2]);
-    q.renderOrder = 5;
-    g.model.add(q);
-    g.reticle = q;
+    return m;
   }
   private makeFlash(tex: THREE.Texture) {
     const g = new THREE.Group();
@@ -420,7 +492,7 @@ export class Viewmodel {
     f.children.forEach((c, i) => (c.visible = i === ((Math.random() * 4) | 0)));
     if (!f.children.some((c) => c.visible)) f.children[0].visible = true;
     f.rotation.z = Math.random() * 6.28;
-    this.flashS = SPEC[w].flash * (0.8 + Math.random() * 0.5);
+    this.flashS = this.guns[w].spec.flash * (0.8 + Math.random() * 0.5);
   }
   land(v: number) {
     this.dip.v -= clamp(v * 0.13, 0.25, 1.9);
@@ -445,8 +517,11 @@ export class Viewmodel {
       this.guns[this.cur].root.visible = false;
       this.cur = w;
     }
-    const g = this.guns[w],
-      sp = g.spec,
+    const g = this.guns[w];
+    if (g.build !== s.slot.build) this.fit(w, s.slot.build);
+    const coat = this.finishOf(w);
+    if (g.paint.id !== coat) g.paint.set(coat);
+    const sp = g.spec,
       ads = ease(f.ads),
       hip = 1 - ads;
     g.root.visible = true;

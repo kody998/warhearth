@@ -1,4 +1,4 @@
-// Dev-only: viewmodel contact sheet under plain light. f=ak@hip shows another gun in that cell. ?w=rifle&f=hip,ads,reload:0.5,bolt:0.3,sprint&cam=side
+// Dev-only: viewmodel contact sheet under plain light. ak+holo+grip~sand@hip adds parts and a finish. f=ak@hip shows another gun in that cell. ?w=rifle&f=hip,ads,reload:0.5,bolt:0.3,sprint&cam=side
 import * as THREE from 'three/webgpu';
 import { createRenderer } from '../src/client/gfx/renderer';
 import { Assets } from '../src/client/gfx/assets';
@@ -8,6 +8,8 @@ import { facesOf } from '../src/shared/faces';
 import { buildMap } from '../src/sim/map';
 import { Soldier } from '../src/sim/soldier';
 import { WEAPONS, type WeaponId } from '../src/sim/weapons';
+import { legal } from '../src/sim/builds';
+import type { FinishId } from '../src/client/finishes';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 const q = new URLSearchParams(location.search),
   fail = (e: unknown) => {
@@ -51,10 +53,14 @@ r.autoClear = false;
 r.setScissorTest(true);
 let i = 0;
 for (const st of f) {
-  const [gun, state] = st.includes('@') ? (st.split('@') as [WeaponId, string]) : [first, st],
+  const [what, state] = st.includes('@') ? st.split('@') : [first, st],
+    [kit, coat] = what.split('~'),
+    [gun, ...parts] = kit.split(/[+ ]/) as [WeaponId, ...string[]],
+    build = legal(gun, Object.fromEntries(parts.map((p, i) => [i, p])) as never),
     [n, tt] = state.split(':'),
     id = gun;
-  s = new Soldier(0, 0, 'x', false, [id, id]);
+  s = new Soldier(0, 0, 'x', false, [id, id], [build, build]);
+  vm.finishOf = () => (coat || 'factory') as FinishId;
   s.arm();
   if (n[0] === 'H') {
     /* H.x.y.z.rx.ry.rz in mm / mrad: hips= */ const v = n.slice(1).split('_').map(Number);
@@ -146,6 +152,9 @@ for (const st of f) {
         front: [-0.5, 0.2, -1],
       } as Record<string, number[]>
     )[side];
+    o.x += +(q.get('ox') || 0);
+    o.y += +(q.get('oy') || 0);
+    o.z += +(q.get('oz') || 0);
     c2.position
       .copy(o)
       .add(new THREE.Vector3(...(d as [number, number, number])).normalize().multiplyScalar(+(q.get('dist') || 0.75)));

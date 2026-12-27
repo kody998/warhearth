@@ -1,7 +1,7 @@
 import { type V3, v3, dist, dist2d, clamp, add } from './math';
 import type { World } from './world';
 import type { Soldier } from './soldier';
-import { WEAPONS, type WeaponId } from './weapons';
+import { BOLT_GUNS, WEAPONS, type WeaponId } from './weapons';
 import type { HitPart, Team } from './types';
 import { BTN } from './types';
 export type ModeId =
@@ -444,7 +444,7 @@ class Salvage extends Rules {
         const won = s.team !== i.team;
         if (won) w.score[s.team]++;
         w.award(s, won ? 100 : 50, won ? 'Case taken' : 'Case denied');
-        for (const k of s.slots) k.reserve = Math.min(w.fullReserve(k.id), k.reserve + 30);
+        for (const k of s.slots) k.reserve = Math.min(k.def.reserve, k.reserve + 30);
         w.emit({ type: 'item', what: 'take', kind: 'case', who: s.id, team: i.team, p: { ...i.p } });
         return false;
       }
@@ -780,9 +780,13 @@ const RUNGS: WeaponId[] = [
   'rocket',
   'mpistol',
   'sniper',
+  'iron',
   'revolver',
+  'scout',
   'tube',
+  'heavy',
   'sawn',
+  'match',
   'pistol',
 ];
 class Ladder extends Rules {
@@ -842,8 +846,16 @@ class Single extends Rules {
   }
 }
 class Long extends Rules {
-  kit() {
-    return { ids: ['sniper', 'pistol'] as [WeaponId, WeaponId] };
+  /** Your own bolt gun if you brought one, or one off the rack. */
+  kit(s: Soldier) {
+    const own = s.loadout[0],
+      side = s.loadout[1];
+    return {
+      ids: [
+        BOLT_GUNS.includes(own) ? own : s.isBot ? BOLT_GUNS[s.id % BOLT_GUNS.length] : 'sniper',
+        WEAPONS[side].cls === 'sidearm' ? side : 'pistol',
+      ] as [WeaponId, WeaponId],
+    };
   }
 }
 const MAKE: Partial<Record<ModeId, typeof Rules>> = {

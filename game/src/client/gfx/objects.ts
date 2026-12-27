@@ -14,7 +14,12 @@ const LOOK: Record<Kind, { model: string; h: number }> = {
   can: { model: 'jerrycan', h: 0.5 },
   case: { model: 'ammo_box', h: 0.24 },
 };
-const SIDE = { ally: [0.3, 0.62, 0.9], foe: [1, 0.24, 0.12], none: [0.85, 0.84, 0.8] } as const;
+const SIDE = { ally: [0.3, 0.62, 0.9], foe: [1, 0.24, 0.12], none: [0.85, 0.84, 0.8] };
+/** Your colour and theirs, for the ground each side holds. */
+export function sides(ally: THREE.Color, foe: THREE.Color) {
+  SIDE.ally = ally.toArray();
+  SIDE.foe = foe.toArray();
+}
 /** The things modes put into the world: charge, fuel cans, supply cases, and a painted edge around each zone. */
 export class Objects {
   group = new THREE.Group();

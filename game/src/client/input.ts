@@ -191,6 +191,13 @@ export class Input {
   get stickLeft() {
     return this.stickL;
   }
+  get stickRight() {
+    return this.stickR;
+  }
+  /** How far a trigger is down, 0 to 1. */
+  trigger(b: 6 | 7) {
+    return this.haptics.pad?.buttons[b]?.value ?? 0;
+  }
   key(c: string) {
     return this.tap.has(c);
   }

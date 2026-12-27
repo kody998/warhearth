@@ -1,10 +1,12 @@
 // The stand-in for a human in recorded footage: a bot that aims well but turns at a human pace.
 import type { Match } from '../src/sim/match';
 import type { MapId } from '../src/sim/mapkit';
+import type { ModeId } from '../src/sim/modes';
 import { WEAPONS, type Kit } from '../src/sim/weapons';
 import type { MatchOptions } from '../src/sim/types';
-export const heroOptions = (seed: number, map: MapId = 'corrow'): MatchOptions => ({
+export const heroOptions = (seed: number, map: MapId = 'corrow', mode: ModeId = 'tdm'): MatchOptions => ({
   seed,
+  mode,
   difficulty: 1,
   scoreLimit: 75,
   timeLimit: 600,

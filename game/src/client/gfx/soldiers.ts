@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { BASE, type Assets } from './assets';
 import { LitMaterial } from './lighting';
+import { S, type N } from './tsl';
 import { LAYER } from './level';
 import { Gait, newPose } from './gait';
 import { Ragdoll, J } from './ragdoll';
@@ -91,8 +92,28 @@ export interface SoldierFrame {
   pitch: number;
   near: boolean;
 }
+const DARK = new THREE.Vector4();
+/** A line of light along the edge of whatever you can see of a soldier, in a colour each one carries. Walls hide it like anything else. */
+function edge(m: LitMaterial) {
+  const { uniform, normalView, positionViewDirection, dot, clamp, pow, vec3, positionView, smoothstep } = S,
+    c: N = uniform(new THREE.Vector4()).onObjectUpdate(
+      (f: { object: THREE.Object3D }) => (f.object.userData.rim as THREE.Vector4 | undefined) ?? DARK,
+    ),
+    f = pow(clamp(dot(normalView, positionViewDirection), 0, 1).oneMinus(), 2.6),
+    // Broader with distance, where a thin line would be lost.
+    far = smoothstep(9, 45, positionView.z.negate()),
+    // A team-mate at your shoulder needs no help, and a wide glow there looks like a ghost.
+    near = smoothstep(1.2, 6.5, positionView.z.negate()).mul(0.72).add(0.28);
+  m.emissiveNode = vec3(c.xyz)
+    .mul(c.w)
+    .mul(f.mul(far.mul(0.9).add(1.15)).add(far.mul(0.13)).add(0.02))
+    .mul(near)
+    .mul(LitMaterial.fill);
+}
 export class SoldierView {
   root = new THREE.Group();
+  /** Colour of the edge, and how strong. */
+  rim = new THREE.Vector4();
   private b = {} as Record<B, Bone>;
   private inv = new THREE.Matrix4();
   private phase = Math.random();
@@ -207,7 +228,10 @@ export class SoldierView {
         m.castShadow = true;
         m.receiveShadow = true;
         m.layers.enable(LAYER.DYNAMIC);
-        if ((m as THREE.SkinnedMesh).isSkinnedMesh) m.frustumCulled = false;
+        if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+          m.frustumCulled = false;
+          m.userData.rim = this.rim;
+        }
       }
     });
   }
@@ -457,7 +481,7 @@ export class SoldierView {
         k = ease(sat(u * 6)) * ease(sat((1 - u) * 5));
       q.premultiply(ax(X, -0.32 * k)).multiply(ax(Z, -0.5 * k));
       at.addScaledVector(U, -0.05 * k);
-      lOff = w === 'sniper' ? 0 : ease(sat((u - 0.1) * 6)) * ease(sat((0.62 - u) * 5));
+      lOff = w === 'sniper' || w === 'iron' ? 0 : ease(sat((u - 0.1) * 6)) * ease(sat((0.62 - u) * 5));
       magV = !(u > 0.24 && u < 0.4) || w === 'sniper';
     }
     if (s.wstate === 'raise' || s.wstate === 'lower') {
@@ -486,12 +510,15 @@ export class SoldierView {
       .sub(o)
       .applyQuaternion(q)
       .add(at);
-    const bolt =
-        w === 'sniper' && (s.wstate === 'bolt' || s.wstate === 'reload')
+    const hand = S2.play?.turn,
+      bolt =
+        (w === 'sniper' || w === 'iron' || (hand && s.wstate === 'bolt')) &&
+        (s.wstate === 'bolt' || s.wstate === 'reload')
           ? Math.sin(sat(s.wt / Math.max(0.1, s.wdur)) * Math.PI)
           : 0,
       rp = wp(S2.R.p);
-    if (bolt) rp.lerp(wp(V(0.06, 0.03, 0.3)), bolt);
+    if (bolt)
+      rp.lerp(wp(hand ? V(hand.knob[0] + 0.02, hand.knob[1] + 0.01, hand.knob[2] + 0.04) : V(0.06, 0.03, 0.3)), bolt);
     this.hand('Right', rp, wd(S2.R.d), wd(S2.R.n), V(-0.8, -0.7, -0.15));
     const left = S2.brace || S2.L,
       lp = wp(left.p);
@@ -695,7 +722,7 @@ export class SoldierFactory {
     for (const s of [a, b]) {
       s.scene.traverse((o) => {
         const x = o as THREE.Mesh;
-        if (x.isMesh) x.material = lit(x.material as THREE.MeshStandardMaterial);
+        if (x.isMesh) edge((x.material = lit(x.material as THREE.MeshStandardMaterial)));
       });
       this.models.push(s.scene);
     }
@@ -708,7 +735,10 @@ export class SoldierFactory {
         // The first-person view may have added parts of its own by now; those are named and stay with it.
         if (x.isMesh && x.name !== 'bore') {
           const mm = x.material as THREE.Material;
-          mats.set(mm.name, mm instanceof LitMaterial ? mm : lit(mm as THREE.MeshStandardMaterial));
+          // Never the first-person material itself: that one wears the player's paint.
+          const c = lit(mm as THREE.MeshStandardMaterial);
+          if (mm instanceof LitMaterial) c.maskNode = mm.maskNode;
+          mats.set(mm.name, c);
         }
       });
       lo.traverse((o) => {
