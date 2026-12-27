@@ -1,5 +1,6 @@
 // The picture on every card, drawn here as two-ink prints. K is ink, P is paper, H is the house's spot colour.
 import { BY_ID } from '/shared/cards.js';
+import { backArt } from '/looks-art.js';
 
 const K = 'var(--ink)', P = 'var(--light)', H = 'var(--spot)';
 const path = (d, f = K, x = '') => `<path d="${d}" fill="${f}" ${x}/>`, line = (d, w = 3, c = K) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -66,4 +67,4 @@ export function card(id, { now, silent, veiled, count, tag = 'div', attrs = '' }
   const c = BY_ID[id], p = now ?? c.power, most = Math.max(...c.name.split(' ').map(x => x.length)), w = most > 9 ? ' longer' : most > 7 || c.name.length > 11 ? ' long' : '';
   return `<${tag} class="card ${c.house} ${c.rarity}${silent ? ' silent' : ''}${veiled ? ' isveiled' : ''}" ${attrs}><span class="face">${blood(c.cost)}${art(id)}<span class="name${w}">${c.name}</span><b class="power ${p > c.power ? 'up' : p < c.power ? 'down' : ''}">${p}</b>${count > 1 ? `<i class="count">×${count}</i>` : ''}</span></${tag}>`;
 }
-export const back = (cost, attrs = '') => `<div class="card back" ${attrs}><span class="face">${cost === undefined ? '' : blood(cost)}<svg class="seal" viewBox="0 0 100 140" aria-hidden="true"><rect x="7" y="7" width="86" height="126" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="12" width="76" height="116" rx="3" fill="none" stroke="currentColor" stroke-width="1"/>${rays(50, 70, 20, 40, 16, 'currentColor')}<path d="M50 48C55 60 66 65 66 76A16 14 0 0 1 34 76C34 65 45 60 50 48Z" fill="currentColor"/></svg></span></div>`;
+export const back = (cost, look = 'house', attrs = '') => `<div class="card back" ${attrs}><span class="face">${cost === undefined ? '' : blood(cost)}${backArt(look)}</span></div>`;

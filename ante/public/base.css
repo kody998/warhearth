@@ -41,4 +41,4 @@ button:disabled{cursor:default}
 .silent .art{filter:grayscale(1);opacity:.65}
 .isveiled .face:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,#2312138c 0 5px,#23121355 5px 10px)}.isveiled .name,.isveiled .power,.isveiled .drop{z-index:2}
 .count{position:absolute;right:5%;top:4%;padding:.1em .4em;border-radius:3px;background:var(--ink);color:var(--light);font:700 1.25em/1.2 var(--body)}
-.card.back{--light:var(--paper);color:var(--mustard)}.back .face{background:#2a1416}.seal{position:absolute;inset:0;width:100%;height:100%;opacity:.9}
+.card.back{--light:var(--paper)}.back .face{padding:calc(var(--w)*.035);background:var(--light)}.seal{display:block;width:100%;height:100%;border-radius:calc(var(--w)*.035)}

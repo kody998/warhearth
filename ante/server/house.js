@@ -1,51 +1,59 @@
 // Players, their cards, packs, the market, stakes and the owner's books. Everything that changes chips or cards is one transaction.
-import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { BY_ID, CARDS, PACK, STARTER } from '../shared/cards.js';
 import { checkDeck, MOST } from '../shared/engine.js';
+import { LOOK, PLAIN } from '../shared/looks.js';
+import { cleanName, openAccounts } from './accounts.js';
 import { openLedger } from './ledger.js';
+import { openOrders } from './orders.js';
+import { upgrade } from './schema.js';
 
 export const TABLES = [10, 50, 250];               // the ante at each table, in chips
 export const TABLE_FEE = .05, MARKET_FEE = .05;    // the house's share of a pot, and of a card sale
 const WELCOME = 2000, WELCOME_PACKS = 2, TOP_UP = 1000, HOUR = 36e5, DAY = 24 * HOUR;
 const bad = (why, code = 400) => Object.assign(new Error(why), { code });
-const hash = token => createHash('sha256').update(token).digest('hex');
 
-export function openHouse(file) {
+export function openHouse(file, { payments } = {}) {
   const ledger = openLedger(file), { db, all, move, balance } = ledger;
-  db.exec(`CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, deck TEXT NOT NULL, packs INTEGER NOT NULL DEFAULT 0 CHECK (packs >= 0),
-      topped INTEGER NOT NULL DEFAULT 0, cap INTEGER, next_cap INTEGER, next_at INTEGER, away INTEGER NOT NULL DEFAULT 0) STRICT;
-    CREATE TABLE IF NOT EXISTS owned (player TEXT NOT NULL REFERENCES players (id), card TEXT NOT NULL, n INTEGER NOT NULL CHECK (n >= 0), PRIMARY KEY (player, card)) STRICT;
-    CREATE TABLE IF NOT EXISTS offers (id TEXT PRIMARY KEY, seller TEXT NOT NULL REFERENCES players (id), card TEXT NOT NULL, price INTEGER NOT NULL CHECK (price > 0), at INTEGER NOT NULL) STRICT;
-    CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, ante INTEGER NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, status TEXT NOT NULL, how TEXT, net_a INTEGER, net_b INTEGER, fee INTEGER, at INTEGER NOT NULL, ended INTEGER) STRICT;
-    CREATE INDEX IF NOT EXISTS matches_a ON matches (a, ended); CREATE INDEX IF NOT EXISTS matches_b ON matches (b, ended);`);
-  const player = id => db.prepare('SELECT * FROM players WHERE id = ?').get(id), purse = id => 'p:' + id;
+  upgrade(db);
+  const player = id => db.prepare('SELECT * FROM players WHERE id = ? AND gone IS NULL').get(id), purse = id => 'p:' + id;
   const give = (id, card) => db.prepare('INSERT INTO owned VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1').run(id, card), part = (id, card) => db.prepare('UPDATE owned SET n = n - 1 WHERE player = ? AND card = ?').run(id, card);
   const owned = id => Object.fromEntries(db.prepare('SELECT card, n FROM owned WHERE player = ? AND n > 0').all(id).map(r => [r.card, r.n]));
   const cap = p => p.next_at && p.next_at <= Date.now() ? p.next_cap : p.cap;
   const lost = id => Math.max(0, -db.prepare('SELECT COALESCE(SUM(CASE WHEN a = ?1 THEN net_a ELSE net_b END), 0) n FROM matches WHERE (a = ?1 OR b = ?1) AND ended > ?2').get(id, Date.now() - DAY).n);
   const atTable = id => db.prepare("SELECT 1 FROM matches WHERE status = 'open' AND (a = ?1 OR b = ?1)").get(id);
 
+  const accounts = openAccounts(ledger), orders = openOrders(ledger, player, payments), looks = id => db.prepare('SELECT item FROM looks WHERE player = ?').all(id).map(l => l.item);
+
   const house = {
-    ledger, player, owned,
+    ledger, player, owned, accounts, orders,
     join(name) {
-      name = String(name || '').normalize('NFKC').replace(/[^\p{L}\p{N} .'’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 18); if (name.length < 2) throw bad('Pick a name with at least two letters.');
-      const id = randomBytes(8).toString('hex'), token = randomBytes(24).toString('base64url');
+      name = cleanName(name); const id = randomBytes(8).toString('hex');
       all(() => {
-        db.prepare('INSERT INTO players (id, name, token, at, deck, packs) VALUES (?, ?, ?, ?, ?, ?)').run(id, name, hash(token), Date.now(), JSON.stringify(STARTER), WELCOME_PACKS);
+        db.prepare('INSERT INTO players (id, name, at, deck, packs) VALUES (?, ?, ?, ?, ?)').run(id, name, Date.now(), JSON.stringify(STARTER), WELCOME_PACKS);
         for (const c of STARTER) give(id, c); move('welcome', id, [['mint', -WELCOME], [purse(id), WELCOME]]);
       });
-      return { id, token };
+      return { id, token: accounts.enter(id) };
     },
-    who: token => token ? db.prepare('SELECT id FROM players WHERE token = ?').get(hash(String(token)))?.id : undefined,
+    who: token => accounts.who(token)?.id,
+    rename(id, name) { db.prepare('UPDATE players SET name = ? WHERE id = ?').run(cleanName(name), id); },
     home(id) {
       const p = player(id), chips = balance(purse(id));
-      return { id, name: p.name, chips, packs: p.packs, deck: JSON.parse(p.deck), owned: owned(id), topUp: chips < TOP_UP / 2 && !atTable(id) ? Math.max(0, p.topped + 20 * HOUR - Date.now()) : null, limits: { cap: cap(p), next: p.next_at > Date.now() ? { cap: p.next_cap, at: p.next_at } : null, away: p.away > Date.now() ? p.away : null, lost: lost(id) } };
+      return { id, name: p.name, login: p.login, devices: accounts.devices(id), looks: looks(id), wear: { back: p.back, cloth: p.cloth }, chips, packs: p.packs, deck: JSON.parse(p.deck), owned: owned(id), topUp: chips < TOP_UP / 2 && !atTable(id) ? Math.max(0, p.topped + 20 * HOUR - Date.now()) : null, limits: { cap: cap(p), next: p.next_at > Date.now() ? { cap: p.next_cap, at: p.next_at } : null, away: p.away > Date.now() ? p.away : null, lost: lost(id) } };
     },
     saveDeck(id, deck) { checkDeck(deck, owned(id)); db.prepare('UPDATE players SET deck = ? WHERE id = ?').run(JSON.stringify(deck), id); },
     topUp(id) {
       const h = house.home(id); if (h.topUp !== 0) throw bad(h.topUp ? 'Your next free chips aren’t ready yet.' : 'Free chips are for players who are nearly out.');
       all(() => { db.prepare('UPDATE players SET topped = ? WHERE id = ?').run(Date.now(), id); move('top-up', `${id}:${Date.now()}`, [['mint', h.chips - TOP_UP], [purse(id), TOP_UP - h.chips]]); });
     },
+
+    // ---- looks. They change nothing but the picture.
+    buyLook(id, item) {
+      const l = Object.hasOwn(LOOK, item) && LOOK[item]; if (!l) throw bad('No such thing.');
+      all(() => { if (!l.price || looks(id).includes(item)) throw bad('You already have that.', 409); move('look', `${id}:${item}`, [[purse(id), -l.price], ['house:looks', l.price]]); db.prepare('INSERT INTO looks VALUES (?, ?)').run(id, item); house.wear(id, item); });
+    },
+    wear(id, item) { const l = Object.hasOwn(LOOK, item) && LOOK[item]; if (!l) throw bad('No such thing.'); if (l.price && !looks(id).includes(item)) throw bad('You don’t own that yet.'); db.prepare(l.kind === 'back' ? 'UPDATE players SET back = ? WHERE id = ?' : 'UPDATE players SET cloth = ? WHERE id = ?').run(item, id); },
+    worn: id => { const p = player(id); return p ? { back: p.back, cloth: p.cloth } : PLAIN; },
 
     // ---- packs and the market
     buyPack(id) { all(() => { move('pack', randomUUID(), [[purse(id), -PACK.price], ['house:packs', PACK.price]]); db.prepare('UPDATE players SET packs = packs + 1 WHERE id = ?').run(id); }); },
@@ -115,9 +123,9 @@ export function openHouse(file) {
     books() {
       const n = (sql, ...a) => db.prepare(sql).get(...a).n, since = Date.now() - 14 * DAY;
       return {
-        earned: Object.fromEntries(['table', 'packs', 'market'].map(k => [k, balance('house:' + k)])), minted: -balance('mint'), held: n("SELECT COALESCE(SUM(balance), 0) n FROM accounts WHERE name LIKE 'escrow:%'"), purses: n("SELECT COALESCE(SUM(balance), 0) n FROM accounts WHERE name LIKE 'p:%'"), audit: ledger.audit().ok,
-        players: n('SELECT COUNT(*) n FROM players'), active: n("SELECT COUNT(DISTINCT p) n FROM (SELECT a p, at FROM matches UNION ALL SELECT b, at FROM matches) WHERE at > ?", Date.now() - DAY), matches: n("SELECT COUNT(*) n FROM matches WHERE status = 'done'"), wagered: n("SELECT COALESCE(SUM(MAX(net_a, net_b) + fee), 0) * 2 n FROM matches WHERE status = 'done'"),
-        days: db.prepare("SELECT date(m.at / 1000, 'unixepoch') day, SUM(CASE WHEN l.account = 'house:table' THEN amount ELSE 0 END) \"table\", SUM(CASE WHEN l.account = 'house:packs' THEN amount ELSE 0 END) packs, SUM(CASE WHEN l.account = 'house:market' THEN amount ELSE 0 END) market FROM legs l JOIN moves m ON m.id = l.move WHERE l.account LIKE 'house:%' AND m.at > ? GROUP BY day ORDER BY day").all(since),
+        earned: Object.fromEntries(['table', 'packs', 'looks', 'market'].map(k => [k, balance('house:' + k)])), minted: -balance('mint'), held: n("SELECT COALESCE(SUM(balance), 0) n FROM accounts WHERE name LIKE 'escrow:%'"), purses: n("SELECT COALESCE(SUM(balance), 0) n FROM accounts WHERE name LIKE 'p:%'"), audit: ledger.audit().ok,
+        players: n('SELECT COUNT(*) n FROM players WHERE gone IS NULL'), saved: n('SELECT COUNT(login) n FROM players'), sales: orders.sales(), active: n("SELECT COUNT(DISTINCT p) n FROM (SELECT a p, at FROM matches UNION ALL SELECT b, at FROM matches) WHERE at > ?", Date.now() - DAY), matches: n("SELECT COUNT(*) n FROM matches WHERE status = 'done'"), wagered: n("SELECT COALESCE(SUM(MAX(net_a, net_b) + fee), 0) * 2 n FROM matches WHERE status = 'done'"),
+        days: db.prepare("SELECT date(m.at / 1000, 'unixepoch') day, SUM(CASE WHEN l.account = 'house:table' THEN amount ELSE 0 END) \"table\", SUM(CASE WHEN l.account = 'house:packs' THEN amount ELSE 0 END) packs, SUM(CASE WHEN l.account = 'house:looks' THEN amount ELSE 0 END) looks, SUM(CASE WHEN l.account = 'house:market' THEN amount ELSE 0 END) market FROM legs l JOIN moves m ON m.id = l.move WHERE l.account LIKE 'house:%' AND m.at > ? GROUP BY day ORDER BY day").all(since),
         tables: TABLES.map(ante => ({ ante, ...db.prepare("SELECT COUNT(*) matches, COALESCE(SUM(fee), 0) fees FROM matches WHERE ante = ? AND status = 'done'").get(ante) })),
       };
     },

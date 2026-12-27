@@ -57,3 +57,8 @@ test('every card is equally likely to be on top', async () => {
   const n = 6000, top = {}, first = [0, 0]; await Promise.all(Array.from({ length: n }, async () => { const o = await F.shuffle(STARTER, F.newSeed(), F.newSeed()); top[o[0]] = (top[o[0]] || 0) + 1; first[await F.coin([F.newSeed(), F.newSeed()], [F.newSeed(), F.newSeed()])]++; }));
   const chi = STARTER.reduce((x, id) => x + (top[id] - n / 12) ** 2 / (n / 12), 0); assert.ok(chi < 38, `chi-squared ${chi}`); assert.ok(Math.abs(first[0] / n - .5) < .035);
 });
+
+test('the spare SHA-256, for pages without https, agrees with Node’s own at every length', async () => {
+  const { createHash, createHmac, randomBytes } = await import('node:crypto'), { hmac, sha256 } = await import('../shared/sha256.js'), hex = b => Buffer.from(b).toString('hex');
+  for (let n = 0; n < 300; n++) { const b = randomBytes(n), k = randomBytes((n * 7) % 200); assert.equal(hex(sha256(b)), createHash('sha256').update(b).digest('hex')); assert.equal(hex(hmac(k, b)), createHmac('sha256', k).update(b).digest('hex')); }
+});

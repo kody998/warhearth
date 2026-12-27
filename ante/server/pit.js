@@ -2,6 +2,7 @@
 import { act, checkDeck, create, idle, options, tellTo, view } from '../shared/engine.js';
 import { think } from '../shared/bot.js';
 import { CARDS, STARTER } from '../shared/cards.js';
+import { LOOKS } from '../shared/looks.js';
 import { coin, fingerprint, isSeed, newSeed, shuffle } from '../shared/fair.js';
 
 const NAMES = ['Mags', 'Old Tully', 'Brisket', 'The Curate', 'Nan Pike', 'Dov'];
@@ -17,13 +18,13 @@ export function openPit(house, send, { clock = 45000, away = 6000, botPause = ()
     async sit(id, { ante, practice }) {
       if (seated.has(id)) bad('You’re already at a table.'); pit.leave(id);
       const deck = [...house.home(id).deck]; checkDeck(deck, house.owned(id)); if (!practice) house.maySit(id, ante);
-      const secret = newSeed(), seat = { id, name: house.player(id).name, deck, ante, practice: !!practice, secret, print: await fingerprint(secret) }; sealed.set(id, seat);
+      const secret = newSeed(), seat = { id, name: house.player(id).name, wear: house.worn(id), deck, ante, practice: !!practice, secret, print: await fingerprint(secret) }; sealed.set(id, seat);
       return { t: 'sealed', print: seat.print, deck };
     },
     // Step 2: the player adds their own number, and only now can be matched.
     async ready(id, seed) {
       const seat = sealed.get(id); if (!seat || !isSeed(seed)) bad('Sit down first.'); sealed.delete(id); seat.seed = seed; if (seated.has(id)) return;
-      if (seat.practice) return start([seat, { bot: true, name: pick(NAMES), deck: Math.random() < .5 ? STARTER : CARDS.map(c => c.id).sort(() => Math.random() - .5).slice(0, 12), secret: newSeed(), seed: newSeed() }], null);
+      if (seat.practice) return start([seat, { bot: true, name: pick(NAMES), wear: { back: pick(LOOKS.filter(l => l.kind === 'back')).id, cloth: pick(LOOKS.filter(l => l.kind === 'cloth')).id }, deck: Math.random() < .5 ? STARTER : CARDS.map(c => c.id).sort(() => Math.random() - .5).slice(0, 12), secret: newSeed(), seed: newSeed() }], null);
       const rival = queue.get(seat.ante); if (!rival || rival.id === id) { queue.set(seat.ante, seat); return send(id, { t: 'waiting', ante: seat.ante }); }
       queue.delete(seat.ante); let match;
       try { match = house.open(seat.ante, rival.id, id); } catch {
@@ -51,7 +52,7 @@ export function openPit(house, send, { clock = 45000, away = 6000, botPause = ()
     } catch (e) { console.error(e); if (id) house.refund(id); for (const s of seats) if (s.id) { seated.delete(s.id); send(s.id, { t: 'unseated', why: 'That match couldn’t start. Your chips are back.' }); } return; }
     tell(m, []);
   }
-  const state = (m, seat, events, end) => ({ t: 'match', id: m.id, ante: m.ante, rival: m.seats[1 - seat].name, practice: !m.id, view: view(m.s, seat), events: tellTo(events, seat), left: m.until ? Math.max(0, m.until - Date.now()) : null, ...end });
+  const state = (m, seat, events, end) => ({ t: 'match', id: m.id, ante: m.ante, rival: m.seats[1 - seat].name, wear: { me: m.seats[seat].wear, foe: m.seats[1 - seat].wear }, practice: !m.id, view: view(m.s, seat), events: tellTo(events, seat), left: m.until ? Math.max(0, m.until - Date.now()) : null, ...end });
 
   function tell(m, events) {
     clearTimeout(m.timer); clearTimeout(m.botTimer);
