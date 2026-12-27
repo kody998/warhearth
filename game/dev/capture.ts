@@ -77,6 +77,7 @@ export async function sound(shots: Shot[], tail = 0.6) {
   m.ambience(true);
   for (const s of shots) {
     m.ready = false;
+    await stage(s.map);
     begin(s, 60, m);
     now = at;
     seek(-1);
