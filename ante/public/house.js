@@ -1,0 +1,16 @@
+// The owner's page: what the house has earned, and whether the ledger adds up.
+const at = document.querySelector('#books'), n = x => Number(x).toLocaleString('en'), sum = (l, k) => l.reduce((t, d) => t + d[k], 0);
+let key = sessionStorage.houseKey || '';
+async function show(err = '') {
+  let b = null; if (key) { const r = await fetch('/api/house', { headers: { 'X-House-Key': key } }).catch(() => null), j = await r?.json(); if (r?.ok) { b = j; sessionStorage.houseKey = key; } else { err = j?.error || 'Can’t reach the server.'; if (r?.status === 403) { key = ''; delete sessionStorage.houseKey; } } }
+  if (!b) { at.innerHTML = `<h1>The books</h1><form><input type="password" name="key" aria-label="House key" placeholder="House key" autocomplete="current-password" required><button class="btn main">Open</button></form><p role="alert"></p>`; at.querySelector('p').textContent = err || 'The server prints the key when it starts.'; return; }
+  const e = b.earned, rows = (l, f) => l.map(f).join('');
+  at.innerHTML = `<div><h1>The books</h1><p>Play chips only. Nothing here can be paid out.</p></div><div><p>The house has earned</p><p class="big num">${n(e.table + e.packs + e.market)}</p><p>chips. ${n(b.players)} player${b.players === 1 ? '' : 's'} so far, ${n(b.matches)} match${b.matches === 1 ? '' : 'es'} finished</p></div>
+  <section><h2>Where it came from</h2><table><tbody><tr><td>5% of won pots</td><td>${n(e.table)}</td></tr><tr><td>Packs</td><td>${n(e.packs)}</td></tr><tr><td>5% of card sales</td><td>${n(e.market)}</td></tr></tbody></table></section>
+  <section><h2>Last 14 days</h2>${b.days.length ? `<div class="scroll"><table><thead><tr><th>Day</th><th>Pots</th><th>Packs</th><th>Card sales</th><th>Total</th></tr></thead><tbody>${rows(b.days, d => `<tr><td>${d.day}</td><td>${n(d.table)}</td><td>${n(d.packs)}</td><td>${n(d.market)}</td><td>${n(d.table + d.packs + d.market)}</td></tr>`)}</tbody><tfoot><tr><td>All</td><td>${n(sum(b.days, 'table'))}</td><td>${n(sum(b.days, 'packs'))}</td><td>${n(sum(b.days, 'market'))}</td><td>${n(sum(b.days, 'table') + sum(b.days, 'packs') + sum(b.days, 'market'))}</td></tr></tfoot></table></div>` : '<p>Nothing yet.</p>'}</section>
+  <section><h2>By table</h2><table><thead><tr><th>Ante</th><th>Matches</th><th>Fees</th></tr></thead><tbody>${rows(b.tables, t => `<tr><td>${t.ante}</td><td>${n(t.matches)}</td><td>${n(t.fees)}</td></tr>`)}</tbody></table></section>
+  <section><h2>The ledger</h2><table><tbody><tr><td>Handed out free</td><td>${n(b.minted)}</td></tr><tr><td>In players’ purses</td><td>${n(b.purses)}</td></tr><tr><td>Set aside at tables</td><td>${n(b.held)}</td></tr><tr><td>Earned by the house</td><td>${n(e.table + e.packs + e.market)}</td></tr><tr><td>Bet in won pots, all time</td><td>${n(b.wagered)}</td></tr><tr><td>Players in the last 24 hours</td><td>${n(b.active)}</td></tr></tbody></table><p class="${b.audit ? 'ok' : 'off'}" style="margin-top:10px">${b.audit ? 'Every chip is accounted for.' : 'The ledger doesn’t add up. Stop the server and look at it before anyone plays again.'}</p></section>
+  <div><button class="btn main" id="again">Refresh</button></div>`;
+}
+at.addEventListener('submit', e => { e.preventDefault(); key = new FormData(e.target).get('key'); show(); }); at.addEventListener('click', e => { if (e.target.id === 'again') show(); });
+show();

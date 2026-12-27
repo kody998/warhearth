@@ -1,0 +1,23 @@
+{
+  "name": "red-ante-contracts",
+  "version": "0.1.0",
+  "description": "Holds two players' stakes for one match. Test networks only.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@ethereumjs/common": "^10.2.0",
+    "@ethereumjs/util": "^10.2.0",
+    "@ethereumjs/vm": "^10.2.0",
+    "ethers": "^6.18.0",
+    "solc": "0.8.39"
+  },
+  "overrides": {
+    "tmp": "^0.2.7"
+  }
+}

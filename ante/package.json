@@ -1,0 +1,18 @@
+{
+  "name": "red-ante",
+  "version": "0.1.0",
+  "description": "A two-player trading card game with poker betting",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "balance": "node test/balance.js"
+  },
+  "dependencies": {
+    "@fontsource/barlow-semi-condensed": "^6.0.1",
+    "@fontsource/bevan": "^6.0.1",
+    "ws": "^8.23.4"
+  }
+}

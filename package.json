@@ -11,7 +11,7 @@
     "start": "node server/index.js",
     "online": "node server/online.js",
     "vendor": "node server/vendor.js",
-    "test": "node --test",
+    "test": "node --test test/*.js",
     "voices": "node --env-file-if-exists=.env voice/record.js"
   },
   "dependencies": {
