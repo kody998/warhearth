@@ -7,7 +7,7 @@ export const heroOptions = (seed: number, map: MapId = 'corrow'): MatchOptions =
   difficulty: 1,
   scoreLimit: 75,
   timeLimit: 600,
-  playerLoadout: 'rifleman',
+  playerLoadout: ['rifle', 'pistol'],
   playerTeam: 0,
   teamSize: 6,
   warmup: 1,

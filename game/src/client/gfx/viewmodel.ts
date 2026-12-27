@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { S, type N } from './tsl';
+import { ARSENAL } from './arsenal';
+import { animate, track, type Play } from './plays';
 import { Arms, grip, mixGrip, moveGrip, type Grip } from './arms';
 import { LitMaterial } from './lighting';
 import { ghost } from './effects';
@@ -10,19 +12,6 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
   clamp = THREE.MathUtils.clamp,
   lerp = THREE.MathUtils.lerp,
   ease = (t: number) => t * t * (3 - 2 * t);
-type Key = [number, ...number[]];
-/** Smoothly interpolated keyframes: [time, ...values]. */
-const track = (t: number, k: Key[]): number[] => {
-  if (t <= k[0][0]) return k[0].slice(1);
-  for (let i = 1; i < k.length; i++)
-    if (t < k[i][0]) {
-      const a = k[i - 1],
-        b = k[i],
-        f = ease((t - a[0]) / (b[0] - a[0]));
-      return a.slice(1).map((v, j) => v + (b[j + 1] - v) * f);
-    }
-  return k[k.length - 1].slice(1);
-};
 class Spring {
   x = 0;
   v = 0;
@@ -44,7 +33,7 @@ interface Pose {
   p: number[];
   r: number[];
 }
-interface Spec {
+export interface Spec {
   model: string;
   turn: number;
   origin: number[];
@@ -57,11 +46,28 @@ interface Spec {
   eject: number[];
   R: Grip;
   L: Grip;
+  /** Where others see the left hand, if its own grip sits too far back for a soldier's arm to reach. */
+  brace?: Grip;
   kick: { z: number; up: number; roll: number; k: number; d: number };
   flash: number;
+  /** Lens the gun is drawn with when aimed, degrees. */
+  fov?: number;
+  /** Radius of the clear view cut through an optic when aimed, as a view tangent. */
+  hole?: number;
+  /** A lit mark of our own in the optic: x, y, z and size. */
+  dot?: number[];
+  /** Metres from the shooting hand back to the end of the stock, or to the shoulder rest. */
+  butt?: number;
+  /** A loose round the model did not come with: part name, and where its middle sits when loaded. */
+  extra?: [string, number, number, number];
+  /** The dark of the bore, for a barrel modelled with a solid end: the part it rides on, its middle, its radius. */
+  bore?: [string, number, number, number, number];
+  /** How its parts move. The first three guns have theirs written out below. */
+  play?: Play;
 }
 // Gun space: metres, muzzle toward -Z, origin where the web of the shooting hand sits.
 export const SPEC: Record<WeaponId, Spec> = {
+  ...ARSENAL,
   rifle: {
     model: 'gun_rifle',
     turn: 0,
@@ -141,12 +147,22 @@ export const SPEC: Record<WeaponId, Spec> = {
     flash: 0.8,
   },
 };
+/** The gun is drawn this much nearer than it is, so it does not poke into walls. */
+const DEPTH = 0.5;
+/** Names the asset build gives to pieces that move. */
+const PARTS =
+  'body mag rounds round bolt trigger pump ramp barrel lever shellL shellR ejector cover belt charge slide hammer drum crane optic'.split(
+    ' ',
+  );
 interface Gun {
   spec: Spec;
   root: THREE.Group;
   model: THREE.Group;
   part: Record<string, THREE.Object3D>;
   home: Record<string, THREE.Vector3>;
+  /** Resting turn of each moving part. */
+  rest: Record<string, THREE.Quaternion>;
+  mid: THREE.Vector3 | null;
   reticle?: THREE.Mesh;
 }
 export interface VmFrame {
@@ -158,6 +174,8 @@ export interface VmFrame {
   lookY: number;
   speed: number;
   side: number;
+  /** Change of speed the hands have not caught up with yet, m/s: ahead and to the right. */
+  push: [number, number];
   bob: number;
   vy: number;
   fovCam: number;
@@ -228,11 +246,13 @@ export class Viewmodel {
         m.receiveShadow = true;
         m.frustumCulled = false;
       });
-    const [arms, ...models] = await Promise.all([
+    const [arms, loose, ...models] = await Promise.all([
       A.model('fp_arms'),
+      A.model('shell_40'),
       ...(Object.keys(SPEC) as WeaponId[]).map((k) => A.model(SPEC[k].model)),
     ]);
     lit(arms.scene, true);
+    lit(loose.scene);
     this.arms = new Arms(arms.scene);
     this.rig.add(this.arms.object);
     this.root.add(this.rig);
@@ -243,7 +263,7 @@ export class Viewmodel {
         model = new THREE.Group(),
         turn = new THREE.Group();
       const src = models[i].scene;
-      lit(src, k === 'rifle');
+      lit(src, k === 'rifle' || !!spec.hole);
       turn.rotation.y = spec.turn;
       turn.add(src);
       model.add(turn);
@@ -256,17 +276,53 @@ export class Viewmodel {
       src.traverse((o) => {
         if (o.name && !part[o.name]) part[o.name] = o;
       });
+      if (spec.extra) {
+        const [name, ...at] = spec.extra,
+          o = loose.scene.clone(true);
+        o.name = name;
+        o.scale.set(1.75, 1.75, 1);
+        const c = new THREE.Box3().setFromObject(o, true).getCenter(V());
+        o.position.add(V(...at).sub(c));
+        src.add(o);
+        part[name] = o;
+      }
+      if (spec.bore) {
+        const [name, x, y, z, r] = spec.bore,
+          o = new THREE.Mesh(new THREE.CircleGeometry(r, 28), this.boreMat());
+        o.name = 'bore';
+        o.position.set(x, y, z);
+        o.frustumCulled = false;
+        o.receiveShadow = true;
+        src.add(o);
+        src.updateMatrixWorld(true);
+        part[name].attach(o);
+      }
       if (k === 'pistol') {
         part.mag.position.x += 0.0925;
         part.round && (part.round.visible = false);
       }
       if (k === 'sniper') part.round && (part.round.visible = false);
       for (const n in part) home[n] = part[n].position.clone();
-      const g: Gun = (this.guns[k] = { spec, root, model, part, home });
+      const rest: Record<string, THREE.Quaternion> = {};
+      if (spec.play) for (const n of PARTS) if (part[n]) rest[n] = part[n].quaternion.clone();
+      root.updateMatrixWorld(true);
+      const mid = part.round
+        ? model.worldToLocal(new THREE.Box3().setFromObject(part.round, true).getCenter(V()))
+        : null;
+      const g: Gun = (this.guns[k] = { spec, root, model, part, home, rest, mid });
       if (k === 'rifle') this.rifleOptic(g);
+      if (spec.dot) this.mark(g, spec.dot);
     });
     this.flash = this.makeFlash(await A.image('assets/fx/flash.webp'));
     this.rig.add(this.flash);
+  }
+  /** Looking into an open breech: steel at the lip, black further in. */
+  private boreMat() {
+    const m = new THREE.MeshBasicNodeMaterial({ fog: false }),
+      { uv, vec3, length, smoothstep, mix } = S,
+      r = length(uv().sub(0.5).mul(2));
+    m.colorNode = mix(vec3(0.003), vec3(0.04, 0.042, 0.046), smoothstep(0.72, 0.98, r).pow(2));
+    return m;
   }
   /** The prism sight's glass goes clear and gets a small amber reticle of our own. */
   private rifleOptic(g: Gun) {
@@ -274,6 +330,10 @@ export class Viewmodel {
       const m = o as THREE.Mesh;
       if (m.isMesh && (m.material as THREE.Material).name.includes('glass')) m.visible = false;
     });
+    this.mark(g, [-0.0016, 0.0757, -0.06, 0.0105]);
+  }
+  /** Our own amber reticle, floating in the optic. */
+  private mark(g: Gun, at: number[]) {
     const m = ghost(
       new THREE.MeshBasicNodeMaterial({
         transparent: true,
@@ -294,8 +354,8 @@ export class Viewmodel {
       const a = max(dot, max(ring.mul(0.75), post.mul(0.7)));
       return vec4(vec3(5, 1.5, 0.25).mul(a), a);
     })();
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(0.0105, 0.0105), m);
-    q.position.set(-0.0016, 0.0757, -0.06);
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(at[3], at[3]), m);
+    q.position.set(at[0], at[1], at[2]);
     q.renderOrder = 5;
     g.model.add(q);
     g.reticle = q;
@@ -352,10 +412,16 @@ export class Viewmodel {
     this.flashS = SPEC[w].flash * (0.8 + Math.random() * 0.5);
   }
   land(v: number) {
-    this.dip.v -= clamp(v * 0.09, 0.2, 0.9);
+    this.dip.v -= clamp(v * 0.13, 0.25, 1.9);
+    this.kr.v += (Math.random() < 0.5 ? -1 : 1) * clamp(v * 0.05, 0.1, 0.7);
   }
+  /** The legs shove off and the gun is left behind for a moment. */
   jump() {
-    this.dip.v += 0.3;
+    this.dip.v -= 0.42;
+  }
+  /** A boot coming down. */
+  step(k: number) {
+    this.dip.v -= 0.15 * k;
   }
   swing() {
     this.roll.v += 3;
@@ -383,8 +449,18 @@ export class Viewmodel {
     this.slide = lerp(this.slide, s.sliding > 0 ? 1 : 0, 1 - Math.exp(-12 * dt));
     this.crouch = lerp(this.crouch, s.crouch, 1 - Math.exp(-9 * dt));
     this.mantle = lerp(this.mantle, s.mantle ? 1 : 0, 1 - Math.exp(-13 * dt));
-    const sx = this.sx.step(dt, clamp(f.lookX * 0.011, -0.055, 0.055)),
-      sy = this.sy.step(dt, clamp(f.lookY * 0.011, -0.045, 0.045)),
+    // A machine gun swings late and settles slowly; a pistol goes where the hand goes.
+    const mass = clamp((1.02 - s.def.moveMul) / 0.15, 0, 1);
+    this.sx.k = this.sy.k = lerp(200, 84, mass);
+    this.sx.d = this.sy.d = lerp(22, 12.5, mass);
+    this.lean.k = lerp(110, 62, mass);
+    this.lean.d = lerp(16, 11, mass);
+    this.dip.k = lerp(190, 125, mass);
+    this.dip.d = lerp(17, 12.5, mass);
+    const big = lerp(0.9, 1.4, mass),
+      late = lerp(0.8, 1.35, mass) * (hip * 0.88 + 0.12);
+    const sx = big * this.sx.step(dt, clamp(f.lookX * 0.011, -0.055, 0.055)),
+      sy = big * this.sy.step(dt, clamp(f.lookY * 0.011, -0.045, 0.045)),
       lean = this.lean.step(dt, f.side),
       dip = this.dip.step(dt),
       rollX = this.roll.step(dt);
@@ -414,17 +490,23 @@ export class Viewmodel {
     P.y += Math.sin(br) * 0.0011 * hip;
     R.x += Math.sin(br + 0.6) * 0.0022 * hip;
     P.x += sx * 0.32 * (hip * 0.85 + 0.15) - lean * 0.008 * hip;
-    P.y += sy * 0.28 * (hip * 0.85 + 0.15) + dip * 0.03 * (hip * 0.7 + 0.3);
+    P.y += sy * 0.28 * (hip * 0.85 + 0.15) + dip * 0.5 * (hip * 0.75 + 0.25);
+    P.z += f.push[0] * 0.0038 * late;
+    P.y -= Math.abs(f.push[0]) * 0.0011 * late;
+    P.x -= f.push[1] * 0.0034 * late;
+    R.x += f.push[0] * 0.0052 * late;
+    R.z += f.push[1] * 0.0095 * late;
     R.y += sx * (hip * 0.9 + 0.22);
-    R.x += -sy * (hip * 0.9 + 0.22) + dip * 0.05 * hip;
+    R.x += -sy * (hip * 0.9 + 0.22) + dip * 1.05 * (hip * 0.85 + 0.15);
     R.z += sx * 0.7 * hip - lean * 0.055 * (hip * 0.8 + 0.2) + rollX * 0.02 + kr * (hip * 0.7 + 0.3);
     P.y -= this.crouch * 0.008 * hip;
     P.x -= this.crouch * 0.008 * hip;
     R.z += this.crouch * 0.06 * hip + this.slide * 0.28 * hip;
     P.x -= this.slide * 0.03 * hip;
-    P.y -= clamp(f.vy * 0.0022, -0.018, 0.014) * hip;
+    P.y -= clamp(f.vy * 0.0036, -0.034, 0.02) * hip;
+    R.x -= clamp(f.vy * 0.0045, -0.05, 0.03) * hip;
     P.z += kz * lerp(1, 0.55, ads);
-    R.x += ku * lerp(1, w === 'pistol' ? 0.5 : 0.16, ads);
+    R.x += ku * lerp(1, s.def.hold === 'short' ? 0.5 : 0.16, ads);
     P.y += ku * 0.1 * hip;
     // State animation: offsets in gun space plus where the left (or right) hand is.
     let L = 0,
@@ -436,9 +518,15 @@ export class Viewmodel {
       part = g.part,
       home = g.home;
     for (const n of ['bolt', 'mag', 'charge', 'slide', 'trigger', 'cover', 'hammer', 'shroud', 'rounds'])
-      if (part[n]) {
+      if (!sp.play && part[n]) {
         part[n].position.copy(home[n]);
         part[n].rotation.set(0, 0, 0);
+        part[n].visible = true;
+      }
+    if (sp.play)
+      for (const n in g.rest) {
+        part[n].position.copy(home[n]);
+        part[n].quaternion.copy(g.rest[n]);
         part[n].visible = true;
       }
     if (part.round) part.round.visible = false;
@@ -736,7 +824,11 @@ export class Viewmodel {
       part.slide.position.x -= back * 0.036;
       part.mag.visible = magOn > 0.5;
     }
-    if (part.trigger) {
+    if (sp.play) {
+      const h = animate({ play: sp.play, s, u, cyc: this.cyc, part, home, mid: g.mid, P, R, L: Lg, Rg });
+      Lg = h.L;
+      Rg = h.R;
+    } else if (part.trigger) {
       this.fire = lerp(this.fire, this.cyc < 0.09 ? 1 : 0, 1 - Math.exp(-50 * dt));
       part.trigger.rotation[sp.turn ? 'z' : 'x'] = (sp.turn ? -1 : -1) * this.fire * 0.3;
     }
@@ -749,14 +841,14 @@ export class Viewmodel {
       .multiply(new THREE.Matrix4().makeTranslation(-sp.origin[0], -sp.origin[1], -sp.origin[2]));
     const rg = moveGrip(Rg, M),
       lg = moveGrip(Lg, M);
-    const fovVm = lerp(52, w === 'rifle' ? 40 : 46, ads),
+    const fovVm = lerp(52, sp.fov ?? (w === 'rifle' ? 40 : 46), ads),
       k = Math.tan((f.fovCam * Math.PI) / 360) / Math.tan((fovVm * Math.PI) / 360),
-      Z = 0.5;
+      Z = DEPTH;
     this.rig.scale.set(1, 1, 1);
     this.rig.updateMatrixWorld(true);
     this.arms.object.updateMatrixWorld(true);
     const up = -0.02 * hip;
-    const back = w === 'pistol' ? 0.16 : 0;
+    const back = s.def.hold === 'short' ? 0.16 : 0;
     this.arms.solve('R', rg, V(0.2 + back * 0.4, -0.27 + up - back * 0.35, 0.1 + back), V(0.75, -0.75, 0.05));
     this.arms.solve('L', lg, V(-0.17 - back * 0.4, -0.27 + up - back * 0.35, 0.02 + back), V(-0.7, -0.8, 0.1));
     this.root.scale.set(k * Z, k * Z, Z);
@@ -767,7 +859,7 @@ export class Viewmodel {
       this.hole.value.set(
         (c.x / -c.z) * k,
         (c.y / -c.z) * k,
-        w === 'rifle' ? 0.166 * k * clamp((f.ads - 0.72) / 0.28, 0, 1) : 0,
+        w === 'rifle' || sp.hole ? (sp.hole ?? 0.166) * k * clamp((f.ads - 0.72) / 0.28, 0, 1) : 0,
       );
     }
     this.muzzle.set(...(sp.muzzle as [number, number, number])).applyMatrix4(M);
@@ -777,6 +869,10 @@ export class Viewmodel {
     this.flash.scale.setScalar(this.flashS * lerp(1, 0.46, f.ads)); // smaller through the sight, so the target stays in view
     this.flash.visible = this.flashT < 0.034 && !this.hide;
     this.rig.visible = !this.hide;
+  }
+  /** Where the ejection port would be if the gun were not drawn close up: same spot on screen, true distance. */
+  port() {
+    return this.eject.clone().divideScalar(DEPTH).applyMatrix4(this.root.matrixWorld);
   }
   /** Rig space → world, for tracers and shells. */
   world(p: THREE.Vector3) {

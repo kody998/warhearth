@@ -110,6 +110,22 @@
     "wheel": "22d13b14e0a4455db9e4fb37cda960cc",
     "deckchair": "3e6b91194c6348c0bc0c88d8d2f83cfd",
     "parasol": "1014ad7c8a4c4aa8ba5e88fc6151aa4f",
-    "lifebuoy": "5b6923b5185f4e15b9c16a58ca4a2d5b"
+    "lifebuoy": "5b6923b5185f4e15b9c16a58ca4a2d5b",
+    "g_ak": "8eea0d04d81b4476bb36bf7e6cfc389c",
+    "g_burst": "227e8ab28dde4c9e82e2c93e8d5b6705",
+    "g_smg": "c503d96157614fb78b5953d49e643b78",
+    "g_pdw": "080897fc0366455884b1a916684313fe",
+    "g_mpistol": "59b6839f305f44c5a9bc5c2762e7be93",
+    "g_pump": "eea11de7e9d24b6683962b8388c319eb",
+    "g_auto12": "7e472e24152246708cac8b6f1613c7a8",
+    "g_sawn": "806f8327bed34fc3b0e3911d01f0566d",
+    "g_lmg": "8c24d7374ea64bdab1c30f49c69d5ed8",
+    "g_dmr": "2ac78fb5a0eb40f5a02a5b0a9f566abf",
+    "g_magnum": "cabde59f5cf24effaf80536e35d04e95",
+    "g_revolver": "038416d7fb2649e2833d5989b47885db",
+    "g_rocket": "99c0af8a1803490a86edc48cd3bfc700",
+    "g_tube": "26dac487d1044a3a82c55d7152b23040",
+    "g_glauncher": "c06031637904402c85179bfce8b73e28",
+    "g_drum": "f7dea83e9f114de99f2e964572f8d7d7"
   }
 }

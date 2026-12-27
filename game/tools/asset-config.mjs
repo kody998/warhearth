@@ -2,6 +2,18 @@
 // Props are re-based so their footprint is centred on the origin and they stand on y = 0.
 const ph = (id, o = {}) => ({ src: `polyhaven/models/${id}/${id}.gltf`, tex: 1024, ...o });
 const sk = (id, o = {}) => ({ src: `sketchfab/${id}.glb`, tex: 1024, opaque: true, ...o });
+const gun = (id, fwd, len, { up, drop, cut, x, by, move, only, size, clean = [], ...o }) =>
+  sk(id, {
+    tex: 1024,
+    hq: true,
+    keep: true,
+    gun: { fwd, len: size || len, up, drop, cut, x, by, move, only },
+    // Makers' names painted out; see patch-guns.py.
+    patch: Object.fromEntries(clean.map((m) => [m, `${id}_${m}.webp`])),
+    patchNormal: Object.fromEntries(clean.map((m) => [m, `${id}_${m}_n.webp`])),
+    patchRough: Object.fromEntries(clean.map((m) => [m, `${id}_${m}_r.webp`])),
+    ...o,
+  });
 export const MODELS = {
   // --- weapons: pieces stay separate so slides, bolts and magazines can move ---
   gun_sniper: ph('bolt_action_rifle_7_62', {
@@ -50,6 +62,157 @@ export const MODELS = {
     patch: { ar15_1: 'rifle_receiver.webp', 'optic.001': 'rifle_optic.webp' },
     patchNormal: { ar15_1: 'rifle_receiver_n.webp' },
   }) /* patches remove third-party markings; see patch-rifle.py */,
+  // Every gun below faces -Z at its real length, measured from the muzzle, and keeps its moving parts apart.
+  gun_ak: gun('g_ak', [0, 0.236, 0.972], 0.93, {
+    up: [0, 0.972, -0.236],
+    drop: '_low\\.001|plank',
+    ratio: 0.8,
+    pieces: {
+      body: '^(topCover|gasTube|handle|magStop|stock|safety|magRel|ejector|rearSight)',
+      mag: '^mag_',
+      bolt: '^bolt',
+      trigger: '^trigger',
+    },
+  }),
+  gun_burst: gun('g_burst', [0, 0, 1], 0.84, {
+    pieces: { body: '^(base|foregrip|supressor)', mag: '^mag', bolt: '^bolt', trigger: '^trigger', rounds: '^bullet' },
+  }),
+  gun_smg: gun('g_smg', [-1, 0, 0], 0.7, {
+    clean: ['Scene_-_Root'],
+    cut: { mag: [[-0.0078, 0.0078, -0.01, 0.21, 0.115, 0.22]], trigger: [[-0.004, 0.004, 0.12, 0.165, 0.28, 0.3]] },
+    pieces: { body: '^Object', mag: '^cut:mag', trigger: '^cut:trigger' },
+  }),
+  gun_pdw: gun('g_pdw', [-1, 0, 0], 0.51, {
+    clean: ['P90Body', 'Magazine'],
+    hq: false,
+    drop: 'Silencer|Flashlight|Foregrip',
+    blend: ['Colimator', 'Magazine'],
+    pieces: { body: '^(Frame|P90)', optic: '^Colim', mag: '^Mag' },
+  }),
+  gun_mpistol: gun('g_mpistol', [0, 0, 1], 0.275, {
+    clean: ['default_material'],
+    pieces: {
+      body: '^Object_(5|7|9|13|18|21)$',
+      bolt: '^Object_11$',
+      trigger: '^Object_16$',
+      mag: '^Object_24$',
+      rounds: '^Object_(26|28|30)$',
+    },
+  }),
+  gun_pump: gun('g_pump', [0, 0, -1], 1.02, {
+    clean: ['12gauge_federal', 'R870'],
+    drop: '^Object_3$',
+    ratio: 0.85,
+    cut: {
+      pump: [
+        [-0.023, 0.023, 0.115, 0.166, 0.16, 0.375],
+        [-0.016, 0.016, 0.12, 0.158, 0.36, 0.56],
+      ],
+      bolt: [[-0.016, 0.016, 0.157, 0.183, 0.484, 0.58]],
+      trigger: [[-0.004, 0.004, 0.1, 0.131, 0.64, 0.665]],
+    },
+    pieces: { body: '^Object_4$', round: '^Object_2$', pump: '^cut:pump', bolt: '^cut:bolt', trigger: '^cut:trigger' },
+  }),
+  gun_auto12: gun('g_auto12', [0, 0, -1], 1.0, {
+    clean: ['TTI_Benelli_M4', '12gauge'],
+    drop: '^matchsaverz',
+    ratio: 0.7,
+    pieces: {
+      body: '^(safety|bolt_release|benelli)',
+      ramp: '^loading',
+      bolt: '^bolt_TTI',
+      trigger: '^trigger',
+      round: '^12g',
+    },
+  }),
+  gun_sawn: gun('g_sawn', [0, 0, 1], 0.42, {
+    drop: '^Object',
+    pieces: {
+      body: '^base',
+      barrel: '^front',
+      lever: '^release',
+      shellR: '^slug1',
+      shellL: '^slug2',
+      ejector: '^ejector',
+      trigger: '^trigger',
+    },
+  }),
+  gun_lmg: gun('g_lmg', [0, 0, 1], 1.01, {
+    pieces: {
+      body: '^(base|handle|ejector)',
+      mag: '^mag',
+      belt: '^bullet',
+      cover: '^(cover|loaderlid)',
+      charge: '^loader_',
+      bolt: '^bolt',
+      trigger: '^trigger',
+    },
+  }),
+  gun_dmr: gun('g_dmr', [0, 0, -1], 1.22, {
+    clean: ['material_1'],
+    // The scope came in bare aluminium.
+    tint: { material: [0.2, 0.21, 0.22] },
+    x: 0.0095,
+    ratio: 0.7,
+    cut: {
+      mag: [[-0.013, 0.014, -0.01, 0.117, 0.7, 0.7975]],
+      trigger: [[-0.006, 0.007, 0.06, 0.096, 0.88, 0.893]],
+    },
+    pieces: { body: '^defaultMaterial', mag: '^cut:mag', trigger: '^cut:trigger' },
+  }),
+  gun_magnum: gun('g_magnum', [0, 0, 1], 0.277, {
+    clean: ['Slide', 'MainBody'],
+    drop: '^Bullet(Case)?_low',
+    pieces: {
+      body: '^(Barrel|FrontSight|SlideHolder|Button|SideSwitch|GripBolt|BackPart|BulletThrow|Frame|Grip_|SlidePart)',
+      slide: '^(Slide_low|Safety|Bolt(Main|Add|Button|Back)|RearSight)',
+      hammer: '^Hammer',
+      trigger: '^Trigger',
+      mag: '^(Magazine|BaseInside)',
+    },
+  }),
+  gun_revolver: gun('g_revolver', [0, 0, 1], 0.33, {
+    clean: ['gun_diffuse'],
+    pieces: {
+      body: '^Gun',
+      crane: '^Crane',
+      drum: '^Cylinder',
+      rounds: '^Cartridge',
+      trigger: '^Trigger',
+      hammer: '^Hammer',
+    },
+  }),
+  // One of the revolver's cartridges at 40 mm calibre: brass case, round nose.
+  shell_40: gun('g_revolver', [0, 0, 1], 0.33, {
+    hq: false,
+    tex: 512,
+    drop: '^(Gun|Crane|Cylinder|Trigger|Hammer)',
+    only: '^Cartridge',
+    size: 0.092,
+    pieces: { round: '^Cartridge' },
+  }),
+  gun_rocket: gun('g_rocket', [0, 0, -1], 0.98, {
+    clean: ['rocket', 'with_metal'],
+    by: 'body',
+    hq: false,
+    move: [['rocket', -0.0615, -0.1195, -0.36]],
+    pieces: { body: '^pCube', round: '^pCylinder' },
+  }),
+  gun_tube: gun('g_tube', [-1, 0, 0], 1.3, { pieces: { body: '.' } }),
+  gun_glauncher: gun('g_glauncher', [-0.124, 0.178, 0.976], 0.6, {
+    clean: ['Material_27'],
+    up: [-0.331, 0.919, -0.213],
+    ratio: 0.8,
+    pieces: {
+      body: '^Obj_(1|2|4|5|6|7|8|9|10|13|14|15|16|17|19|20|22)_',
+      barrel: '^(Obj_(11|12|18)_|Scope)',
+      trigger: '^Obj_3_',
+    },
+  }),
+  gun_drum: gun('g_drum', [0, 0, -1], 0.78, {
+    drop: '^carregador',
+    pieces: { body: '^(Plane|Cylinder|suporte)', drum: '^camara' },
+  }),
   // --- props ---
   barrel_a: ph('Barrel_01', { ratio: 0.6 }),
   barrel_b: ph('Barrel_02', { ratio: 0.6 }),

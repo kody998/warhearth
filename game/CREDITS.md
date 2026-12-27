@@ -37,10 +37,26 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Rowing Boat](https://sketchfab.com/3d-models/rowing-boat-748e9f5262a24a489d10af0d87e0e9f7) by [J.J.West](https://sketchfab.com/jw202471), CC BY 4.0.
 - [Beach Ball (Free Download)](https://sketchfab.com/3d-models/beach-ball-free-download-c915a99e9bae4dbe8dd7be3215e19ba0) by [Tommyleenev](https://sketchfab.com/tommyleenev), CC BY 4.0.
 - [Air Hockey Arcade .glb (v0.9) FREE Low Poly](https://sketchfab.com/3d-models/air-hockey-arcade-glb-v09-free-low-poly-1034b318b6724a34b92bdb88acf41cb7) by [LordSamueliSolo](https://sketchfab.com/LadyLionStudios), CC BY 4.0. Backdrop panel removed.
+- [AK74M Assault Rifle](https://sketchfab.com/3d-models/ak74m-assault-rifle-8eea0d04d81b4476bb36bf7e6cfc389c) by [creationwasteland](https://sketchfab.com/creationwasteland), CC BY 4.0. Used for the Drover 39.
+- [Bullpup Rifle](https://sketchfab.com/3d-models/bullpup-rifle-227e8ab28dde4c9e82e2c93e8d5b6705) by [DJMaesen](https://sketchfab.com/bumstrum), CC BY 4.0. Used for the Whimbrel B3.
+- [HK MP5 (9mm submachine gun)](https://sketchfab.com/3d-models/hk-mp5-9mm-submachine-gun-c503d96157614fb78b5953d49e643b78) by [quick_loop](https://sketchfab.com/so_O), CC BY 4.0. Used for the Thrush 9. Maker's marks painted out.
+- [Modular P90 Tactical](https://sketchfab.com/3d-models/modular-p90-tactical-080897fc0366455884b1a916684313fe) by [doomsentinel](https://sketchfab.com/doomsentinel), CC BY 4.0. Used for the Lapwing 50. Some attachments removed, maker's marks painted out.
+- [Machine Pistol MAC-11](https://sketchfab.com/3d-models/machine-pistol-mac-11-59b6839f305f44c5a9bc5c2762e7be93) by [kutejnikov](https://sketchfab.com/kutejnikov), CC BY 4.0. Used for the Sprat 32. Maker's marks painted out.
+- [Remington 870 Police Magnum 12 Gauge Shotgun](https://sketchfab.com/3d-models/remington-870-police-magnum-12-gauge-shotgun-eea11de7e9d24b6683962b8388c319eb) by [8sianDude](https://sketchfab.com/haoliu95), CC BY 4.0. Used for the Gannet 12. Maker's marks painted out.
+- [Renelli M4 (J.Wck CH2) Brand-Friendly version](https://sketchfab.com/3d-models/renelli-m4-jwck-ch2-brand-friendly-version-7e472e24152246708cac8b6f1613c7a8) by [8sianDude](https://sketchfab.com/haoliu95), CC BY 4.0. Used for the Culvert S4. Maker's marks painted out.
+- [sawnoff animated](https://sketchfab.com/3d-models/sawnoff-animated-806f8327bed34fc3b0e3911d01f0566d) by [DJMaesen](https://sketchfab.com/bumstrum), CC BY 4.0. Used for the Twin Rook. Its own arms removed.
+- [LMG](https://sketchfab.com/3d-models/lmg-8c24d7374ea64bdab1c30f49c69d5ed8) by [DJMaesen](https://sketchfab.com/bumstrum), CC BY 4.0. Used for the Breakwater 100.
+- [SVD (Dragunov sniper rifle)](https://sketchfab.com/3d-models/svd-dragunov-sniper-rifle-2ac78fb5a0eb40f5a02a5b0a9f566abf) by [LeroyCake](https://sketchfab.com/leroycake), CC BY 4.0. Used for the Fenlark D10. Maker's marks painted out.
+- [Desert Eagle](https://sketchfab.com/3d-models/desert-eagle-cabde59f5cf24effaf80536e35d04e95) by [ELIZION](https://sketchfab.com/ELIZION), CC BY 4.0. Used for the Anvil 50. Maker's marks painted out.
+- [High Caliber Revolver](https://sketchfab.com/3d-models/high-caliber-revolver-038416d7fb2649e2833d5989b47885db) by [Comrade1280](https://sketchfab.com/comrade1280), CC BY 4.0. Used for the Corbel 44. Maker's marks painted out. One of its cartridges, enlarged, is the 40 mm grenade.
+- [RPG 7 ( Free Model )](https://sketchfab.com/3d-models/rpg-7-free-model-99c0af8a1803490a86edc48cd3bfc700) by [javadbayat](https://sketchfab.com/javadbayat), CC BY 4.0. Used for the Marrow 85. Markings painted out.
+- [Yugoslavia M79 rocket launcher](https://sketchfab.com/3d-models/yugoslavia-m79-rocket-launcher-26dac487d1044a3a82c55d7152b23040) by [Gewehrschutze](https://sketchfab.com/Gewehrschutze), CC BY 4.0. Used for the Gantry 90.
+- [Game Ready PBR Grenade Launcher GL-06](https://sketchfab.com/3d-models/game-ready-pbr-grenade-launcher-gl-06-c06031637904402c85179bfce8b73e28) by [Leo_Newman](https://sketchfab.com/Leo_Newman), CC BY 4.0. Used for the Mallow 40. Maker's marks painted out.
+- [M32-Grenade laucher](https://sketchfab.com/3d-models/m32-grenade-laucher-f7dea83e9f114de99f2e964572f8d7d7) by [hpedrors](https://sketchfab.com/hpedrors), CC BY 4.0. Used for the Hopper 6.
 
 ## 3D models from Poly Haven (CC0)
 
-- [Bolt Action Rifle 7.62](https://polyhaven.com/a/bolt_action_rifle_7_62) by Mateusz Sadek, CC0. Used for the Longcoat 762.
+- [Bolt Action Rifle 7.62](https://polyhaven.com/a/bolt_action_rifle_7_62) by Mateusz Sadek, CC0. Used for the Longcoat 762 and for ejected rifle cases.
 - [Service Pistol](https://polyhaven.com/a/service_pistol) by Mateusz Sadek, CC0. Used for the Stave P-9.
 - [Barrel_01](https://polyhaven.com/a/Barrel_01) by Jorge Camacho, CC0.
 - [Barrel 02](https://polyhaven.com/a/Barrel_02) by Jorge Camacho, CC0.
@@ -114,7 +130,7 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 
 ## Gunshots (CC0)
 
-- [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, CC0. Field recordings of real firearms: AR-15 (Harrow KR-6), Mosin Nagant (Longcoat 762), Walther PPQ (Stave P-9), with low end from a Tikka T3 and a 1911. Bullet cracks are from the AR-15, Tikka and 1917 recordings. Cut, aligned, equalised and compressed.
+- [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, CC0. Field recordings of real firearms: AR-15 (Harrow KR-6), AK-47 (Drover 39), Savage 10 in .300 Blackout (Whimbrel B3), Carl Gustav M45 (Thrush 9), PPSh (Lapwing 50), Mossberg (Gannet 12, Hopper 6), Benelli Nova (Culvert S4), 1917 rifle (Breakwater 100), SKS (Fenlark D10), Mosin Nagant (Longcoat 762, Gantry 90), Walther PPQ (Stave P-9), Marlin 336 (Anvil 50), Smith & Wesson 642 (Corbel 44), Bersa (Sprat 32), Winchester Model 12 (Twin Rook, Mallow 40) and Tikka T3 (Marrow 85), with low end from several of these, an Arisaka and a 1911. Bullet cracks are from the AR-15, Tikka and 1917 recordings. Cut, aligned, equalised and compressed.
 
 ## Other sounds and effect sprites from OpenGameArt (CC0)
 
@@ -129,6 +145,7 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Handgun Reload Sound Effect](https://opengameart.org/content/handgun-reload-sound-effect) by zer0_sol, CC0.
 - [Factory ambiance](https://opengameart.org/content/factory-ambiance) by yd, CC0.
 - [Equipment Clicks II](https://opengameart.org/content/equipment-clicks-ii) by LFA, CC0.
+- [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) by rubberduck, CC0. Ricochet whines and the body of explosions.
 - [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck, CC0.
 - [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) by rubberduck, CC0.
 - [42 Snow and Gravel Footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) by Corsica_S, CC0.
@@ -145,6 +162,10 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [SFX - Circuit breaker](https://opengameart.org/content/sfx-circuit-breaker) by CleytonKauffman, CC0.
 - [Light Switch Turn On And Off SFX](https://opengameart.org/content/light-switch-turn-on-and-off-sfx-0) by FunnyDude, CC0.
 - [Breathing Tired](https://opengameart.org/content/breathing-tired) by mikeask, CC0.
+
+## Rocket motors (NASA)
+
+- [SpaceX CLPS IM-2 launch, pad microphones 1 and 2](https://images.nasa.gov/details/KSC-20250226-AU-ILW01-0002-SpaceX_CLPS_IM-2_Live_Launch_Coverage_PadMic-1_PadMic-2), credit NASA/Isaac Watson. A real rocket recorded at the launch pad, cut down for the motor of the Marrow 85 and Gantry 90. NASA says its media is generally [not subject to copyright in the United States](https://www.nasa.gov/nasa-brand-center/images-and-media/) and asks to be named as the source. Its guidelines describe educational, informational and personal use, so check them again before selling the game. NASA does not endorse this game.
 
 ## Room acoustics (CC BY 4.0)
 

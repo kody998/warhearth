@@ -1,4 +1,4 @@
-// Dev-only: viewmodel contact sheet under plain light. ?w=rifle&f=hip,ads,reload:0.5,bolt:0.3,sprint&cam=side
+// Dev-only: viewmodel contact sheet under plain light. f=ak@hip shows another gun in that cell. ?w=rifle&f=hip,ads,reload:0.5,bolt:0.3,sprint&cam=side
 import * as THREE from 'three/webgpu';
 import { createRenderer } from '../src/client/gfx/renderer';
 import { Assets } from '../src/client/gfx/assets';
@@ -26,7 +26,7 @@ r.toneMapping = THREE.ACESFilmicToneMapping;
 r.toneMappingExposure = 1.0;
 const A = new Assets(r, 4);
 const lay = facesOf(buildMap());
-setBaked(await Baked.load('/assets/light/', lay.width, lay.height));
+setBaked(await Baked.load('/assets/light/brennick/', lay.width, lay.height));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x59636b);
 const h = await new HDRLoader().loadAsync('/assets/sky/env.hdr');
@@ -43,16 +43,19 @@ scene.add(cam);
 const vm = new Viewmodel();
 await vm.load(A);
 cam.add(vm.root);
-const id = (q.get('w') || 'rifle') as WeaponId;
-const s = new Soldier(0, 0, 'x', false, id === 'sniper' ? 'marksman' : 'rifleman');
+const first = (q.get('w') || 'rifle') as WeaponId;
+let s = new Soldier(0, 0, 'x', false, [first, first]);
 s.arm();
-s.cur = id === 'pistol' ? 1 : 0;
 const side = q.get('cam');
 r.autoClear = false;
 r.setScissorTest(true);
 let i = 0;
 for (const st of f) {
-  const [n, tt] = st.split(':');
+  const [gun, state] = st.includes('@') ? (st.split('@') as [WeaponId, string]) : [first, st],
+    [n, tt] = state.split(':'),
+    id = gun;
+  s = new Soldier(0, 0, 'x', false, [id, id]);
+  s.arm();
   if (n[0] === 'H') {
     /* H.x.y.z.rx.ry.rz in mm / mrad: hips= */ const v = n.slice(1).split('_').map(Number);
     SPEC[id].hip.p = v.slice(0, 3).map((x) => x / 1000) as never;
@@ -72,6 +75,8 @@ for (const st of f) {
     s.reloadEmpty = n === 'empty';
     s.wdur = s.reloadEmpty ? w.reloadEmpty : w.reload;
     s.wt = +tt * s.wdur;
+    s.slot.ammo = s.reloadEmpty ? 0 : 1;
+    if (w.shells) s.feed = 1;
   }
   if (n === 'bolt') {
     s.wstate = 'bolt';
@@ -94,6 +99,7 @@ for (const st of f) {
       s,
       wt: s.wt,
       ads,
+      push: [0, 0],
       lookX: 0,
       lookY: 0,
       speed: 0,
@@ -110,6 +116,7 @@ for (const st of f) {
       s,
       wt: 0,
       ads: 0,
+      push: [0, 0],
       lookX: 0,
       lookY: 0,
       speed: 0,

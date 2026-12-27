@@ -91,6 +91,112 @@ if (isMainThread) {
       }),
     );
   };
+  /** Turns a gun to face -Z at its real length, origin at the muzzle's height above the lowest point, and cuts named moving parts out of joined meshes. */
+  const standardGun = (items, g, { d, F, buf }) => {
+    const drop = g.drop && new RegExp(g.drop);
+    if (drop) for (let i = items.length - 1; i >= 0; i--) if (drop.test(items[i][0])) items.splice(i, 1);
+    if (g.only) {
+      const at = items.findIndex(([n]) => new RegExp(g.only).test(n));
+      items.splice(0, items.length, items[at]);
+    }
+    const unit = (v) => v.map((x) => x / Math.hypot(...v)),
+      cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+      f = unit(g.fwd),
+      r = unit(cross(f, g.up || [0, 1, 0])),
+      u = cross(r, f);
+    const each = (fn) => items.forEach(([n, m]) => m.listPrimitives().forEach((p) => fn(p, n)));
+    each((p) =>
+      F.transformPrimitive(p, [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, 0, 0, 0, 1]),
+    );
+    const box = (ps) => {
+      const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+      for (const p of ps) {
+        const a = p.getAttribute('POSITION'),
+          ix = p.getIndices().getArray();
+        for (const i of ix)
+          a.getElement(i, []).forEach((v, k) => ((b[k] = Math.min(b[k], v)), (b[k + 3] = Math.max(b[k + 3], v))));
+      }
+      return b;
+    };
+    const all = items.flatMap(([, m]) => m.listPrimitives()),
+      big = [...all].sort((a, b) => b.getIndices().getCount() - a.getIndices().getCount())[0],
+      bb = box([big]),
+      ab = g.by === 'body' ? bb : box(all),
+      k = g.len / (ab[5] - ab[2]),
+      o = [(bb[0] + bb[3]) / 2 - (g.x || 0) / k, ab[1], ab[2]];
+    each((p) => F.transformPrimitive(p, [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, -o[0] * k, -o[1] * k, -o[2] * k, 1]));
+    for (const [n, dx, dy, dz] of g.move || [])
+      each(
+        (p, name) =>
+          new RegExp(n).test(name) && F.transformPrimitive(p, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, dx, dy, dz, 1]),
+      );
+    if (!g.cut) return;
+    const got = Object.fromEntries(Object.keys(g.cut).map((n) => [n, []]));
+    each((p) => {
+      const pos = p.getAttribute('POSITION'),
+        idx = p.getIndices().getArray(),
+        par = Int32Array.from({ length: pos.getCount() }, (_, i) => i),
+        find = (i) => {
+          while (par[i] !== i) i = par[i] = par[par[i]];
+          return i;
+        },
+        at = new Map();
+      for (let i = 0; i < par.length; i++) {
+        const key = pos
+          .getElement(i, [])
+          .map((v) => Math.round(v * 20000))
+          .join();
+        if (at.has(key)) par[find(i)] = find(at.get(key));
+        else at.set(key, i);
+      }
+      for (let i = 0; i < idx.length; i += 3) {
+        par[find(idx[i])] = find(idx[i + 1]);
+        par[find(idx[i + 1])] = find(idx[i + 2]);
+      }
+      const bx = new Map();
+      for (const i of idx) {
+        const h = find(i),
+          q = pos.getElement(i, []),
+          b = bx.get(h) || bx.set(h, [...q, ...q]).get(h);
+        for (let a = 0; a < 3; a++) ((b[a] = Math.min(b[a], q[a])), (b[a + 3] = Math.max(b[a + 3], q[a])));
+      }
+      const owner = new Map();
+      for (const [h, b] of bx)
+        for (const [n, boxes] of Object.entries(g.cut))
+          if (
+            boxes.some(
+              (c) => b[0] >= c[0] && b[3] <= c[1] && b[1] >= c[2] && b[4] <= c[3] && b[2] >= c[4] && b[5] <= c[5],
+            )
+          )
+            owner.set(h, n);
+      const split = {};
+      for (let i = 0; i < idx.length; i += 3)
+        (split[owner.get(find(idx[i])) || ''] ||= []).push(idx[i], idx[i + 1], idx[i + 2]);
+      for (const [n, ix] of Object.entries(split)) {
+        if (!n) continue;
+        const q = p
+          .clone()
+          .setIndices(d.createAccessor().setType('SCALAR').setArray(new Uint32Array(ix)).setBuffer(buf));
+        for (const s of q.listSemantics()) q.setAttribute(s, q.getAttribute(s).clone());
+        F.compactPrimitive(q);
+        got[n].push(q);
+      }
+      p.setIndices(
+        d
+          .createAccessor()
+          .setType('SCALAR')
+          .setArray(new Uint32Array(split[''] || []))
+          .setBuffer(buf),
+      );
+    });
+    for (const [, m] of items) m.listPrimitives().forEach((p) => p.getIndices().getCount() || m.removePrimitive(p));
+    for (const [n, ps] of Object.entries(got)) {
+      if (!ps.length) throw new Error('nothing cut for ' + n);
+      const m = d.createMesh();
+      ps.forEach((p) => m.addPrimitive(p));
+      items.push(['cut:' + n, m]);
+    }
+  };
   const model = async (name, outFile) => {
     const c = MODELS[name];
     const d = await io.read(path.join(SRC, c.src));
@@ -98,31 +204,30 @@ if (isMainThread) {
     const scene = r.getDefaultScene() || r.listScenes()[0];
     for (const m of r.listMaterials()) {
       if (c.opaque && !(c.blend || []).includes(m.getName())) m.setAlphaMode('OPAQUE');
+      if (c.tint?.[m.getName()]) m.setBaseColorFactor([...c.tint[m.getName()], 1]);
       if (!m.getOcclusionTexture() && c.src.startsWith('polyhaven') && m.getMetallicRoughnessTexture())
         m.setOcclusionTexture(m.getMetallicRoughnessTexture());
     }
+    // Painted-over layers go in first: the older specular/gloss materials are converted from them.
+    for (const key of ['patch', 'patchNormal', 'patchRough'])
+      for (const [name, file] of Object.entries(c[key] || {})) {
+        const m = r.listMaterials().find((x) => x.getName() === name),
+          sg = m.getExtension('KHR_materials_pbrSpecularGlossiness'),
+          t =
+            key === 'patch'
+              ? sg?.getDiffuseTexture() || m.getBaseColorTexture()
+              : key === 'patchNormal'
+                ? m.getNormalTexture()
+                : sg?.getSpecularGlossinessTexture() || m.getMetallicRoughnessTexture();
+        if (!t) continue; // that gun has no such layer
+        t.setImage(
+          await sharp(path.join(root, 'tools/patches', file))
+            .png()
+            .toBuffer(),
+        ).setMimeType('image/png');
+      }
     if (r.listExtensionsUsed().some((e) => e.extensionName === 'KHR_materials_pbrSpecularGlossiness'))
       await d.transform(F.metalRough());
-    for (const [m, file] of Object.entries(c.patch || {}))
-      r.listMaterials()
-        .find((x) => x.getName() === m)
-        .getBaseColorTexture()
-        .setImage(
-          await sharp(path.join(root, 'tools/patches', file))
-            .png()
-            .toBuffer(),
-        )
-        .setMimeType('image/png');
-    for (const [m, file] of Object.entries(c.patchNormal || {}))
-      r.listMaterials()
-        .find((x) => x.getName() === m)
-        .getNormalTexture()
-        .setImage(
-          await sharp(path.join(root, 'tools/patches', file))
-            .png()
-            .toBuffer(),
-        )
-        .setMimeType('image/png');
     for (const a of c.skinned ? [] : r.listAnimations()) a.dispose();
     if (!c.skinned) {
       // Bake world matrices, then regroup geometry into the named output nodes.
@@ -144,6 +249,7 @@ if (isMainThread) {
         });
         items.push([n.getName(), mm]);
       }
+      if (c.gun) standardGun(items, c.gun, { d, F, buf });
       let groups = c.pieces || c.parts || { [name]: '.' };
       const nodes = {};
       if (c.split) {

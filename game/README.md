@@ -58,9 +58,38 @@ Enemy and team-mate skill are set separately on the deploy screen: Recruit, Regu
 
 ## Weapons
 
-- **Harrow KR-6**: full-auto carbine, 1.6x prism sight, kills in five body hits inside 35 m (0.30 s), four with one to the head.
-- **Longcoat 762**: bolt-action sniper rifle, 5.5x scope. One hit to the chest or head. Bullets drop and take time to arrive.
-- **Stave P-9**: sidearm, faster to draw than either rifle is to reload.
+Nineteen: ten you carry in your hands, nine that ride on your hip or back. Pick one of each on the deploy screen. All handle differently, and heavier ones make you slower to start, stop and turn.
+
+| Main weapon | |
+|---|---|
+| Harrow KR-6 | All-round carbine, 1.6x sight. Five body hits inside 35 m, 0.30 s |
+| Drover 39 | Hits harder, climbs harder, goes through more wall |
+| Whimbrel B3 | Suppressed three-round burst. Does not show you on the radar |
+| Thrush 9 | Submachine gun. Fastest up close |
+| Lapwing 50 | Fifty rounds, very light |
+| Gannet 12 | Pump shotgun. One shell in a room |
+| Culvert S4 | Semi-automatic shotgun |
+| Breakwater 100 | Belt-fed machine gun. Chews through walls |
+| Fenlark D10 | Semi-automatic marksman rifle |
+| Longcoat 762 | Bolt-action sniper rifle. One hit to the chest or head |
+
+| Second weapon | |
+|---|---|
+| Stave P-9 | Sidearm, quick to draw |
+| Anvil 50 | Heavy pistol |
+| Corbel 44 | Five-shot revolver |
+| Sprat 32 | Machine pistol |
+| Twin Rook | Sawn-off double barrel |
+| Mallow 40 | Grenade launcher. Bursts on contact once it has flown 6 m |
+| Hopper 6 | Six-shot grenade launcher. Its grenades bounce, then go off |
+| Marrow 85 | Rocket launcher |
+| Gantry 90 | Rocket launcher that bores through one breakable wall and bursts behind it |
+
+### Walls and ricochets
+
+- Bullets glance off hard surfaces at a shallow angle. Metal and concrete do it most. A bounced round can still kill, and the kill feed says so.
+- Brick panels, plaster, timber and boards on every map can be shot through. Keep shooting and pieces fall out until there is a hole to see, shoot and climb through. Rockets and grenades open one at once.
+- Walls are repaired at the start of each round and match. Bots see and shoot through the holes too.
 
 ## How it is put together
 
@@ -71,7 +100,7 @@ Enemy and team-mate skill are set separately on the deploy screen: Recruit, Regu
 
 ```sh
 npm test                 # simulation, bots, controller output, settings
-npm run bake -- corrow 64   # re-bake one map's light after changing it (map, samples per texel; 5 to 13 minutes on 4 cores)
+npm run bake -- corrow 64   # re-bake one map's light after changing it, breakable walls aside (map, samples per texel; 5 to 13 minutes on 4 cores)
 ```
 
 `tools/clip.cjs` records footage offline, one exact frame at a time, with its sound mixed separately. `tools/scout.ts` searches seeded matches for stretches worth recording.

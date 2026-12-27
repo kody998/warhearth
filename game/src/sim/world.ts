@@ -20,14 +20,21 @@ import {
 } from './math';
 import { Collision, solidsOf } from './collision';
 import type { MapData } from './map';
-import { WEAPONS, damageAt, type WeaponId } from './weapons';
+import { WEAPONS, damageAt, wallDamage, type WeaponDef, type WeaponId } from './weapons';
+import { Broken, cellAt, cellOf, GIVE, wallsOf } from './walls';
 import { BTN, type Cmd, type MatchOptions, type Phase, type SimEvent, type Surface, type Team } from './types';
 import { Soldier, RADIUS, STAND, CROUCH } from './soldier';
 import { makeRules, work, type Rules } from './modes';
 export const TICK = 1 / 120;
-const GRAV = 15.5,
-  JUMP = 5.35;
-export const SPEED = { walk: 4.7, sprint: 7.0, crouch: 2.5, slide: 9.4 };
+/** A loaded soldier leaves the ground with a shove and comes down harder than they went up. */
+const RISE = 18.5,
+  FALL = 26,
+  JUMP = 5.75,
+  /** Landing speed that starts to hurt: a drop of a little over four metres. */
+  HARD = 14.9;
+export const SPEED = { walk: 4.7, sprint: 7.0, crouch: 2.5, slide: 9.3 };
+/** How briskly a kit lets its owner start, stop and turn: 1 for a carbine, two thirds for a machine gun or a rocket tube. */
+export const nimble = (moveMul: number) => clamp(1.06 - (1 - moveMul) * 2.6, 0.66, 1.08);
 const PEN: Record<Surface, number> = {
   wood: 1,
   cloth: 1.6,
@@ -37,6 +44,22 @@ const PEN: Record<Surface, number> = {
   dirt: 0.3,
   flesh: 1,
 };
+/** Steepest strike, as the sine of the angle off the surface, at which a round still skips away instead of digging in. */
+const SKIP: Partial<Record<Surface, number>> = { metal: 0.85, concrete: 0.62, brick: 0.6, dirt: 0.22, wood: 0.24 };
+/** A rocket or grenade in flight. */
+export interface Round {
+  id: number;
+  who: number;
+  w: WeaponId;
+  p: V3;
+  v: V3;
+  age: number;
+  gone: number;
+  /** Set once it has knocked into something too early, or is inside a wall: seconds until it goes off. */
+  fuse: number;
+  /** Where a rocket is hunting towards, sideways and up. */
+  hunt: [number, number];
+}
 interface Bullet {
   id: number;
   who: number;
@@ -49,6 +72,8 @@ interface Bullet {
   pens: number;
   wall: boolean;
   first: boolean;
+  /** Times it has come off a wall. */
+  skips: number;
   hit: Set<number>;
 }
 export class World {
@@ -57,6 +82,10 @@ export class World {
   soldiers: Soldier[] = [];
   events: SimEvent[] = [];
   bullets: Bullet[] = [];
+  rounds: Round[] = [];
+  /** Breakable walls that have taken damage, by index. */
+  broken = new Map<number, Broken>();
+  private worn = new Map<number, { dir: V3; hard: number }>();
   score: [number, number] = [0, 0];
   phase: Phase = 'warmup';
   phaseEnd = 0;
@@ -116,6 +145,8 @@ export class World {
     r.round++;
     if ((r.round - 1) % Math.max(1, this.opt.scoreLimit - 1) === 0) r.flip = !r.flip;
     this.bullets.length = 0;
+    this.rounds.length = 0;
+    this.mend();
     this.phase = 'warmup';
     for (const s of this.soldiers) s.alive = false;
     for (const s of this.soldiers) this.spawn(s);
@@ -146,16 +177,195 @@ export class World {
   }
   /** The charge going off. Walls take most of it. */
   blast(p: V3, by: Soldier) {
-    this.emit({ type: 'boom', p: { ...p } });
+    this.emit({ type: 'boom', p: { ...p }, n: v3(0, 1, 0), r: 13, weapon: null, id: 0 });
     const c = add(p, v3(0, 0.6, 0));
+    this.shake(c, 13, 260, by, null, -1);
+    this.bite(c, 5.5);
+  }
+  /** Blast damage to everyone in reach, by how much of them the walls leave exposed. */
+  private shake(c: V3, r: number, max: number, by: Soldier, w: WeaponId | null, skip: number) {
     for (const s of this.soldiers) {
-      if (!s.alive) continue;
-      const t = add(s.pos, v3(0, 1, 0)),
-        d = dist(c, t);
-      if (d > 13) continue;
-      const dmg = 260 * (1 - d / 13) * (this.col.blocked(c, t) ? 0.3 : 1);
-      if (dmg > 5) this.hurt(s, this.foe(by, s) ? by : s, dmg, 'torso', t, norm(sub(t, c)), 'blast', false);
+      if (!s.alive || s.id === skip) continue;
+      const foe = this.foe(by, s);
+      // Your own side is only ever in danger from the charge.
+      if (w && !foe && s !== by) continue;
+      const t = add(s.pos, v3(0, s.height * 0.55, 0)),
+        d = Math.max(0, dist(c, t) - 0.35);
+      if (d > r) continue;
+      let open = 0;
+      for (const h of [0.2, 0.55, 0.9]) if (!this.col.blocked(c, add(s.pos, v3(0, s.height * h, 0)))) open++;
+      const dmg = max * (1 - d / r) * (0.25 + open * 0.25) * (w && s === by ? 0.55 : 1);
+      if (dmg < 4) continue;
+      const dir = norm(add(sub(t, c), v3(0, 0.3, 0)));
+      if (w && s.grounded) {
+        const k = 5.5 * (1 - d / r);
+        s.vel.x += dir.x * k;
+        s.vel.z += dir.z * k;
+      }
+      this.hurt(s, foe ? by : s, dmg, 'torso', t, dir, w ?? 'blast', false);
     }
+  }
+  /** Tears cells out of every breakable wall near a blast. */
+  private bite(c: V3, r: number) {
+    for (const w of wallsOf(this.map)) {
+      if (dist(c, w.c) > r + Math.hypot(w.len, w.high) / 2) continue;
+      for (let k = 0; k < w.nx * w.ny; k++) {
+        const q = cellAt(w, k),
+          d = dist(c, q) * (0.88 + this.rng.next() * 0.24);
+        if (d < r) this.wear(w.id, k, 1500 * (1 - d / r), norm(sub(q, c)), 1);
+      }
+    }
+  }
+  /** Damages one cell of a wall. It comes out at the end of the tick, when nothing is mid-flight. */
+  private wear(wall: number, cell: number, dmg: number, dir: V3, hard: number) {
+    let b = this.broken.get(wall);
+    if (!b) this.broken.set(wall, (b = new Broken(wallsOf(this.map)[wall])));
+    if (b.gone[cell]) return;
+    b.hp[cell] -= dmg;
+    if (b.hp[cell] <= 0) this.worn.set(wall, { dir, hard });
+  }
+  private settle() {
+    if (!this.worn.size) return;
+    for (const [id, { dir, hard }] of this.worn) {
+      const b = this.broken.get(id)!,
+        cells = b.settle();
+      if (!cells.length) continue;
+      this.col.rebuild(b.wall, b.gone);
+      this.emit({ type: 'break', wall: id, cells, dir, hard });
+    }
+    this.worn.clear();
+    this.col.refresh();
+  }
+  /** Puts every wall back up. */
+  mend() {
+    if (!this.broken.size) return;
+    for (const b of this.broken.values()) if (b.left < b.gone.length) this.col.rebuild(b.wall, null);
+    this.broken.clear();
+    this.worn.clear();
+    this.col.refresh();
+    this.emit({ type: 'mend' });
+  }
+  /** Sends a rocket or grenade on its way. */
+  private launch(s: Soldier, w: WeaponDef, o: V3, d: V3) {
+    const def = w.round!,
+      right = norm(cross(d, v3(0, 1, 0))),
+      // It leaves the tube beside the head, and meets the line of sight further out.
+      from = add(mad(o, d, 0.35), add(mul(right, 0.09), v3(0, -0.07, 0))),
+      wall = this.col.cast(o, d, 60),
+      aim = norm(sub(mad(o, d, Math.max(6, wall ? wall.t : 60)), from));
+    const r: Round = {
+      id: this.bid++,
+      who: s.id,
+      w: w.id,
+      p: this.col.blocked(o, from) ? { ...o } : from,
+      v: mul(aim, def.speed),
+      age: 0,
+      gone: 0,
+      fuse: def.hop !== undefined ? def.fuse! : Infinity,
+      hunt: [0, 0],
+    };
+    this.rounds.push(r);
+    this.emit({ type: 'launch', id: r.id, who: s.id, weapon: w.id, p: { ...r.p }, v: { ...r.v } });
+  }
+  private burstAt(r: Round, n: V3, struck = -1) {
+    const def = WEAPONS[r.w].round!,
+      c = mad(r.p, n, 0.12);
+    this.emit({ type: 'boom', p: c, n, r: def.radius, weapon: r.w, id: r.id });
+    this.shake(c, def.radius, def.dmg, this.soldiers[r.who], r.w, struck);
+    this.bite(c, def.bite);
+    return false;
+  }
+  /** Moves one round a tick. False once it has gone off. */
+  private soar(r: Round): boolean {
+    const w = WEAPONS[r.w],
+      def = w.round!,
+      by = this.soldiers[r.who];
+    r.age += TICK;
+    r.fuse -= TICK;
+    if (r.fuse <= 0 || r.age > 7 || r.p.y < -6) return this.burstAt(r, v3(0, 1, 0));
+    let sp = len(r.v);
+    if (sp < 0.05) return true;
+    let d = mul(r.v, 1 / sp);
+    if (def.push) {
+      if (r.age > 0.04) sp = Math.min(def.top, sp + def.push * TICK);
+      if (def.wobble) {
+        for (const i of [0, 1])
+          r.hunt[i] = clamp(r.hunt[i] + (this.rng.next() - 0.5) * 34 * TICK, -1, 1) * (1 - 2.2 * TICK);
+        const right = norm(cross(d, v3(0, 1, 0))),
+          up = cross(right, d),
+          k = (def.wobble * TICK * Math.PI) / 18;
+        d = norm(add(d, add(mul(right, r.hunt[0] * k), mul(up, r.hunt[1] * k))));
+      }
+      r.v = mul(d, sp);
+    }
+    r.v.y -= def.fall * TICK;
+    let left = TICK;
+    for (let guard = 0; left > 1e-6 && guard < 4; guard++) {
+      sp = len(r.v);
+      if (sp < 0.05) return true;
+      d = mul(r.v, 1 / sp);
+      const max = sp * left,
+        wall = this.col.cast(r.p, d, max + 0.04, false);
+      let t = wall ? Math.max(0, wall.t - 0.04) : max,
+        who: Soldier | null = null,
+        part: 'head' | 'torso' | 'limb' = 'torso';
+      const seg = mul(d, Math.max(t, 1e-3));
+      let bt = 2;
+      for (const o of this.soldiers) {
+        if (!o.alive || !this.foe(o, by) || dist(o.pos, r.p) > 3 + max) continue;
+        for (const h of o.hitboxes()) {
+          const k = segCapsule(r.p, seg, h.a, h.b, h.r + 0.1);
+          if (k >= 0 && k < bt) {
+            bt = k;
+            who = o;
+            part = h.part;
+          }
+        }
+      }
+      if (who) t *= bt;
+      r.p = mad(r.p, d, t);
+      r.gone += t;
+      left -= t / sp;
+      const armed = r.gone >= def.arm;
+      if (who) {
+        this.hurt(who, by, armed ? def.direct : 60, part, { ...r.p }, d, r.w, false);
+        if (armed) return this.burstAt(r, mul(d, -1), who.id);
+        r.v = add(mul(d, -sp * 0.15), v3(0, 1, 0));
+        r.fuse = Math.min(r.fuse, 0.9);
+        continue;
+      }
+      if (!wall) return true;
+      if (r.fuse < 0.05) return true;
+      if (def.bore && wall.wall >= 0 && r.fuse === Infinity && armed) {
+        // Straight through: a small hole on the way in, and the charge goes off just past it.
+        const W = wallsOf(this.map)[wall.wall];
+        for (let k = 0; k < W.nx * W.ny; k++) if (dist(cellAt(W, k), wall.p) < 0.55) this.wear(W.id, k, 9999, d, 1);
+        this.wear(W.id, cellOf(W, wall.p), 9999, d, 1);
+        this.emit({
+          type: 'impact',
+          pos: wall.p,
+          normal: wall.n,
+          dir: d,
+          surface: wall.surface,
+          weapon: r.w,
+          exit: false,
+          wall: true,
+        });
+        r.p = mad(wall.p, d, W.thick / Math.max(0.3, Math.abs(dot(d, wall.n))) + 0.1);
+        r.fuse = 1.4 / sp;
+        continue;
+      }
+      if (def.hop === undefined && armed) return this.burstAt(r, wall.n);
+      // Skips off the world, losing more of its drive into the surface than along it.
+      const into = dot(r.v, wall.n),
+        hop = def.hop ?? 0.3;
+      if (r.fuse === Infinity) r.fuse = 0.9;
+      r.v = mul(mad(r.v, wall.n, -into * (1 + hop)), into < -1.5 ? 0.82 : 0.985);
+      if (into < -1.2)
+        this.emit({ type: 'bounce', id: r.id, p: { ...r.p }, n: wall.n, speed: -into, surface: wall.surface });
+      if (wall.n.y > 0.7 && Math.abs(into) < 0.6) r.v.y = 0;
+    }
+    return true;
   }
   emit(e: SimEvent) {
     this.events.push(e);
@@ -237,6 +447,7 @@ export class World {
     s.use = 0;
     s.useKind = null;
     s.stagger = 0;
+    s.jolt = 0;
     s.order = null;
     this.gear(s);
     this.syncBody(s, STAND);
@@ -284,6 +495,8 @@ export class World {
     }
     this.separate();
     for (let i = this.bullets.length - 1; i >= 0; i--) if (!this.fly(this.bullets[i])) this.bullets.splice(i, 1);
+    for (let i = this.rounds.length - 1; i >= 0; i--) if (!this.soar(this.rounds[i])) this.rounds.splice(i, 1);
+    this.settle();
   }
 
   // ---------------------------------------------------------------- movement
@@ -372,27 +585,63 @@ export class World {
       w.moveMul *
       lerp(1, w.adsMoveMul, s.ads);
     if (!s.sprinting && mz < -0.2) sp *= 0.86;
-    sp *= 1 - 0.34 * s.stagger;
+    sp *= (1 - 0.34 * s.stagger) * (1 - 0.42 * s.jolt);
+    s.jolt = Math.max(0, s.jolt - dt * 2.1);
+    const brisk = nimble(w.moveMul);
     if (s.sliding > 0 && s.grounded) {
       s.sliding -= dt;
-      const k = Math.exp(-1.45 * dt);
-      s.vel.x = s.vel.x * k + wx * 2.2 * dt;
-      s.vel.z = s.vel.z * k + wz * 2.2 * dt;
+      // Boots and hip dragging: the longer it goes on the harder it bites.
+      const v = Math.hypot(s.vel.x, s.vel.z) || 1,
+        k = Math.max(0, 1 - ((5.6 + 8 * (1 - s.sliding / 0.78)) * dt) / v);
+      s.vel.x = s.vel.x * k + wx * 1.8 * dt;
+      s.vel.z = s.vel.z * k + wz * 1.8 * dt;
       if (Math.hypot(s.vel.x, s.vel.z) < 3) s.sliding = 0;
     } else {
       s.sliding = Math.min(s.sliding, 0);
-      const tx = wx * sp,
-        tz = wz * sp,
-        dx = tx - s.vel.x,
-        dz = tz - s.vel.z,
-        dl = Math.hypot(dx, dz),
-        acc = (s.grounded ? (l > 0.05 ? 62 : 48) : 13) * dt;
-      if (dl > acc) {
-        s.vel.x += (dx / dl) * acc;
-        s.vel.z += (dz / dl) * acc;
+      const wl = Math.hypot(wx, wz);
+      if (!s.grounded) {
+        // In the air there is nothing to push against: a jump goes where it was aimed, with a little steering.
+        const dx = wx * sp - s.vel.x,
+          dz = wz * sp - s.vel.z,
+          dl = Math.hypot(dx, dz),
+          acc = (wl > 0.05 ? 5.5 : 0.6) * dt;
+        if (dl > acc) {
+          s.vel.x += (dx / dl) * acc;
+          s.vel.z += (dz / dl) * acc;
+        }
       } else {
-        s.vel.x = tx;
-        s.vel.z = tz;
+        // The first stride is immediate. Getting from a walk to a full run takes a few more, and so does pulling up
+        // from one. Speed across the way you want to go is stamped out by the feet, so turning never skates.
+        let gx = wx,
+          gz = wz;
+        // Brushing a wall, they push along it and not into it.
+        if (s.brushT > 0) {
+          s.brushT--;
+          for (const n of s.brush) {
+            const q = gx * n.x + gz * n.z;
+            if (q < 0) {
+              gx -= n.x * q;
+              gz -= n.z * q;
+            }
+          }
+        }
+        const gl = Math.hypot(gx, gz),
+          go = wl > 0.05 && gl > 0.02,
+          ux = go ? gx / gl : hs > 0.01 ? s.vel.x / hs : 0,
+          uz = go ? gz / gl : hs > 0.01 ? s.vel.z / hs : 0,
+          want = go ? gl * sp : 0,
+          run = SPEED.walk * 0.98 * w.moveMul;
+        let on = s.vel.x * ux + s.vel.z * uz,
+          ox = s.vel.x - ux * on,
+          oz = s.vel.z - uz * on;
+        const rate = want > on ? (on < 0 ? 52 : on < run ? 60 : 15) : on > run * 1.04 ? 25 : 47;
+        on = approach(on, want, rate * brisk * dt);
+        const off = Math.hypot(ox, oz),
+          left = off > 0 ? Math.max(0, off - 44 * brisk * dt) / off : 0;
+        ox *= left;
+        oz *= left;
+        s.vel.x = ux * on + ox;
+        s.vel.z = uz * on + oz;
       }
     }
     if (s.jumpBuf > 0 && !frozen) {
@@ -407,7 +656,8 @@ export class World {
       if (s.coyote > 0) {
         s.jumpBuf = 0;
         s.coyote = 0;
-        s.vel.y = JUMP;
+        // Straight back up off a landing there is no spring left in the legs.
+        s.vel.y = JUMP * (1 - 0.4 * s.jolt);
         s.grounded = false;
         s.sliding = 0;
         this.emit({ type: 'jump', who: s.id });
@@ -420,7 +670,7 @@ export class World {
         return;
       }
     }
-    s.vel.y = s.grounded && s.vel.y <= 0 ? -1.2 : Math.max(-28, s.vel.y - GRAV * dt);
+    s.vel.y = s.grounded && s.vel.y <= 0 ? -1.2 : Math.max(-36, s.vel.y - (s.vel.y > 0 ? RISE : FALL) * dt);
     this.syncBody(s, s.height);
     const was = s.grounded,
       vy = s.vel.y,
@@ -454,7 +704,10 @@ export class World {
     } else {
       if (!was && s.airTime > 0.16) {
         this.emit({ type: 'land', who: s.id, speed: -vy, surface: this.under(s) });
-        if (vy < -11.5) this.hurt(s, s, (-vy - 11.5) * 14, 'limb', s.pos, v3(0, -1, 0), 'melee', false);
+        s.jolt = Math.max(s.jolt, clamp((-vy - 2.5) / 9, 0.15, 1));
+        s.vel.x *= 1 - 0.32 * s.jolt;
+        s.vel.z *= 1 - 0.32 * s.jolt;
+        if (vy < -HARD) this.hurt(s, s, (-vy - HARD) * 10.8, 'limb', s.pos, v3(0, -1, 0), 'melee', false);
       }
       s.airTime = 0;
     }
@@ -465,6 +718,9 @@ export class World {
         const l = Math.hypot(n.x, n.z) || 1,
           q = (s.vel.x * n.x + s.vel.z * n.z) / l;
         if (q < 0) {
+          if (s.brushT < 6) s.brush.length = 0;
+          if (s.brush.length < 2) s.brush.push({ x: n.x / l, z: n.z / l });
+          s.brushT = 6;
           s.vel.x -= (n.x / l) * q;
           s.vel.z -= (n.z / l) * q;
           if (s.sliding > 0 && q < -3) s.sliding = 0;
@@ -515,7 +771,7 @@ export class World {
       this.col.blocked(add(v3(s.pos.x, 0, s.pos.z), v3(0, top.p.y + 0.6, 0)), add(to, v3(0, 0.6, 0)))
     )
       return null;
-    return { from: { ...s.pos }, to, t: 0, dur: 0.2 + rise * 0.15 };
+    return { from: { ...s.pos }, to, t: 0, dur: 0.22 + rise * 0.19 };
   }
   private separate() {
     const L = this.soldiers;
@@ -587,6 +843,7 @@ export class World {
       if (hit(BTN.SECONDARY)) to = 1;
       if (to >= 0 && to !== s.cur && s.slots[to].id !== s.slots[s.cur].id) {
         s.next = to;
+        s.volley = 0;
         s.wstate = 'lower';
         s.wt = 0;
         s.wdur = w.lower;
@@ -599,6 +856,7 @@ export class World {
       s.wdur = 0.55;
       s.meleeCd = 0.75;
       s.shots = 0;
+      s.volley = 0;
       this.melee(s);
     }
     if (s.wstate !== 'ready' && s.wt >= s.wdur) {
@@ -610,11 +868,27 @@ export class World {
         s.wdur = s.def.raise;
         return;
       }
-      if (s.wstate === 'reload') s.needBolt = false;
+      if (s.wstate === 'reload' && w.shells) {
+        const k = s.slot;
+        if (s.feed === 1) {
+          k.ammo++;
+          k.reserve--;
+        }
+        if (s.feed < 2) {
+          const more = k.ammo < w.mag && k.reserve > 0 && !(s.fireBuf > 0 && k.ammo > 0);
+          s.feed = more ? 1 : 2;
+          s.wt = 0;
+          s.wdur = w.shells[more ? 1 : 2];
+          this.emit({ type: 'shell', who: s.id, n: k.ammo + (more ? 1 : 0), time: s.wdur, last: !more });
+          return;
+        }
+        // An empty chamber still has to be racked.
+        s.needBolt = w.bolt && s.reloadEmpty;
+      } else if (s.wstate === 'reload') s.needBolt = false;
       if (s.wstate === 'bolt') s.needBolt = false;
       s.wstate = 'ready';
     }
-    if (s.wstate === 'reload' && !s.reloadFed && s.wt >= s.wdur * 0.68) {
+    if (s.wstate === 'reload' && !w.shells && !s.reloadFed && s.wt >= s.wdur * 0.68) {
       const k = s.slot,
         n = Math.min(w.mag - k.ammo, k.reserve);
       k.ammo += n;
@@ -638,20 +912,26 @@ export class World {
         s.wstate = 'reload';
         s.wt = 0;
         s.reloadEmpty = k.ammo === 0;
-        s.wdur = s.reloadEmpty ? w.reloadEmpty : w.reload;
+        s.wdur = w.shells ? w.shells[0] : s.reloadEmpty ? w.reloadEmpty : w.reload;
         s.reloadFed = false;
+        s.feed = 0;
+        s.volley = 0;
         this.emit({ type: 'reload', who: s.id, empty: s.reloadEmpty, time: s.wdur });
         return;
       }
-      const want = w.auto ? pull : s.fireBuf > 0;
+      const want = w.auto ? pull || s.volley > 0 : s.fireBuf > 0;
       if (want && s.sprintT <= 0.02) {
         if (k.ammo <= 0) {
           if (hit(BTN.FIRE)) this.emit({ type: 'dry', who: s.id });
           s.fireBuf = 0;
         } else if (this.time >= s.nextShot && !s.needBolt) this.fire(s);
       }
-    } else if (s.wstate === 'reload' && hit(BTN.FIRE) && k.ammo > 0 && s.wt < s.wdur * 0.5) {
+    } else if (s.wstate === 'reload' && hit(BTN.FIRE) && k.ammo > 0 && (w.shells ? s.feed < 2 : s.wt < s.wdur * 0.5)) {
       s.wstate = 'ready';
+      if (w.shells) {
+        s.needBolt = w.bolt && s.reloadEmpty;
+        s.nextShot = Math.max(s.nextShot, this.time + 0.12);
+      }
     }
   }
   private fire(s: Soldier) {
@@ -660,6 +940,10 @@ export class World {
     s.fireBuf = 0;
     k.ammo--;
     s.nextShot = Math.max(s.nextShot + 60 / w.rpm, this.time + 60 / w.rpm - TICK);
+    if (w.burst) {
+      s.volley = k.ammo > 0 ? (s.volley > 0 ? s.volley : w.burst[0]) - 1 : 0;
+      if (!s.volley) s.nextShot = this.time + w.burst[1];
+    }
     s.lastShot = this.time;
     s.protect = 0;
     s.shotsFired++;
@@ -678,21 +962,33 @@ export class World {
       d = norm(add(fwd, add(mul(right, Math.cos(a) * r), mul(up, Math.sin(a) * r)))),
       o = s.eye();
     this.emit({ type: 'shot', who: s.id, weapon: w.id, origin: o, dir: d, last: k.ammo === 0 });
-    const blt: Bullet = {
-      id: this.bid++,
-      who: s.id,
-      w: w.id,
-      p: o,
-      v: mul(d, w.velocity),
-      dist: 0,
-      dmg: 1,
-      life: 0.6,
-      pens: 0,
-      wall: false,
-      first: true,
-      hit: new Set(),
-    };
-    if (this.fly(blt)) this.bullets.push(blt);
+    if (w.round) this.launch(s, w, o, d);
+    else
+      for (let i = 0, n = w.pellets ? w.pellets[0] : 1; i < n; i++) {
+        let q = d;
+        if (w.pellets) {
+          // One down the middle, the rest in an even ring with a little luck in it.
+          const c = i ? ((w.pellets[1] * Math.PI) / 180) * (0.35 + 0.65 * Math.sqrt(this.rng.next())) : 0,
+            g = ((i + this.rng.next() * 0.8) / (n - 1)) * 6.283;
+          q = norm(add(d, add(mul(right, Math.cos(g) * c), mul(up, Math.sin(g) * c))));
+        }
+        const blt: Bullet = {
+          id: this.bid++,
+          who: s.id,
+          w: w.id,
+          p: o,
+          v: mul(q, w.velocity),
+          dist: 0,
+          dmg: 1,
+          life: 0.6,
+          pens: 0,
+          wall: false,
+          first: true,
+          skips: 0,
+          hit: new Set(),
+        };
+        if (this.fly(blt)) this.bullets.push(blt);
+      }
     const bias = w.recoil.bias[s.shots % w.recoil.bias.length],
       soft = lerp(1.25, 1, s.ads) * (1 - s.crouch * 0.18),
       first = s.shots === 0 && w.auto ? 1.25 : 1;
@@ -760,7 +1056,7 @@ export class World {
       if (who) {
         const mult = part === 'head' ? w.head : part === 'limb' ? w.limb : 1;
         b.hit.add(who.id);
-        this.hurt(who, this.soldiers[b.who], damageAt(w, b.dist) * mult * b.dmg, part, to, d, b.w, b.wall);
+        this.hurt(who, this.soldiers[b.who], damageAt(w, b.dist) * mult * b.dmg, part, to, d, b.w, b.wall, b.skips > 0);
         this.emit({ type: 'impact', pos: to, normal: mul(d, -1), dir: d, surface: 'flesh', weapon: b.w, exit: false });
         b.dmg *= 0.55;
         if (++b.pens > 2 || w.pen < 0.2) return stop();
@@ -768,10 +1064,47 @@ export class World {
         continue;
       }
       if (!wall) return (b.life > 0 && b.p.y > -2) || stop();
-      this.emit({ type: 'impact', pos: to, normal: wall.n, dir: d, surface: wall.surface, weapon: b.w, exit: false });
-      const max2 = w.pen * PEN[wall.surface];
+      const soft = wall.wall >= 0 ? wallsOf(this.map)[wall.wall] : null;
+      this.emit({
+        type: 'impact',
+        pos: to,
+        normal: wall.n,
+        dir: d,
+        surface: wall.surface,
+        weapon: b.w,
+        exit: false,
+        ...(soft ? { wall: true } : {}),
+      });
+      if (soft) this.wear(soft.id, cellOf(soft, to), wallDamage(w) * b.dmg, d, 0);
+      const max2 = w.pen * (soft ? GIVE[soft.kind] * (soft.kind === 'brick' ? PEN.brick : 1) : PEN[wall.surface]);
       const depth = b.pens < 3 ? this.col.exitDepth(wall.collider, to, d, max2) : -1;
-      if (depth < 0) return stop();
+      if (depth < 0) {
+        const into = -dot(d, wall.n),
+          skip = SKIP[wall.surface] ?? 0;
+        // A round already buried in something meets the far face from inside; it goes no further.
+        if (b.skips > 1 || into <= 0 || into > skip || !wall.collider.containsPoint(mad(to, wall.n, -0.01)))
+          return stop();
+        // Skips off, flatter than it came in, and never quite true.
+        const j = () => (this.rng.next() - 0.5) * 0.07,
+          flat = norm(add(mad(d, wall.n, into * (1.55 + this.rng.next() * 0.3)), v3(j(), j(), j()))),
+          lift = 0.03 - dot(flat, wall.n),
+          away = lift > 0 ? norm(mad(flat, wall.n, lift)) : flat;
+        this.emit({
+          type: 'ricochet',
+          who: b.who,
+          pos: to,
+          normal: wall.n,
+          dir: away,
+          surface: wall.surface,
+          weapon: b.w,
+        });
+        b.skips++;
+        b.dmg *= 0.82 - (0.32 * into) / skip;
+        b.v = mul(away, sp * 0.72);
+        b.p = mad(to, wall.n, 0.015);
+        b.life = Math.max(b.life, 0.25);
+        continue;
+      }
       const out = mad(to, d, depth + 0.012);
       this.emit({ type: 'impact', pos: out, normal: d, dir: d, surface: wall.surface, weapon: b.w, exit: true });
       b.p = mad(out, d, 0.01);
@@ -812,16 +1145,18 @@ export class World {
     dir: V3,
     weapon: WeaponId | 'melee' | 'blast',
     wall: boolean,
+    bounce = false,
   ) {
     if (!s.alive || this.phase === 'over' || (this.time < s.protect && by !== s)) return;
     if (by !== s)
       dmg =
         this.rules.damage(dmg, part, weapon) *
-        (this.opt.hard ? (weapon === 'rifle' || weapon === 'pistol' ? 2.4 : 1.7) : 1);
+        (this.opt.hard ? (weapon === 'melee' || weapon === 'blast' ? 1.7 : WEAPONS[weapon].hard) : 1);
+    const gun = weapon === 'melee' || weapon === 'blast' ? null : WEAPONS[weapon];
     s.stagger = Math.min(1, s.stagger + dmg / (part === 'limb' ? 30 : 42));
     // Every round shoves whoever it lands on.
     if (by !== s && s.grounded && s.sliding <= 0) {
-      const push = Math.min(2.2, 0.35 + dmg / 32);
+      const push = Math.min(2.2, 0.35 / (gun?.pellets?.[0] ?? 1) + dmg / 32);
       s.vel.x += dir.x * push;
       s.vel.z += dir.z * push;
     }
@@ -829,7 +1164,10 @@ export class World {
     s.lastHurt = this.time;
     s.lastHurtBy = by.id;
     s.hurtDir = { ...dir };
-    if (by !== s) by.shotsHit++;
+    if (by !== s && !(gun?.pellets && by.lastHitShot === by.shotsFired)) {
+      by.shotsHit++;
+      by.lastHitShot = by.shotsFired;
+    }
     const dead = s.health <= 0;
     this.emit({ type: 'hit', who: s.id, by: by.id, part, dmg, pos, dir, killed: dead, weapon });
     if (!dead) return;
@@ -855,6 +1193,7 @@ export class World {
       head: part === 'head',
       dist: dist(s.pos, by.pos),
       wall,
+      bounce,
       dir,
     });
   }

@@ -159,12 +159,20 @@ export class Hud {
     this.hurts.push({ e, dir, t: 0 });
     if (this.hurts.length > 5) this.hurts.shift()!.e.remove();
   }
-  kill(w: World, who: Soldier, by: Soldier, weapon: WeaponId | 'melee' | 'blast', head: boolean, my: Soldier) {
+  kill(
+    w: World,
+    who: Soldier,
+    by: Soldier,
+    weapon: WeaponId | 'melee' | 'blast',
+    head: boolean,
+    my: Soldier,
+    bounce = false,
+  ) {
     const c = (s: Soldier) => (w.foe(s, my) ? 'foe' : 'ally'),
       e = el(
         'div',
         by === my || who === my ? 'mine' : '',
-        `<span class="${c(by)}">${by === who ? '' : esc(by.name)}</span><em class="${head ? 'hs' : ''}">${by === who ? 'fell' : weapon === 'melee' ? 'strike' : weapon === 'blast' ? 'charge' : WEAPONS[weapon].name + (head ? ' · head' : '')}</em><span class="${c(who)}">${esc(who.name)}</span>`,
+        `<span class="${c(by)}">${by === who ? '' : esc(by.name)}</span><em class="${head ? 'hs' : ''}">${by === who ? 'fell' : weapon === 'melee' ? 'strike' : weapon === 'blast' ? 'charge' : WEAPONS[weapon].name + (bounce ? ' · off the wall' : head ? ' · head' : '')}</em><span class="${c(who)}">${esc(who.name)}</span>`,
       );
     this.q.feed.append(e);
     this.feedL.push({ e, t: 0 });
@@ -266,7 +274,7 @@ export class Hud {
       (h.children[0] as HTMLElement).style.width = me.health + '%';
       h.className = 'hp' + (me.health < 40 ? ' low' : '');
     });
-    this.set('n', me.team + me.loadout, () => {
+    this.set('n', String(me.team), () => {
       q.vital.children[0].textContent = FACTIONS[me.team].name;
     });
     // Crosshair gap is the real cone of fire, projected through the current lens.

@@ -1,5 +1,5 @@
 import { type V3, v3 } from './math';
-import { type WeaponId, type LoadoutId, WEAPONS, LOADOUTS } from './weapons';
+import { type WeaponId, type Kit, WEAPONS } from './weapons';
 import type { Cmd, Team, HitPart } from './types';
 import type { Order } from './modes';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -47,6 +47,12 @@ export class Soldier {
   needBolt = false;
   reloadEmpty = false;
   reloadFed = false;
+  /** Loading shells one at a time: 0 reaching for the first, 1 feeding them in, 2 closing up. */
+  feed = 0;
+  /** Rounds of a burst still to come. */
+  volley = 0;
+  /** The last shot that landed, so a load of pellets counts as one hit. */
+  lastHitShot = -1;
   ads = 0;
   sprintT = 0;
   nextShot = 0;
@@ -82,6 +88,11 @@ export class Soldier {
   useKind: 'plant' | 'defuse' | null = null;
   /** How badly the last hits have broken this soldier's stride, fading in about a third of a second. */
   stagger = 0;
+  /** How much of a landing the legs are still soaking up. */
+  jolt = 0;
+  /** Walls being brushed against, and for how many more ticks that counts. */
+  brush: { x: number; z: number }[] = [];
+  brushT = 0;
   order: Order | null = null;
   cmd: Cmd = { mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0 };
   prevButtons = 0;
@@ -92,7 +103,7 @@ export class Soldier {
     public team: Team,
     public name: string,
     public isBot: boolean,
-    public loadout: LoadoutId,
+    public loadout: Kit,
   ) {}
   get slot() {
     return this.slots[this.cur];
@@ -104,8 +115,7 @@ export class Soldier {
     return STAND + (CROUCH - STAND) * this.crouch;
   }
   arm(ids?: [WeaponId, WeaponId], ammo?: [number, number][]) {
-    const l = LOADOUTS[this.loadout],
-      own = ids || [l.primary, l.secondary];
+    const own = ids || this.loadout;
     this.slots = own.map((id, i) => ({
       id,
       ammo: ammo ? ammo[i][0] : WEAPONS[id].mag,
@@ -117,6 +127,8 @@ export class Soldier {
     this.wdur = WEAPONS[own[0]].raise;
     this.wt = 0;
     this.needBolt = false;
+    this.volley = 0;
+    this.feed = 0;
   }
   eye(): V3 {
     return { x: this.pos.x, y: this.pos.y + this.height - EYE_DROP, z: this.pos.z };

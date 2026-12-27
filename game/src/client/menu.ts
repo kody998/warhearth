@@ -20,7 +20,7 @@ import { FACTIONS } from '../sim/match';
 import { MAPS, buildMap, type MapId } from '../sim/map';
 import { MODES, modeOf, type ModeId } from '../sim/modes';
 import type { Soldier } from '../sim/soldier';
-import { WEAPONS, LOADOUTS } from '../sim/weapons';
+import { PRIMARIES, SECONDARIES, WEAPONS, type WeaponId } from '../sim/weapons';
 import type { World } from '../sim/world';
 import CREDITS from '../../CREDITS.md?raw';
 const SKILL_NOTES = [
@@ -205,7 +205,28 @@ export class Menu {
       g.append(x);
       return g;
     };
-    const wp = (l: 'rifleman' | 'marksman') => WEAPONS[LOADOUTS[l].primary];
+    const arm = (title: string, list: WeaponId[], slot: 0 | 1) => {
+      const say = el('p', 'note'),
+        tell = () => {
+          const d = WEAPONS[s.loadout[slot]];
+          say.textContent = `${d.name}: ${d.blurb}`;
+        },
+        g = grp(
+          title,
+          this.choice(
+            list.map((w) => [w, WEAPONS[w].name, WEAPONS[w].kind] as [WeaponId, string, string]),
+            () => s.loadout[slot],
+            (v) => {
+              s.loadout[slot] = v;
+              tell();
+            },
+          ),
+          3,
+        );
+      tell();
+      g.append(say);
+      return g;
+    };
     a.append(
       grp(
         'Map',
@@ -241,22 +262,7 @@ export class Menu {
         ),
       ),
     );
-    if (!mode.armed)
-      a.append(
-        grp(
-          'Loadout',
-          this.choice(
-            [
-              ['rifleman', wp('rifleman').name, wp('rifleman').blurb],
-              ['marksman', wp('marksman').name, wp('marksman').blurb],
-            ],
-            () => s.loadout,
-            (v) => {
-              s.loadout = v as Settings['loadout'];
-            },
-          ),
-        ),
-      );
+    if (!mode.armed) a.append(arm('Primary', PRIMARIES, 0), arm('Secondary', SECONDARIES, 1));
     const skills = (get: () => number, set: (v: number) => void) =>
       this.choice(
         SKILLS.map((k, i) => [i, k.name] as [number, string]),

@@ -72,6 +72,7 @@ const RECIPE: Record<
   paper: { m: 2.5, bevel: 0, ns: 0.8, tint: [1.05, 1, 0.92] },
 };
 import { buildDressing, lampGlass } from './dressing';
+import { Breaks, type Slot } from './breaks';
 export interface Level {
   group: THREE.Group;
   sun: THREE.DirectionalLight;
@@ -83,6 +84,7 @@ export interface Level {
   domeRot: number;
   /** 1 on a map in full colour, 0 on a drab one. */
   vivid: number;
+  breaks: Breaks;
   /** Takes everything of this map off the scene and the graphics card. Shared textures and models stay loaded. */
   dispose(): void;
 }
@@ -263,7 +265,8 @@ export async function buildLevel(
       m.matrixAutoUpdate = false;
       m.updateMatrix();
     });
-  const nz = (p: N, s: number): N => texture(noise, p.mul(s));
+  const nz = (p: N, s: number): N => texture(noise, p.mul(s)),
+    slots: (Slot | undefined)[] = [];
   mats.forEach((mat, mi) => {
     const r = RECIPE[mat],
       t = sets[mi];
@@ -327,6 +330,7 @@ export async function buildLevel(
         m.roughnessNode = (m.roughnessNode as N).mul(mix(float(1), float(0.72), (attribute('paint', 'vec4') as N).a));
       const mesh = new THREE.Mesh(geo(list, lm, coat), m);
       mesh.name = `map:${mat}${lm ? '' : ':trim'}`;
+      list.forEach((fi, k) => (slots[fi] = { mesh, k, coat }));
       statics(mesh);
       group.add(mesh);
     }
@@ -584,6 +588,7 @@ export async function buildLevel(
   (sun.shadow as N).shadowNode = sunShadow.mul(shadowNode(dyn, dyn.shadow));
   scene.add(sun, sun.target);
   dyn.updateMatrixWorld();
+  const breaks = new Breaks(map, faces, slots, edges, { width, height }, group, statics, sun);
   const dispose = () => {
     scene.remove(group, sun, sun.target);
     group.traverse((o) => {
@@ -607,6 +612,7 @@ export async function buildLevel(
     sunShadow,
     domeRot,
     vivid: map.sea === undefined ? 0 : 1,
+    breaks,
     dispose,
   };
 }

@@ -1,4 +1,6 @@
-import type { WeaponId } from '../sim/weapons';
+import { WEAPONS, type WeaponId } from '../sim/weapons';
+import { ARSENAL } from './gfx/arsenal';
+import type { Play } from './gfx/plays';
 import type { Settings } from './settings';
 interface Pulse {
   at: number;
@@ -7,6 +9,38 @@ interface Pulse {
   weak: number;
   fall: number;
 }
+/** Clicks felt while reloading, by how the gun loads: share of the reload, heavy motor, light motor. A minus sign marks those that only happen from empty. */
+const RELOAD_FEEL: Record<Play['kind'], [number, number, number][]> = {
+  mag: [
+    [0.2, 0.1, 0.4],
+    [0.5, 0.36, 0.5],
+    [-0.72, 0.45, 0.65],
+  ],
+  shells: [[0.55, 0.2, 0.4]],
+  break: [
+    [0.18, 0.2, 0.45],
+    [0.6, 0.2, 0.35],
+    [0.86, 0.5, 0.6],
+  ],
+  belt: [
+    [0.14, 0.2, 0.45],
+    [0.45, 0.4, 0.45],
+    [0.6, 0.12, 0.35],
+    [0.74, 0.5, 0.6],
+    [-0.9, 0.45, 0.6],
+  ],
+  wheel: [
+    [0.14, 0.15, 0.45],
+    [0.28, 0.2, 0.3],
+    [0.58, 0.25, 0.4],
+    [0.84, 0.45, 0.6],
+  ],
+  tube: [
+    [0.45, 0.15, 0.3],
+    [0.66, 0.55, 0.5],
+    [0.86, 0.3, 0.5],
+  ],
+};
 /** Mixes overlapping rumble pulses into one signal and streams it to the pad's motors. Low-frequency motor = strong, high = weak. */
 export class Haptics {
   private list: Pulse[] = [];
@@ -25,12 +59,24 @@ export class Haptics {
     if (this.list.length > 40) this.list.shift();
   }
   shot(w: WeaponId) {
-    if (w === 'sniper') {
+    const d = WEAPONS[w];
+    if (w === 'sniper' || d.cls === 'shotgun' || w === 'sawn') {
       this.pulse(1, 1, 90, 0, 0.4);
-      this.pulse(0.65, 0.2, 260, 70);
-    } else if (w === 'pistol') {
-      this.pulse(0.7, 0.75, 70);
-    } else this.pulse(0.62, 0.7, 64, 0, 0.7);
+      this.pulse(w === 'auto12' ? 0.45 : 0.65, 0.2, w === 'auto12' ? 170 : 260, 70);
+    } else if (d.hold === 'shoulder') {
+      // The tube lights, shoves, and the motor pulls away.
+      this.pulse(1, 0.8, 130, 0, 0.5);
+      this.pulse(0.55, 0.65, 420, 90);
+    } else if (d.round) {
+      this.pulse(0.95, 0.35, 110, 0, 0.5);
+      this.pulse(0.3, 0, 160, 80);
+    } else if (w === 'magnum' || w === 'revolver' || w === 'dmr') {
+      this.pulse(0.95, 0.9, 90, 0, 0.6);
+      this.pulse(0.35, 0.1, 130, 60);
+    } else if (w === 'pistol') this.pulse(0.7, 0.75, 70);
+    else if (d.cls === 'smg' || w === 'mpistol') this.pulse(0.48, 0.66, 52, 0, 0.8);
+    else if (w === 'lmg' || w === 'ak') this.pulse(0.8, 0.7, 72, 0, 0.7);
+    else this.pulse(0.62, 0.7, 64, 0, 0.7);
   }
   /** Mechanical clicks that line up with the hands on screen. */
   reload(w: WeaponId, empty: boolean, time: number) {
@@ -44,6 +90,9 @@ export class Haptics {
       c(0.12, 0.1, 0.35);
       c(empty ? 0.49 : 0.59, 0.32, 0.5, 42);
       if (empty) c(0.62, 0.4, 0.6, 45);
+    } else if (w !== 'sniper') {
+      for (const [u, a, b] of RELOAD_FEEL[ARSENAL[w as keyof typeof ARSENAL].play!.kind])
+        if (u > 0 || empty) c(Math.abs(u), a, b, 40);
     } else {
       c(0.12, 0.12, 0.4);
       c(0.18, 0.2, 0.3);
@@ -79,6 +128,15 @@ export class Haptics {
   blast(k: number) {
     this.pulse(k, k, 260, 0, 0.5);
     this.pulse(0.7 * k, 0.2 * k, 900, 160);
+  }
+  /** Walls coming apart near by. */
+  crumble(k: number) {
+    this.pulse(0.5 * k, 0.45 * k, 140, 20);
+  }
+  /** Working the forend. */
+  rack() {
+    this.pulse(0.3, 0.45, 40, 120);
+    this.pulse(0.38, 0.5, 44, 330);
   }
   work() {
     this.pulse(0.12, 0.4, 32);
@@ -168,6 +226,13 @@ export class Haptics {
   }
 }
 export type TriggerFeel = 'off' | 'rifle' | 'rifleFire' | 'pistol' | 'sniper' | 'aim' | 'aimHeavy' | 'empty';
+/** Resistance of the right trigger for a gun: light and rattling, a crisp break, or a long heavy pull. */
+export function pull(w: WeaponId, firing: boolean): TriggerFeel {
+  const d = WEAPONS[w];
+  if (d.auto && !d.round) return firing ? 'rifleFire' : 'rifle';
+  if (d.scoped || d.round || w === 'sawn' || w === 'pump' || w === 'revolver') return 'sniper';
+  return 'pistol';
+}
 const zones = (from: number, force: number) => {
   let on = 0,
     f = 0;

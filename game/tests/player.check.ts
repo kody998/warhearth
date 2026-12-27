@@ -4,9 +4,9 @@ import { TICK, SPEED, type World } from '../src/sim/world';
 import { BTN, type SimEvent } from '../src/sim/types';
 import type { Soldier } from '../src/sim/soldier';
 import { v3, anglesTo, dirFrom } from '../src/sim/math';
-import { WEAPONS } from '../src/sim/weapons';
+import { WEAPONS, type Kit } from '../src/sim/weapons';
 let m: Match, w: World, me: Soldier, foe: Soldier, ev: SimEvent[];
-const fresh = (loadout: 'rifleman' | 'marksman' = 'rifleman') => {
+const fresh = (loadout: Kit = ['rifle', 'pistol']) => {
   m = new Match({
     seed: 5,
     difficulty: 1,
@@ -53,7 +53,7 @@ describe('movement', () => {
     expect(speed()).toBeLessThan(0.1);
   });
   it('sprints faster forward, never sideways', () => {
-    place(me, -22, 0, 11.5, -Math.PI / 2);
+    place(me, -8, 0, 11.6, -Math.PI / 2);
     me.cmd.yaw = -Math.PI / 2;
     me.cmd.mz = 1;
     me.cmd.buttons = BTN.SPRINT;
@@ -88,6 +88,69 @@ describe('movement', () => {
     expect(top).toBeGreaterThan(0.8);
     expect(top).toBeLessThan(1.05);
     expect(me.grounded).toBe(true);
+  });
+  it('has weight: a run builds up and takes distance to pull out of', () => {
+    place(me, -8, 0, 11.6, -Math.PI / 2);
+    me.cmd.mz = 1;
+    me.cmd.buttons = BTN.SPRINT;
+    tick(0.1);
+    expect(speed()).toBeGreaterThan(SPEED.walk * 0.9);
+    expect(speed()).toBeLessThan(6);
+    tick(0.4);
+    const x = me.pos.x;
+    me.cmd.mz = 0;
+    me.cmd.buttons = 0;
+    tick(0.4);
+    expect(speed()).toBeLessThan(0.1);
+    expect(me.pos.x - x).toBeGreaterThan(0.55);
+    expect(me.pos.x - x).toBeLessThan(1);
+  });
+  it('comes down fast, cannot turn round in the air, and has to find its feet again', () => {
+    place(me, -8, 0, 11.6, -Math.PI / 2);
+    me.cmd.mz = 1;
+    me.cmd.buttons = BTN.SPRINT;
+    tick(0.5);
+    me.cmd.buttons = BTN.SPRINT | BTN.JUMP;
+    tick(0.02);
+    me.cmd.buttons = 0;
+    me.cmd.mz = -1;
+    let air = 0,
+      last = 0;
+    tick(0.8, () => {
+      if (me.grounded) return;
+      air += TICK;
+      last = me.vel.x;
+    });
+    expect(air).toBeGreaterThan(0.45);
+    expect(air).toBeLessThan(0.62);
+    expect(last).toBeGreaterThan(2);
+    // A second jump straight off the landing is a poor one.
+    me.cmd.mz = 0;
+    tick(1);
+    const hop = () => {
+      const y0 = me.pos.y;
+      let top = 0;
+      me.cmd.buttons = BTN.JUMP;
+      tick(0.03, () => (top = Math.max(top, me.pos.y - y0)));
+      me.cmd.buttons = 0;
+      for (let i = 0; i < 120 && !(me.grounded && me.vel.y <= 0); i++)
+        tick(TICK, () => (top = Math.max(top, me.pos.y - y0)));
+      return top;
+    };
+    const first = hop();
+    expect(hop()).toBeLessThan(first * 0.85);
+  });
+  it('carries a machine gun like one', () => {
+    const stop = (kit: Kit) => {
+      fresh(kit);
+      place(me, -8, 0, 11.6, -Math.PI / 2);
+      me.cmd.mz = 1;
+      me.cmd.buttons = BTN.SPRINT;
+      let t = 0;
+      while (speed() < 6 * me.def.moveMul && t < 1) (tick(TICK), (t += TICK));
+      return t;
+    };
+    expect(stop(['lmg', 'pistol'])).toBeGreaterThan(stop(['smg', 'pistol']) * 1.15);
   });
   it('vaults a concrete barrier instead of bumping into it', () => {
     const b = w.map.props.find((p) => p.id === 'barrier' && Math.abs(p.p[0] + 14.4) < 0.01)!;
@@ -183,7 +246,7 @@ describe('gunplay', () => {
     expect(count('shot')).toBe(1);
   });
   it('drops a target with one sniper round to the chest, then has to work the bolt', () => {
-    fresh('marksman');
+    fresh(['sniper', 'pistol']);
     duel(12);
     me.cmd.buttons = BTN.ADS;
     tick(1.2, track);

@@ -31,13 +31,13 @@ const M = new Match({
   difficulty: 1,
   scoreLimit: 9,
   timeLimit: 99,
-  playerLoadout: 'rifleman',
+  playerLoadout: ['rifle', 'pistol'],
   playerTeam: 0,
   teamSize: 1,
   warmup: 1,
 });
 const lay = facesOf(map);
-setBaked(await Baked.load('/assets/light/', lay.width, lay.height));
+setBaked(await Baked.load('/assets/light/brennick/', lay.width, lay.height));
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x59636b);
 const h = await new HDRLoader().loadAsync('/assets/sky/env.hdr');
@@ -59,7 +59,7 @@ r.setScissorTest(true);
 let i = 0;
 for (const st of f) {
   const [n, tt] = st.split(':'),
-    s = new Soldier(3, 0, 'x', true, id === 'sniper' ? 'marksman' : 'rifleman'),
+    s = new Soldier(3, 0, 'x', true, [id, 'pistol']),
     w = WEAPONS[id];
   s.arm();
   s.cur = id === 'pistol' ? 1 : 0;

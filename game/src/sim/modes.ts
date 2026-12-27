@@ -1,7 +1,7 @@
 import { type V3, v3, dist, dist2d, clamp, add } from './math';
 import type { World } from './world';
 import type { Soldier } from './soldier';
-import type { WeaponId } from './weapons';
+import { WEAPONS, type WeaponId } from './weapons';
 import type { HitPart, Team } from './types';
 import { BTN } from './types';
 export type ModeId =
@@ -763,11 +763,32 @@ export class Charge extends Rounds {
   }
 }
 
-const RUNGS: WeaponId[] = ['rifle', 'pistol', 'sniper'];
+/** The order guns come in: strong and easy first, and the awkward ones near the top. */
+const RUNGS: WeaponId[] = [
+  'rifle',
+  'smg',
+  'pump',
+  'ak',
+  'glauncher',
+  'pdw',
+  'dmr',
+  'magnum',
+  'lmg',
+  'drum',
+  'burst',
+  'auto12',
+  'rocket',
+  'mpistol',
+  'sniper',
+  'revolver',
+  'tube',
+  'sawn',
+  'pistol',
+];
 class Ladder extends Rules {
   respawn = 2.4;
   weaponAt(n: number): WeaponId {
-    return RUNGS[n % 3];
+    return RUNGS[n % RUNGS.length];
   }
   kit(s: Soldier) {
     const last = s.tally >= this.limit - 1,
@@ -779,7 +800,12 @@ class Ladder extends Rules {
             [0, 0],
             [0, 0],
           ] as [number, number][])
-        : undefined,
+        : WEAPONS[g].round
+          ? ([
+              [WEAPONS[g].mag, 30],
+              [WEAPONS[g].mag, 30],
+            ] as [number, number][])
+          : undefined,
     };
   }
   onKill(who: Soldier, by: Soldier, wp: WeaponId | 'melee' | 'blast') {

@@ -1,4 +1,6 @@
-import type { WeaponId } from '../sim/weapons';
+import { WEAPONS, type WeaponId } from '../sim/weapons';
+import { ARSENAL } from './gfx/arsenal';
+import type { WallKind } from '../sim/walls';
 import type { Surface } from '../sim/types';
 import type { V3 } from '../sim/math';
 import type { Settings } from './settings';
@@ -7,6 +9,28 @@ export type Track = 'menu' | 'tension' | 'start' | 'win' | 'lose';
 const R = (a: number, b: number) => a + Math.random() * (b - a),
   pick = (n: number) => (Math.random() * n) | 0,
   clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+/** How loud each gun is against a carbine: in your own hands, and heard from outside. */
+const LOUD: Record<WeaponId, [number, number]> = {
+  rifle: [0.66, 1],
+  ak: [0.74, 1.08],
+  burst: [0.42, 0.34],
+  smg: [0.58, 0.82],
+  pdw: [0.54, 0.8],
+  pump: [0.98, 1.25],
+  auto12: [0.88, 1.2],
+  lmg: [0.78, 1.15],
+  dmr: [0.9, 1.25],
+  sniper: [1.14, 1.4],
+  pistol: [0.56, 0.75],
+  magnum: [0.86, 1.05],
+  revolver: [0.84, 1.05],
+  mpistol: [0.54, 0.78],
+  sawn: [1.06, 1.3],
+  glauncher: [0.72, 0.7],
+  drum: [0.68, 0.7],
+  rocket: [1.1, 1.3],
+  tube: [1.12, 1.3],
+};
 interface Play {
   gain?: number;
   rate?: number;
@@ -234,7 +258,8 @@ export class Mixer {
   private takes = new Map<string, number>();
   /** Your own gun: the shot, then its own recorded echo off open ground. Indoors the building answers instead. */
   shot(w: WeaponId, last: boolean, me: V3) {
-    const k = w === 'sniper' ? 1.14 : w === 'pistol' ? 0.56 : 0.66,
+    const k = LOUD[w][0],
+      big = clamp((k - 0.66) / 0.48),
       rate = R(0.99, 1.012);
     this.play(`${w}_close${this.take(w, 4)}`, {
       gain: k,
@@ -252,17 +277,17 @@ export class Mixer {
     const t = this.t() + this.lag,
       dip = this.world.gain;
     dip.cancelScheduledValues(t);
-    dip.setTargetAtTime(w === 'sniper' ? 0.3 : w === 'pistol' ? 0.68 : 0.62, t, 0.004);
-    dip.setTargetAtTime(1, t + (w === 'sniper' ? 0.16 : 0.05), w === 'sniper' ? 0.22 : 0.1);
+    dip.setTargetAtTime(k < 0.5 ? 0.85 : 0.64 - 0.34 * big, t, 0.004);
+    dip.setTargetAtTime(1, t + 0.05 + 0.11 * big, 0.1 + 0.12 * big);
     if (last) this.play('dry', { gain: 0.25, delay: 0.05 });
-    this.duckMusic(w === 'sniper' ? 0.55 : 0.75);
+    this.duckMusic(0.75 - 0.2 * big);
     void me;
   }
   shotAt(w: WeaponId, p: V3, blocked: boolean) {
     const d = this.dist(p),
       delay = Math.min(0.34, d / 343),
       abs = 17000 * Math.exp(-d / 62) * (blocked ? 0.22 : 1) + 350,
-      k = w === 'sniper' ? 1.4 : w === 'pistol' ? 0.75 : 1,
+      k = LOUD[w][1],
       near = 1 / (1 + (d / 11) ** 1.35),
       rate = R(0.985, 1.015);
     if (d < 85)
@@ -291,11 +316,12 @@ export class Mixer {
       hrtf: false,
     });
   }
-  /** Rifle rounds outrun their own noise and arrive as a crack. Pistol rounds only stir the air. */
+  /** Rifle rounds outrun their own noise and arrive as a crack. Slow and suppressed ones only stir the air. */
   bullet(p: V3, w: WeaponId, d: number) {
     if (!this.limit('crack', 0.035)) return;
     const k = clamp(1 - d / 4.5);
-    if (w === 'pistol') this.play('whizz' + pick(3), { at: p, gain: 0.1 + 0.3 * k, rate: R(0.95, 1.08) });
+    if (WEAPONS[w].velocity < 440 || WEAPONS[w].quiet)
+      this.play('whizz' + pick(3), { at: p, gain: 0.1 + 0.3 * k, rate: R(0.95, 1.08) });
     else this.play('crack' + this.take('crack', 6), { at: p, gain: 0.35 + 0.6 * k, rate: R(0.96, 1.05), wet: 0.35 });
   }
   private foley(k: string, u: number, g = 0.6) {
@@ -312,6 +338,10 @@ export class Mixer {
       }
     this.hand = [];
   }
+  /** Cuts off any motor still in the air. */
+  quiet() {
+    for (const id of [...this.air.keys()]) this.land(id);
+  }
   /** Same timeline as the hands in viewmodel.ts. */ reload(w: WeaponId, empty: boolean, time: number) {
     this.stopFoley();
     const f = (k: string, u: number, g?: number) => this.hand.push(this.foley(k, u, g));
@@ -325,6 +355,45 @@ export class Mixer {
       f('pistol_out', 0.12);
       f('pistol_in', 0.82, 0.75);
       if (empty) f('pistol_slide', 1.04, 0.7);
+    } else if (w !== 'sniper') {
+      const A = ARSENAL[w].play!,
+        at = (u: number) => u * time,
+        short = WEAPONS[w].hold === 'short',
+        [out, into] = short ? ['pistol_out', 'pistol_in'] : ['rifle_out', 'rifle_in'];
+      if (A.kind === 'mag') {
+        f('swap1', 0.02, 0.2);
+        f(out, at(0.15));
+        f(into, at(0.445), 0.75);
+        if (empty && A.rack)
+          f(short ? 'pistol_slide' : w === 'smg' || w === 'pdw' ? 'pistol_slide' : 'rifle_bolt', at(0.63), 0.72);
+        else if (empty) f('pistol_slide', at(0.58), 0.7);
+        else f('rifle_tap', at(0.56), 0.42);
+      } else if (A.kind === 'shells') f('swap2', 0.03, 0.25);
+      else if (A.kind === 'break') {
+        const gl = w === 'glauncher';
+        f('break_open', at(0.13), 0.75);
+        f(gl ? 'slug_out' : 'case0', at(0.34), 0.4);
+        f(gl ? 'slug_in' : 'shell_in1', at(0.6), 0.7);
+        if (!gl) f('shell_in2', at(0.635), 0.6);
+        f('break_shut', at(0.8), 0.85);
+      } else if (A.kind === 'belt') {
+        f('lid_open', at(0.1), 0.7);
+        f('rifle_out', at(0.23), 0.6);
+        f('box_in', at(0.5), 0.85);
+        f('belt', at(0.56), 0.55);
+        f('lid_shut', at(0.665), 0.85);
+        f('rifle_bolt', at(0.79), 0.75);
+      } else if (A.kind === 'wheel') {
+        const big = w === 'drum';
+        f('break_open', at(0.12), 0.5);
+        f(big ? 'slug_out' : 'cases', at(0.24), 0.5);
+        for (let i = 0; i < (big ? 3 : 1); i++) f(big ? 'slug_in' : 'shell_in0', at(0.5 + i * 0.1), 0.6);
+        f('wheel_shut', at(0.82), 0.8);
+      } else {
+        f('swap0', 0.05, 0.3);
+        f(w === 'rocket' ? 'rocket_in' : 'tube_in', at(w === 'rocket' ? 0.52 : 0.56), 0.9);
+        f('wheel_shut', at(0.8), 0.6);
+      }
     } else {
       const s = time / 2.7;
       f('sniper_lift', 0.24 * s);
@@ -336,26 +405,34 @@ export class Mixer {
       f('sniper_down', 2.2 * s);
     }
   }
-  bolt() {
+  bolt(pump = false) {
     this.stopFoley();
     const f = (k: string, u: number, g?: number) => this.hand.push(this.foley(k, u, g));
+    if (pump) return void f('rack', 0.06, 1);
     f('sniper_lift', 0.18, 0.6);
     f('sniper_back', 0.33, 0.78);
     f('sniper_fwd', 0.54, 0.8);
     f('sniper_down', 0.7, 0.62);
   }
+  /** One shell going into the magazine, or the last movement of the hands afterwards. */
+  feed(time: number, last: boolean) {
+    this.stopFoley();
+    if (last) this.hand.push(this.foley('swap1', 0.02, 0.2));
+    else this.hand.push(this.foley('shell_in' + this.take('shellin', 3), time * 0.6, 0.8));
+  }
   reloadAt(w: WeaponId, p: V3) {
     const d = this.dist(p);
     if (d > 16) return;
     const g = 0.5 / (1 + d / 4),
-      k = w === 'pistol' ? 'pistol' : w === 'sniper' ? 'sniper' : 'rifle';
+      k = WEAPONS[w].hold === 'short' ? 'pistol' : w === 'sniper' ? 'sniper' : 'rifle';
     this.play(k === 'sniper' ? 'sniper_back' : k + '_out', { at: p, gain: g, delay: 0.3 });
     this.play(k === 'sniper' ? 'sniper_fwd' : k + '_in', { at: p, gain: g, delay: k === 'sniper' ? 0.6 : 0.95 });
   }
-  boltAt(p: V3) {
+  boltAt(p: V3, pump = false) {
     const d = this.dist(p);
     if (d > 20) return;
     const g = 0.5 / (1 + d / 5);
+    if (pump) return void this.play('rack', { at: p, gain: g, delay: 0.06 });
     this.play('sniper_back', { at: p, gain: g, delay: 0.33 });
     this.play('sniper_fwd', { at: p, gain: g, delay: 0.55 });
   }
@@ -408,23 +485,121 @@ export class Mixer {
       hrtf: !mine,
     });
   }
+  /** A round skipping off something hard: the tear of it going away, never two the same in a row. */
+  whine(p: V3, s: Surface) {
+    const d = this.dist(p);
+    if (d > 45 || !this.limit('whine', 0.05)) return;
+    this.play('whine' + this.take('whine', 5), {
+      at: p,
+      gain: (s === 'metal' ? 0.62 : 0.52) / (1 + (d / 9) ** 1.2),
+      rate: R(0.88, 1.14),
+      lp: 15000 * Math.exp(-d / 45),
+      wet: 0.3,
+      delay: d / 343,
+    });
+  }
+  private air = new Map<number, { src: AudioBufferSourceNode; g: GainNode; pan: PannerNode; from: number }>();
+  /** A rocket motor, followed through the air until it hits something. */
+  fly(id: number, motor: boolean, p: V3) {
+    const b = this.buf.get('motor');
+    if (!motor || !b || !this.ready || this.air.size > 5) return;
+    const c = this.ctx,
+      src = c.createBufferSource(),
+      g = c.createGain(),
+      pan = c.createPanner();
+    src.buffer = b;
+    src.loop = true;
+    src.playbackRate.value = R(0.95, 1.05);
+    g.gain.value = 0;
+    pan.panningModel = 'equalpower';
+    pan.rolloffFactor = 0;
+    src.connect(g).connect(pan).connect(this.muffle);
+    src.start(this.t(), R(0, 1));
+    this.air.set(id, { src, g, pan, from: this.dist(p) });
+    this.flying(id, p);
+  }
+  flying(id: number, p: V3) {
+    const a = this.air.get(id);
+    if (!a) return;
+    const r = this.rel(p),
+      d = Math.hypot(r.x, r.y, r.z) || 1,
+      t = this.t(),
+      closing = a.from - d;
+    a.from = d;
+    a.pan.positionX.setTargetAtTime(r.x / d, t, 0.02);
+    a.pan.positionY.setTargetAtTime(r.y / d, t, 0.02);
+    a.pan.positionZ.setTargetAtTime(r.z / d, t, 0.02);
+    a.g.gain.setTargetAtTime(0.9 / (1 + (d / 8) ** 1.25), t, 0.03);
+    // Higher coming at you, lower going away.
+    a.src.playbackRate.setTargetAtTime(clamp(1 + closing * 0.12, 0.8, 1.25), t, 0.06);
+  }
+  land(id: number) {
+    const a = this.air.get(id);
+    if (!a) return;
+    a.g.gain.setTargetAtTime(0, this.t(), 0.015);
+    a.src.stop(this.t() + 0.12);
+    this.air.delete(id);
+  }
+  /** A grenade knocking off a wall or a floor. */
+  clink(p: V3, speed: number, s: Surface) {
+    const d = this.dist(p);
+    if (d > 30 || !this.limit('clink', 0.03)) return;
+    this.play('clink' + this.take('clink', 3), {
+      at: p,
+      gain: (clamp(speed / 14, 0.12, 1) * (s === 'dirt' ? 0.4 : 0.8)) / (1 + (d / 6) ** 1.3),
+      rate: R(0.94, 1.06),
+      wet: 0.15,
+    });
+  }
+  /** Part of a wall giving way. */
+  crumble(p: V3, k: WallKind, n: number) {
+    const d = this.dist(p),
+      m = k === 'brick' ? 'brick' : k === 'plaster' ? 'plaster' : 'wood',
+      big = clamp(n / 8);
+    if (d > 55 || !this.limit('crumble' + m, 0.06)) return;
+    this.play(`fall_${m}${this.take('fall' + m, 3)}`, {
+      at: p,
+      gain: (0.42 + 0.6 * big) / (1 + (d / 9) ** 1.2),
+      rate: R(0.94, 1.06) * (1.08 - 0.16 * big),
+      lp: 15000 * Math.exp(-d / 45),
+      wet: 0.2,
+      delay: d / 343,
+    });
+  }
+  /** One lump landing. */
+  chunk(p: V3, k: 'brick' | 'plaster' | 'wood', v: number) {
+    const d = this.dist(p);
+    if (d > 18 || !this.limit('chunk', 0.045)) return;
+    const s = k === 'wood' ? 'wood' : 'concrete';
+    this.play(`hit_${s}${pick(3)}`, {
+      at: p,
+      gain: (0.16 * clamp(v / 6, 0.2, 1)) / (1 + d / 5),
+      rate: R(0.8, 1.2),
+      lp: 6500,
+      hrtf: false,
+    });
+  }
   // -------------------------------------------------------------- objectives
-  blast(p: V3) {
+  /** `size` is 1 for a demolition charge, about a half for a hand-held round. */
+  blast(p: V3, size = 1) {
     const d = this.dist(p),
       t = this.t(),
       dip = this.world.gain;
-    this.play('blast', {
+    this.play(size < 1 ? 'burst' + this.take('burst', 3) : 'blast', {
       at: d < 6 ? null : p,
-      gain: 1.25 / (1 + d / 34),
+      gain: size < 1 ? (0.75 + 0.5 * size) / (1 + (d / (30 * size + 6)) ** 1.15) : 1.25 / (1 + d / 34),
+      rate: size < 1 ? R(0.96, 1.05) * (1.16 - 0.26 * size) : 1,
+      lp: size < 1 ? 17000 * Math.exp(-d / 60) : 0,
       delay: d / 343,
       bus: 'own',
       wet: 0.25,
       hrtf: false,
     });
     dip.cancelScheduledValues(t);
-    dip.setTargetAtTime(0.12, t + d / 343, 0.01);
-    dip.setTargetAtTime(1, t + d / 343 + 0.5, 0.7);
-    this.duckMusic(0.2);
+    const near = size < 1 ? clamp(1 - d / 26) * size : 1;
+    dip.setTargetAtTime(1 - 0.88 * near, t + d / 343, 0.01);
+    dip.setTargetAtTime(1, t + d / 343 + 0.5 * near, 0.7 * near + 0.05);
+    this.duckMusic(1 - 0.8 * near);
   }
   /** One click of the timer, heard from where it stands. */
   tick(p: V3, hurry: number) {

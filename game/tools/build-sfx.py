@@ -70,23 +70,78 @@ GUN = {
     'pistol': dict(near=[('Walther PPQ/X_39P', t) for t in (1.4068, 6.443, 10.663)], mid=[('1911/A_34P', 1.5424), ('1911/A_34P', 6.6624)],
                    weight=[('1911/A_42P', .9415), ('1911/A_42P', 5.0)], low=[(35, -30), (65, 0), (500, 0), (1500, -6), (6000, -14)], heavy=.9, body=.3,
                    eq=[(35, -24), (65, 2), (120, 6), (240, 4), (450, -1), (800, -1), (1800, 1), (3500, 3), (8000, 3), (16000, 0)], squeeze=(-22, 2.6, .010), land=-17, peak=-8, len=1.5),
+    # The rest of the rack. 'dark' takes the edge off what someone else hears, for a suppressed gun or a launcher.
+    'ak': dict(near=[('AK-47/C_28P', t) for t in (.6110, 3.2570, 6.0200, 9.1560)], mid=[('AK-47/C_31P', .3565), ('AK-47/C_31P', 4.4193)],
+               weight=[('Tikka/W_29P', .5815), ('Tikka/W_29P', 5.66)], low=[(28, -30), (46, 0), (200, 0), (450, -7), (1500, -20), (6000, -40)], heavy=1.15, body=.75,
+               eq=[(28, -24), (46, 2), (85, 6), (180, 5), (400, 0), (800, -1), (1800, 2), (3500, 2), (8000, 1), (16000, -3)], squeeze=(-23, 2.8, .014), land=-15, peak=-10, len=2.0),
+    'burst': dict(near=[('Savage 10 .300 Blackout/T_27P', .9502), ('Savage 10 .300 Blackout/T_27P', 4.9682)], mid=[('Savage 10 .300 Blackout/T_17P', .8612), ('Savage 10 .300 Blackout/T_17P', 4.2542)],
+                  weight=[('1911/A_42P', .9415), ('1911/A_42P', 5.0)], low=[(40, -30), (80, 0), (300, 0), (900, -12), (4000, -30)], heavy=.6, body=.2, dark=True, mech=.3,
+                  eq=[(40, -24), (80, 0), (160, 3), (350, 2), (800, 0), (1800, -3), (3500, -9), (8000, -16), (16000, -26)], squeeze=(-20, 2.4, .010), land=-25, peak=-7, len=1.4),
+    'smg': dict(near=[('Carl Gustav M45/G_31P', t) for t in (.3102, 3.5012, 6.7272)], mid=[('Carl Gustav M45/G_20P', 5.2662), ('Carl Gustav M45/G_20P', 2.2592)],
+                weight=[('1911/A_42P', .9415), ('1911/A_42P', 5.0)], low=[(35, -30), (60, 0), (400, 0), (1500, -8), (6000, -18)], heavy=.75, body=.45,
+                eq=[(35, -24), (60, 1), (110, 5), (220, 4), (450, -1), (800, -1), (1800, 2), (3500, 3), (8000, 2), (16000, -1)], squeeze=(-22, 2.6, .010), land=-17, peak=-8, len=1.5),
+    'pdw': dict(near=[('PPSh/P_30P', t) for t in (.9682, 4.3872, 8.2422, 11.4212)], mid=[('Carl Gustav M45/G_20P', 2.2592), ('Carl Gustav M45/G_20P', 5.2662)],
+                weight=[('Walther PPQ/X_39P', 1.4068), ('Walther PPQ/X_39P', 6.443)], low=[(40, -30), (75, 0), (400, 0), (1500, -8), (6000, -18)], heavy=.7, body=.3,
+                eq=[(40, -24), (75, 0), (130, 5), (260, 3), (500, -2), (900, 0), (2000, 3), (3500, 3), (8000, 1), (16000, -2)], squeeze=(-21, 2.5, .009), land=-18, peak=-8, len=1.4),
+    'mpistol': dict(near=[('Bersa/F_47P', .3302), ('Bersa/F_47P', 4.4002)], mid=[('Bersa/F_41P', .4302), ('Bersa/F_41P', 4.8002)],
+                    weight=[('Walther PPQ/X_39P', 1.4068), ('Walther PPQ/X_39P', 6.443)], low=[(40, -30), (75, 0), (400, 0), (1500, -8), (6000, -18)], heavy=.6, body=.4,
+                    eq=[(40, -24), (70, 1), (130, 5), (260, 3), (500, 0), (900, 1), (1800, 2), (3500, 2), (8000, 1), (16000, -2)], squeeze=(-21, 2.6, .009), land=-18, peak=-8, len=1.4),
+    'pump': dict(near=[('Mossberg/N_30P', 1.6962), ('Mossberg/N_30P', 4.9612)], mid=[('Mossberg/N_26P', 4.5742), ('Mossberg/N_26P', 7.9472)],
+                 weight=[('Tikka/W_29P', .5815), ('Tikka/W_29P', 5.66)], low=[(26, -30), (40, 0), (300, 0), (900, -6), (3000, -14), (10000, -28)], heavy=1.8, body=.8,
+                 eq=[(24, -24), (40, 3), (80, 6), (180, 4), (400, 0), (800, -1), (1800, 1), (3500, 1), (8000, -1), (16000, -5)], squeeze=(-28, 3.3, .026), land=-15, peak=-14, len=2.4),
+    'auto12': dict(near=[('Nova/O_21P', .4312), ('Nova/O_21P', 3.4652)], mid=[('Nova/O_17P', .6932), ('Nova/O_17P', 3.7082)],
+                   weight=[('Tikka/W_29P', .5815), ('Tikka/W_29P', 5.66)], low=[(28, -30), (44, 0), (260, 0), (800, -7), (3000, -16), (10000, -28)], heavy=1.4, body=.8,
+                   eq=[(26, -24), (44, 2), (90, 6), (190, 4), (400, 0), (800, -1), (1800, 1), (3500, 2), (8000, 0), (16000, -4)], squeeze=(-25, 3, .02), land=-16, peak=-12, len=2.0),
+    'sawn': dict(near=[('Model 12/K_22P', .8422), ('Model 12/K_22P', 7.4452)], mid=[('Model 12/K_17P', .9072), ('Model 12/K_17P', 7.0572)],
+                 weight=[('Tikka/W_29P', .5815), ('Tikka/W_29P', 5.66)], low=[(26, -30), (40, 0), (360, 0), (1000, -5), (3000, -12), (10000, -24)], heavy=2.1, body=.7,
+                 eq=[(24, -24), (40, 4), (80, 6), (180, 5), (400, 1), (800, 0), (1800, 0), (3500, 1), (8000, 0), (16000, -4)], squeeze=(-30, 3.6, .03), land=-15, peak=-15, len=2.4),
+    'lmg': dict(near=[('1917/B_24P', 1.3082), ('1917/B_24P', 6.7312)], mid=[('1917/B_16P', .6312), ('1917/B_16P', 5.9992)],
+                weight=[('Tikka/W_29P', .5815), ('Tikka/W_29P', 5.66)], low=[(28, -30), (44, 0), (220, 0), (500, -6), (1500, -18), (6000, -36)], heavy=1.0, body=.95,
+                eq=[(28, -24), (44, 0), (85, 4), (180, 4), (400, 0), (800, 0), (1800, 2), (3500, 3), (8000, 2), (16000, -2)], squeeze=(-24, 2.8, .014), land=-15, peak=-11, len=2.0),
+    'dmr': dict(near=[('SKS/U_14P', t) for t in (3.5772, 6.7552, 10.2102, 13.2912)], mid=[('SKS/U_19P', 2.6275), ('SKS/U_19P', 8.0295)],
+                weight=[('Arisaka/E_25P', .5232), ('Arisaka/E_25P', 4.0302)], low=[(26, -30), (42, 0), (300, 0), (900, -6), (3000, -14), (10000, -28)], heavy=1.5, body=.85,
+                eq=[(26, -24), (42, 1), (85, 5), (180, 4), (400, -1), (800, -1), (1800, 2), (3500, 4), (8000, 3), (16000, 0)], squeeze=(-26, 3.1, .02), land=-15, peak=-13, len=2.6),
+    'magnum': dict(near=[('Marlin 336/I_22P', .7402), ('Marlin 336/I_22P', 7.0032)], mid=[('CD/H_16P', .6062), ('CD/H_16P', 4.1172)],
+                   weight=[('1911/A_42P', .9415), ('1911/A_42P', 5.0)], low=[(30, -30), (55, 0), (500, 0), (1500, -5), (6000, -12)], heavy=1.1, body=.5,
+                   eq=[(30, -24), (50, 2), (95, 6), (200, 4), (420, 0), (800, -1), (1800, 2), (3500, 3), (8000, 2), (16000, -2)], squeeze=(-25, 3, .016), land=-16, peak=-11, len=2.0),
+    'revolver': dict(near=[('Smith & Wesson 642/V_27P', .8052), ('Smith & Wesson 642/V_27P', 6.2182)], mid=[('Smith & Wesson 642/V_22P', .6732), ('Smith & Wesson 642/V_22P', 5.5062)],
+                     weight=[('CD/H_21P', .4642), ('CD/H_21P', 3.0752)], low=[(30, -30), (55, 0), (500, 0), (1500, -5), (6000, -12)], heavy=1.2, body=.4,
+                     eq=[(30, -24), (55, 3), (110, 6), (220, 4), (450, 0), (800, 0), (1800, 2), (3500, 2), (8000, 1), (16000, -2)], squeeze=(-25, 3, .015), land=-16, peak=-11, len=1.9),
+    # A 40 mm round leaves slowly, at low pressure: the bark of a shotgun with nearly all of its top gone.
+    'glauncher': dict(near=[('Model 12/K_22P', .8422), ('Model 12/K_22P', 7.4452)], mid=[('Model 12/K_17P', .9072), ('Model 12/K_17P', 7.0572)],
+                      weight=[('Nova/O_21P', .4312), ('Nova/O_21P', 3.4652)], low=[(30, -30), (55, 0), (260, 0), (700, -10), (3000, -26)], heavy=1.4, body=.3, dark=True, slow=.66, mech=.16,
+                      eq=[(34, -24), (60, 3), (120, 7), (260, 5), (520, 2), (1000, -6), (2200, -14), (5000, -24), (12000, -36)], squeeze=(-20, 2.6, .012), land=-24, peak=-8, len=1.4),
+    'drum': dict(near=[('Mossberg/N_30P', 1.6962), ('Mossberg/N_30P', 4.9612)], mid=[('Mossberg/N_26P', 4.5742), ('Mossberg/N_26P', 7.9472)],
+                 weight=[('Nova/O_21P', .4312), ('Nova/O_21P', 3.4652)], low=[(30, -30), (55, 0), (260, 0), (700, -10), (3000, -26)], heavy=1.2, body=.3, dark=True, slow=.74, mech=.2,
+                 eq=[(34, -24), (60, 2), (120, 6), (260, 5), (520, 3), (1000, -5), (2200, -13), (5000, -23), (12000, -36)], squeeze=(-20, 2.6, .012), land=-24, peak=-8, len=1.4),
+    # Rocket tubes: a big bore open at both ends, then the motor's own roar (added below as 'jet').
+    'rocket': dict(near=[('Tikka/W_29P', .5815), ('Tikka/W_29P', 5.66)], mid=[('Tikka/W_24P', .7754), ('Tikka/W_24P', 5.4004)],
+                   weight=[('Model 12/K_22P', .8422), ('Model 12/K_22P', 7.4452)], low=[(26, -30), (40, 0), (300, 0), (900, -6), (4000, -18)], heavy=1.6, body=.6, slow=.7, jet=.55,
+                   eq=[(24, -24), (40, 3), (80, 5), (180, 4), (400, 1), (800, 1), (1800, 0), (3500, -2), (8000, -5), (16000, -12)], squeeze=(-28, 3.4, .03), land=-14, peak=-14, len=2.4),
+    'tube': dict(near=[('Mosin Nagant/M_21P', 1.0338), ('Mosin Nagant/M_21P', 5.0225)], mid=[('Mosin Nagant/M_26P', 1.1517), ('Mosin Nagant/M_26P', 6.119)],
+                 weight=[('Model 12/K_22P', .8422), ('Model 12/K_22P', 7.4452)], low=[(26, -30), (40, 0), (300, 0), (900, -6), (4000, -18)], heavy=1.8, body=.6, slow=.62, jet=.4,
+                 eq=[(24, -24), (38, 4), (76, 6), (180, 4), (400, 1), (800, 1), (1800, 0), (3500, -1), (8000, -4), (16000, -10)], squeeze=(-30, 3.6, .035), land=-13, peak=-15, len=2.6),
 }
+# A rocket motor at full thrust, from a microphone on a launch pad.
+PAD = load('assets-src/nasa/pad.wav')[:, 0]
 SPLIT = .05
 LAND = [(30, -12), (80, 3), (220, 1), (380, -5), (750, -5), (1500, 0), (3500, 3), (8000, 3), (16000, 0)]  # take the boxiness out of the echo
 raw = {}
 
 
-def take(f, t, d):
+def take(f, t, d, slow=1):
     x = raw.setdefault(f, load(G + f + '.wav'))
     i = start(x, t) - int(.0004 * SR)
     y = x[i:i + int(d * SR)].copy()
+    if slow != 1:
+        y = pitch(y, slow)[:int(d * SR)]
     y = np.pad(y, ((0, int(d * SR) - len(y)), (0, 0)))
     y[:16] *= np.linspace(0, 1, 16)[:, None]
     return y / np.abs(y[:int(.03 * SR)]).max()
 
 
 for w, g in GUN.items():
-    N, M, W = ([take(*n, g['len']) for n in g[k]] for k in ('near', 'mid', 'weight'))
+    N, M, W = ([take(*n, g['len'], g.get('slow', 1)) for n in g[k]] for k in ('near', 'mid', 'weight'))
     W = [fade(eq(x, g['low'])[:int(.2 * SR)], .0004, .13) for x in W]
     shots = []
     for i in range(4):
@@ -94,6 +149,12 @@ for w, g in GUN.items():
         at(x, W[(i // 2) % len(W)], 0, g['heavy'])
         x = eq(x, g['eq'])
         x = x / np.abs(x).max()
+        if 'jet' in g:  # the motor lighting as the round clears the tube
+            j = PAD[int((8 + i * .7) * SR):][:int(.9 * SR)]
+            j = eq(j / np.abs(j).max(), [(60, -10), (200, 0), (2000, 2), (9000, 0)]) * ramp(len(j), .004, .05) * (1 - ramp(len(j), .1, .9))
+            at(x, j, .012, g['jet'])
+        if 'mech' in g:  # quiet enough to hear the action
+            at(x, cut(load(O + 'equipmentclicks.wav', True), 2.05, .08, .001, .04), .012, g['mech'])
         x = norm(squeeze(x, *g['squeeze']), 1)
         shots.append(norm(squeeze(x, g['peak'], 20, .004, .0005, .0006)))
     n = len(shots[0])
@@ -104,7 +165,9 @@ for w, g in GUN.items():
     for i in range(2):  # and the same shot's own echoes, so the two together are one continuous recording
         put(f'{w}_tail{i}', fade(eq(shots[i] * rise, LAND)[int(SPLIT * SR):] * db(g['land']), .001, .5), 112)
     for i in range(2):  # someone else's gun: down-range microphone alone
-        m = eq(mono(M[i]), [(30, -24), (60, 0), (120, 4), (260, 2), (400, -2), (800, -2), (1800, 1), (3500, 3), (8000, 2), (16000, -2)])
+        m = eq(mono(M[i % len(M)]), [(30, -24), (60, 0), (120, 4), (260, 2), (400, -2), (800, -2), (1800, 1), (3500, 3), (8000, 2), (16000, -2)])
+        if 'dark' in g:
+            m = eq(m, [(60, 0), (300, 3), (900, 0), (2200, -9), (5000, -18), (12000, -30)])
         late = ramp(len(m), .035, .06)
         early = 1 - late
         m = m / np.abs(m).max()
@@ -114,6 +177,18 @@ for w, g in GUN.items():
         # further off, the blast has spread out and lost its top while the land still answers it
         f = eq(shot + squeeze(m * late / ring * db(-15), -10, 3, .05), [(30, -12), (70, 4), (200, 3), (400, -1), (800, -1), (1800, -3), (4000, -10), (9000, -28)])
         put(f'{w}_far{i}', fade(norm(f, .9), .002, .8), 72)
+
+# The motor in flight, looped, and stopping well short of the bottom end so it can be followed by ear.
+def ring(x, d, f=.3):
+    n, k = int(d * SR), int(f * SR)
+    a = x[:n + k].copy()
+    w = np.sqrt(np.linspace(0, 1, k))
+    a[:k] = a[:k] * w + a[n:n + k] * np.sqrt(1 - w ** 2)
+    return a[:n]
+
+
+m = PAD[int(7.5 * SR):int(10.5 * SR)]
+put('motor', norm(squeeze(norm(eq(ring(pitch(m, 1.35), 1.6), [(60, -30), (160, -6), (400, 0), (2500, 3), (9000, 0)])), -14, 2.5, .05), .8), 96)
 
 # Bullets going past: the crack alone, as the down-range microphones caught it before the blast arrived.
 CR = [('AR-15/D_24P', .5488, .030), ('AR-15/D_24P', 3.9101, .024), ('Tikka/W_24P', .7546, .019), ('Tikka/W_24P', 5.377, .021), ('1917/B_16P', .6068, .022), ('1917/B_16P', 5.9721, .025)]
@@ -128,6 +203,48 @@ for i, (f, t, d) in enumerate(CR):
 for i, f in enumerate(('swish-7', 'swish-9', 'swish-3')):
     x = eq(pitch(load(O + f'x_swishes/**/{f}.wav', True), 1.25), [(200, -24), (900, -4), (3000, 0), (12000, -4)])
     put(f'whizz{i}', fade(norm(x[:int(.22 * SR)], .8), .004, .08), 56)
+
+# Rounds skipping off a wall. What sings is a bent bullet tumbling through the air; the nearest real thing with a free
+# licence is a firework's casing whistling as it falls, so these are those whistles, slowed as they go, behind the snap.
+FW = O + 'x_25-CC0-bang-sfx/'
+
+
+def bend(x, a, b):
+    """Plays x at a rate that slides from a to b: the pitch falling as the thing slows down and leaves."""
+    n = int(len(x) / ((a + b) / 2))
+    t = np.cumsum(np.linspace(a, b, n))
+    return np.interp(np.minimum(t, len(x) - 1), np.arange(len(x)), x)
+
+
+def track(x, lo, hi, w=420):
+    """Follows the one whistling line between lo and hi hertz through a noisy recording and keeps only a narrow band round it."""
+    n, h = 2048, 512
+    x = np.pad(x, (n, n))
+    win, f, y = np.sin(np.pi * (np.arange(n) + .5) / n), np.fft.rfftfreq(n, 1 / SR), np.zeros(len(x))
+    band, last = (f > lo) & (f < hi), None
+    for i in range(0, len(x) - n, h):
+        X = np.fft.rfft(x[i:i + n] * win)
+        a = np.abs(X) * band
+        if last is not None:
+            a *= np.exp(-((f - last) / 500) ** 2)
+        last = f[int(np.argmax(a))]
+        y[i:i + n] += np.fft.irfft(X * np.exp(-((f - last) / w) ** 2)) * win * (h / n) * 2
+    return y[n:-n]
+
+
+W5, W4 = load(FW + 'fw_05.ogg', True), load(FW + 'fw_04.ogg', True)
+SONG = [(track(W5[int(.42 * SR):int(1.12 * SR)], 4200, 7200), .92, .5), (track(W4[int(1.0 * SR):int(1.62 * SR)], 3200, 5600), 1.0, .55), (track(W5[int(.42 * SR):int(1.0 * SR)], 4200, 7200), .66, .4),
+        (track(W4[int(.08 * SR):int(.62 * SR)], 4200, 6400), .84, .42), (track(W5[int(.55 * SR):int(1.12 * SR)], 4200, 7200), .5, .32)]
+for i, (x, a, b) in enumerate(SONG):
+    y = norm(bend(x, a, b))
+    n = len(y)
+    y = y * np.exp(-np.arange(n) / SR / .24)
+    air = norm(eq(pitch(load(O + f"x_swishes/**/{('swish-7', 'swish-9', 'swish-3', 'swish-5', 'swish-6')[i]}.wav", True), 1.1), [(300, -20), (1200, -2), (5000, 0), (12000, -4)]))
+    b = np.zeros(int(.75 * SR))
+    at(b, y, .006, .62)
+    at(b, air[:int(.3 * SR)], .004, .3)
+    at(b, cracks[i % len(cracks)][:int(.007 * SR)] * np.linspace(1, 0, int(.007 * SR)), 0, .8)
+    put(f'whine{i}', fade(level(b, -18), .0002, .2), 88)
 
 # ------------------------------------------------------------------ hands on the gun
 CLEAN = [(60, -30), (130, -4), (300, 0), (16000, 0)]
@@ -174,6 +291,27 @@ put('dry', lay(.2, (hit(EC, 2.064, .1, .7), 0), pk=.7))
 for i, (a, t) in enumerate(((0, 3.785), (2, 2.055), (3, 5.455))):
     put(f'swap{i}', lay(.5, (sling[a] * 1.5, 0), (cloth[a], .03), (clip(EC, t, .3, .35), .14)))
 put('ads', lay(.3, (sling[2], 0), (cloth[3], .01), pk=.6))
+# The rest of the rack: pump, shells, hinges, lids, belts and tubes.
+MI, X1 = O + 'x_metal_interactions/metal_interactions/', O + 'x_100-CC0-SFX/'
+heavy = [(50, -20), (110, 2), (900, 0), (5000, -3), (14000, -9)]
+put('rack', lay(.55, (clip(SG, .045, .17, .95), 0), (clip(SG, .215, .3, .95), .17), (seat * .7, .2), (sling[1], .02)))
+for i, p in enumerate((1, .95, 1.06)):
+    put(f'shell_in{i}', lay(.35, (hit(O + 'clipload2.wav', .072, .13, .8, p=p), 0), (clip(O + 'singlebullet1.wav', .12, .2, .4, p=.8 * p), .03), (seat * .35, .035), (cloth[i], 0)))
+put('break_open', lay(.45, (hit(RL, 1.184, .13, .7), 0), (clip(MI + 'metal_interaction2.wav', .015, .3, .8, heavy, tail=.18), .045), (sling[0], .02)))
+put('break_shut', lay(.45, (clip(WM + 'metal_slam_01.ogg', 0, .3, .55, [(70, -20), (150, -2), (900, 2), (5000, 0), (14000, -8)], tail=.2), 0), (hit(RL, 1.184, .13, .8), .002), (seat, .002)))
+put('cases', lay(.6, *((hit(APP + f'belt-buckle-0{i}.wav', t, d, 1, [(700, -30), (1800, 0), (16000, 0)], tail=d * .6) * v, w) for i, t, d, v, w in ((1, .036, .16, .8, 0), (2, .02, .16, .6, .05), (4, .012, .068, .7, .11), (5, .136, .2, .5, .17), (4, .084, .2, .4, .25))), pk=.6))
+put('slug_in', lay(.4, (clip(MI + 'metal_interaction1.wav', .04, .25, .9, heavy, tail=.15), 0), (seat * .9, .05), (cloth[1], 0)))
+put('slug_out', lay(.45, (clip(WM + 'metal_hit_02.ogg', .002, .22, .5, [(200, -20), (500, 0), (6000, -2), (14000, -10)], p=.8, tail=.15), .02), (sling[2], 0)))
+put('lid_open', lay(.4, (hit(EC, 2.064, .1, .7), 0), (clip(WM + 'metal_open_01.ogg', .05, .28, .7, [(120, -20), (300, 0), (6000, 0), (14000, -8)], tail=.14), .03)))
+put('lid_shut', lay(.4, (clip(WM + 'metal_close_01.ogg', .05, .28, .8, heavy, tail=.16), 0), (seat, .004), (hit(RL, 1.184, .13, .6), .03)))
+put('box_in', lay(.45, (clip(O + 'gunreload1.wav', .11, .24, .8, p=.86), 0), (seat, .08), (clip(MI + 'metal_interaction1.wav', .04, .2, .5, heavy), .07), (sling[3], .02)))
+put('belt', lay(.6, *((hit(APP + f'belt-buckle-0{(1, 2, 4)[i % 3]}.wav', (.036, .02, .012)[i % 3], .06, 1, [(500, -24), (1400, 0), (16000, -2)], tail=.04) * (.35 + .1 * (i % 4)), .045 * i + .006 * (i % 3)) for i in range(9)), (sling[1], 0), pk=.6))
+put('wheel_shut', lay(.4, (clip(MI + 'metal_interaction2.wav', .015, .22, .6, heavy, p=1.1), 0), (hit(RL, 1.184, .13, .9), .012), (seat * .8, .012)))
+put('rocket_in', lay(.7, (clip(APP + 'sheath-squeeze-03.wav', .1, .4, .4, tail=.2), 0), (clip(MI + 'metal_interaction1.wav', .04, .25, .7, heavy, p=.8), .1), (seat, .26), (hit(RL, 1.184, .13, .7), .27)))
+put('tube_in', lay(.7, (clip(WM + 'metal_slam_01.ogg', 0, .4, .5, heavy, p=.85, tail=.25), .12), (sling[0] * 1.4, 0), (seat, .12), (hit(RL, 1.184, .13, .8), .3)))
+for i, (f, p) in enumerate((('metal_hit_01', .9), ('metal_hit_03', .82), ('metal_hit_05', .95))):
+    put(f'clink{i}', lay(.4, (clip(WM + f + '.ogg', .001, .25, .8, [(90, -20), (250, 0), (3000, 0), (9000, -10)], p=p, tail=.18), 0), (seat * .5, .001), pk=.75))
+
 # Brass: short, dry, high metal. The second knock is the bounce.
 BK = [hit(APP + f'belt-buckle-0{i}.wav', t, d, 1, [(700, -30), (1800, 0), (16000, 0)], tail=d * .6) for i, t, d in ((1, .036, .16), (2, .02, .16), (4, .012, .068), (4, .084, .2), (5, .136, .2))]
 for i, (a, b, c, t) in enumerate(((0, 1, 4, .11), (2, 4, 1, .13), (3, 0, 1, .095), (4, 3, 2, .12))):
@@ -213,6 +351,25 @@ for i in range(4):
     b = lay(.42, (eq(pitch(m, .74), DEEP) * 1.5, .0015), (eq(d[int(np.argmax(np.abs(d) > .3)):], DEEP) * .9, .003), (eq(m, SLAP) * .8, 0),
             (pitch(m, 1.0 + .05 * i) * .8, .001), (cracks[i][:int(.006 * SR)] * np.linspace(1, 0, int(.006 * SR)) * .5, 0), (sling[i] * .45, .035), pk=.95)
     put(f'hit_body{i}', fade(level(b, -13), .0002, .16), 96)
+
+# ------------------------------------------------------------------ walls coming apart
+def fall(k, n, parts, q, tgt):
+    for i in range(n):
+        b = np.zeros(int(1.25 * SR))
+        for files, times, gain in parts:
+            for j, t in enumerate(times):
+                x = load(files[(i * 2 + j) % len(files)], True)
+                x = x[max(0, int(np.argmax(np.abs(x) > .15 * np.abs(x).max())) - 48):]
+                at(b, norm(pitch(x, 1 + .07 * ((i + j) % 3 - 1))), t * (1 + .15 * i), gain * (1 - .4 * j / len(times)))
+        put(f'fall_{k}{i}', fade(level(eq(norm(b), q), tgt), .0004, .3), 88)
+
+
+thudf = [WM + 'wood_slam_01.ogg', WM + 'wood_slam_02.ogg', WM + 'metal_slam_01.ogg']
+rb, rf = [BRK + f'rock_breaking_0{i}.ogg' for i in (1, 2, 3)] + [O + 'x_qubodupImpact/**/qubodupImpactStone.flac'], [BRK + f'rock_falling_0{i}.ogg' for i in (1, 2, 3, 8, 7, 9, 5)]
+fall('brick', 3, [(rb, (0, .05), 1), (rf, (.06, .17, .31, .5), .8), (thudf[:2], (.004,), .7)], [(40, -16), (80, 4), (260, 4), (900, 1), (3500, -2), (9000, -6)], -14)
+fall('plaster', 3, [(rb[1:], (0,), .7), ([BRK + 'wood_breaking_04.ogg', BRK + 'breaking_02.ogg', BRK + 'breaking_01.ogg'], (.004,), .8), (rf[2:], (.09, .24, .42), .5), (thudf[:2], (.002,), .5)], [(50, -16), (120, 4), (400, 3), (1500, 0), (5000, -3), (12000, -8)], -16)
+fall('wood', 3, [([BRK + f'wood_breaking_0{i}.ogg' for i in (3, 4, 1)], (0, .06), 1), ([WM + 'wood_breaking_01.ogg', BRK + 'wood_falling_01.ogg', BRK + 'wood_falling_02.ogg'], (.03, .22), .7), ([WM + f'wood_falling_0{i}.ogg' for i in (1, 3, 5)], (.2, .4), .5), (thudf[:2], (.001,), .8)],
+     [(50, -16), (110, 4), (400, 3), (1500, 0), (5000, -2), (12000, -8)], -16)
 
 # ------------------------------------------------------------------ feet and bodies
 def steps(k, files, q, tex, heel):
@@ -275,6 +432,16 @@ at(b, norm(far)[:int(3.6 * SR)], .03, .8)
 for x, t, v in zip(rain, (.32, .62, 1.05, .8), (.34, .28, .2, .14)):
     at(b, norm(x)[:int(1.6 * SR)], t, v)
 put('blast', fade(level(eq(b, [(12, -60), (26, -24), (42, 0), (16000, 0)]), -9, .98), .0002, 1.2), 144)
+# A hand-held round going off: the same recipe with less of everything, and a firework's report for the snap of it.
+for i in range(3):
+    b = np.zeros(int(2.6 * SR))
+    at(b, norm(squeeze(norm(eq(pitch(mono(take(*(('Tikka/W_29P', .5815), ('Tikka/W_29P', 5.66), ('Mosin Nagant/M_21P', 5.0225))[i], .9)), (.56, .6, .52)[i]), [(26, -18), (44, 5), (95, 5), (300, 1), (1500, 0), (6000, 1)]), 1), -26, 3.5, .06)), 0, 1)
+    k = load(FW + ('cannon_02.ogg', 'bang_10.ogg', 'cannon_05.ogg')[i], True)
+    at(b, norm(eq(pitch(k[int(np.argmax(np.abs(k) > .3 * np.abs(k).max())):], .8), [(40, -10), (90, 2), (500, 1), (3000, 0), (9000, -4)])), 0, .55)
+    at(b, norm(far)[:int(2.2 * SR)], .02, .45)
+    for x, t, v in zip(rain[i:] + rain[:i], (.22, .45, .8), (.24, .17, .1)):
+        at(b, fade(norm(eq(x, [(60, 0), (2500, 0), (6000, -6), (14000, -14)]))[:int(1.2 * SR)], .001, .4), t, v)
+    put(f'burst{i}', fade(level(eq(b, [(14, -60), (28, -22), (46, 0), (16000, 0)]), -10, .97), .0002, .9), 128)
 put('tick', lay(.12, (hit(O + 'x_clicks/click.1.ogg', .016, .05, .9, [(300, -20), (900, 0), (16000, 0)]), 0), (hit(EC, 2.064, .05, .4), .001), pk=.8))
 put('arm0', lay(.6, (seat, 0), (clip(BRK + 'metal_hit_05.ogg', .002, .2, .35, tail=.12), .002), (sling[0] * 1.5, .03), (cloth[1], .1)))
 put('arm1', lay(.5, (BK[1] * .5, 0), (sling[2], .02), (hit(O + 'x_metal_interactions/metal_interactions/metal_button_press1.wav', .005, .2, .6), .14)))

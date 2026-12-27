@@ -118,6 +118,8 @@ export class SoldierView {
   private cur: WeaponId | null = null;
   muzzle = V();
   private mag: Partial<Record<WeaponId, THREE.Object3D>> = {};
+  /** The rocket sticking out of the front of its launcher. */
+  private nose: Partial<Record<WeaponId, THREE.Object3D>> = {};
   private gunP = V();
   private gunQ = Q();
   dead = 0;
@@ -196,6 +198,7 @@ export class SoldierView {
       this.guns[w] = g;
       src.traverse((o) => {
         if (o.name === 'mag') this.mag[w] = o;
+        if (o.name === 'round' && w === 'rocket') this.nose[w] = o;
       });
     }
     this.root.traverse((o) => {
@@ -209,7 +212,8 @@ export class SoldierView {
     });
   }
   shot(w: WeaponId) {
-    this.kick = w === 'sniper' ? 1.6 : 1;
+    const k = SPEC[w].kick;
+    this.kick = w === 'sniper' ? 1.6 : SPEC[w].play ? THREE.MathUtils.clamp(k.up * 9 + k.z * 11, 0.7, 2.2) : 1;
   }
   /** Rocks the body away from the round: hard hits fold it, head hits snap the head back, limb hits drop that side. */
   hit(dir: V3, dmg = 30, part = 'torso') {
@@ -361,7 +365,9 @@ export class SoldierView {
       .slerp(ax(Y, -0.25), 0.35 * still)
       .premultiply(muls(ax(Z, -this.leanS * 0.5), ax(X, this.leanF * 0.5 - sl * 0.5 + cr * 0.12)));
     // Torso: rifle stance bladed to the right, bent into the aim.
-    const bl = w === 'pistol' ? -0.12 : -0.52,
+    const hold = s.def.hold,
+      short = hold === 'short',
+      bl = short ? -0.12 : hold === 'shoulder' ? -0.4 : -0.52,
       stance = Q().slerp(g.chest, 0.5);
     const aimT = muls(
       ax(Z, -this.leanS),
@@ -381,7 +387,10 @@ export class SoldierView {
     b.Spine2.D.copy(chest);
     b.Spine.D.copy(b.Hips.D).slerp(chest, 0.3);
     b.Spine1.D.copy(b.Hips.D).slerp(chest, 0.68);
-    const look = muls(ax(X, -pitch * 0.95 + 0.04), ax(Z, 0.16 * (1 - this.run) * (w === 'pistol' ? 0.2 : 1)));
+    const look = muls(
+      ax(X, -pitch * 0.95 + 0.04),
+      ax(Z, 0.16 * (1 - this.run) * (short || hold === 'shoulder' ? 0.2 : 1)),
+    );
     if (this.flinch > 0.01) look.premultiply(ax(away, this.flinch * 0.6 * this.flinchHead));
     b.Head.D.copy(look);
     b.Neck.D.copy(chest).slerp(look, 0.55);
@@ -412,18 +421,24 @@ export class SoldierView {
     const at = eye
       .clone()
       .addScaledVector(U, -sightY - (1 - this.ads) * 0.055)
-      .addScaledVector(F, w === 'pistol' ? 0.5 : w === 'sniper' ? 0.19 : 0.16)
-      .addScaledVector(X, -0.045 - (w === 'pistol' ? -0.03 : 0.02));
+      .addScaledVector(F, short ? 0.5 : S2.butt ? S2.butt - 0.11 : w === 'sniper' ? 0.19 : 0.16)
+      .addScaledVector(X, -0.045 - (short ? -0.03 : hold === 'shoulder' ? 0.075 : 0.02));
     const q = aimQ.clone();
     {
       const r = ease(this.run);
       if (r > 0.01) {
         at.lerp(
-          b.Spine2.P.clone().add(V(-0.12, w === 'pistol' ? -0.02 : -0.12, 0.3).applyQuaternion(ax(Y, bl * 0.3))),
+          b.Spine2.P.clone().add(
+            V(-0.12, short ? -0.02 : hold === 'shoulder' ? 0.02 : -0.12, 0.3).applyQuaternion(ax(Y, bl * 0.3)),
+          ),
           r,
         );
         q.slerp(
-          muls(ax(X, w === 'pistol' ? 0.9 : 0.45), ax(Y, Math.PI + (w === 'pistol' ? 0.1 : 0.95)), ax(Z, 0.3)),
+          muls(
+            ax(X, short ? 0.9 : hold === 'shoulder' ? 0.2 : 0.45),
+            ax(Y, Math.PI + (short ? 0.1 : hold === 'shoulder' ? 0.5 : 0.95)),
+            ax(Z, 0.3),
+          ),
           r,
         );
       }
@@ -457,6 +472,7 @@ export class SoldierView {
       q.multiply(ax(Y, -0.9 * k));
     }
     if (this.mag[w]) this.mag[w]!.visible = magV;
+    if (this.nose[w]) this.nose[w]!.visible = s.slot.ammo > 0;
     this.gunP.copy(at);
     this.gunQ.copy(q);
     const G = this.guns[w];
@@ -477,9 +493,10 @@ export class SoldierView {
       rp = wp(S2.R.p);
     if (bolt) rp.lerp(wp(V(0.06, 0.03, 0.3)), bolt);
     this.hand('Right', rp, wd(S2.R.d), wd(S2.R.n), V(-0.8, -0.7, -0.15));
-    const lp = wp(S2.L.p);
+    const left = S2.brace || S2.L,
+      lp = wp(left.p);
     if (lOff > 0) lp.lerp(b.Hips.P.clone().add(V(0.2, 0.1, 0.16)), lOff);
-    this.hand('Left', lp, wd(S2.L.d), wd(S2.L.n), V(0.55, -1, 0.1));
+    this.hand('Left', lp, wd(left.d), wd(left.n), V(0.55, -1, 0.1));
     this.write();
   }
   /** Height of the ground under a foot, relative to the soldier's own feet. */
@@ -688,7 +705,8 @@ export class SoldierFactory {
         mats = new Map<string, THREE.Material>();
       hi.traverse((o) => {
         const x = o as THREE.Mesh;
-        if (x.isMesh) {
+        // The first-person view may have added parts of its own by now; those are named and stay with it.
+        if (x.isMesh && x.name !== 'bore') {
           const mm = x.material as THREE.Material;
           mats.set(mm.name, mm instanceof LitMaterial ? mm : lit(mm as THREE.MeshStandardMaterial));
         }
@@ -696,7 +714,7 @@ export class SoldierFactory {
       lo.traverse((o) => {
         const x = o as THREE.Mesh;
         if (x.isMesh) x.material = mats.get((x.material as THREE.Material).name) || x.material;
-        if (o.name === 'round' || o.name === 'rounds') o.visible = false;
+        if ((o.name === 'round' || o.name === 'rounds') && w !== 'rocket') o.visible = false;
         if (w === 'pistol' && o.name === 'mag') o.position.x += 0.0925;
       });
       this.guns[w] = lo;

@@ -1,6 +1,7 @@
 import type { V3 } from './math';
 import type { Surface } from './types';
 import { type MapData, PROP_SHAPES } from './map';
+import { wallsOf } from './walls';
 /** One solid volume; both physics and the navmesh are built from this list, so they can never disagree. */
 export interface Solid {
   kind: 'box' | 'cyl';
@@ -11,10 +12,13 @@ export interface Solid {
   surface: Surface;
   nav: boolean;
   bullets: boolean;
+  /** The breakable wall this is, if it is one. */
+  wall?: number;
 }
 export function solidsOf(map: MapData): Solid[] {
-  const out: Solid[] = [];
-  for (const b of map.boxes)
+  const out: Solid[] = [],
+    walls = new Map(wallsOf(map).map((w) => [w.box, w.id]));
+  map.boxes.forEach((b, i) => {
     if (!b.ghost)
       out.push({
         kind: 'box',
@@ -25,7 +29,9 @@ export function solidsOf(map: MapData): Solid[] {
         surface: b.surf,
         nav: !b.clip,
         bullets: !b.clip,
+        ...(walls.has(i) ? { wall: walls.get(i) } : {}),
       });
+  });
   for (const p of map.props)
     for (const s of PROP_SHAPES[p.id] || []) {
       const k = p.s || 1,

@@ -1,5 +1,5 @@
 import type { V3 } from './math';
-import type { WeaponId, LoadoutId } from './weapons';
+import type { WeaponId, Kit } from './weapons';
 import type { MapId } from './mapkit';
 import type { ModeId } from './modes';
 export type Team = 0 | 1;
@@ -35,7 +35,15 @@ export type SimEvent =
   | { type: 'swap'; who: number; weapon: WeaponId }
   | { type: 'melee'; who: number; hit: boolean }
   | { type: 'path'; id: number; who: number; weapon: WeaponId; from: V3; to: V3; first: boolean; end: boolean }
-  | { type: 'impact'; pos: V3; normal: V3; dir: V3; surface: Surface; weapon: WeaponId; exit: boolean }
+  | { type: 'impact'; pos: V3; normal: V3; dir: V3; surface: Surface; weapon: WeaponId; exit: boolean; wall?: boolean }
+  /** A round glancing off something hard and flying on. */
+  | { type: 'ricochet'; who: number; pos: V3; normal: V3; dir: V3; surface: Surface; weapon: WeaponId }
+  | { type: 'shell'; who: number; n: number; time: number; last: boolean }
+  | { type: 'launch'; id: number; who: number; weapon: WeaponId; p: V3; v: V3 }
+  | { type: 'bounce'; id: number; p: V3; n: V3; speed: number; surface: Surface }
+  /** Cells of a breakable wall coming out: from bullets (hard is small) or a blast. */
+  | { type: 'break'; wall: number; cells: number[]; dir: V3; hard: number }
+  | { type: 'mend' }
   | {
       type: 'hit';
       who: number;
@@ -55,6 +63,8 @@ export type SimEvent =
       head: boolean;
       dist: number;
       wall: boolean;
+      /** Killed by a round that had come off a wall. */
+      bounce: boolean;
       dir: V3;
     }
   | { type: 'step'; who: number; surface: Surface; loud: number }
@@ -78,7 +88,8 @@ export type SimEvent =
       p: V3;
     }
   | { type: 'use'; who: number; kind: 'plant' | 'defuse'; time: number }
-  | { type: 'boom'; p: V3 };
+  /** Something going off. Without a weapon it is the charge. */
+  | { type: 'boom'; p: V3; n: V3; r: number; weapon: WeaponId | null; id: number };
 export type Phase = 'warmup' | 'live' | 'between' | 'over';
 export interface MatchOptions {
   map?: MapId;
@@ -92,7 +103,7 @@ export interface MatchOptions {
   hard?: boolean;
   scoreLimit: number;
   timeLimit: number;
-  playerLoadout: LoadoutId;
+  playerLoadout: Kit;
   playerTeam: Team;
   teamSize: number;
   warmup: number;

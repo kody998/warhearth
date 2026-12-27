@@ -7,7 +7,7 @@ const opt = (o: Partial<MatchOptions> = {}): MatchOptions => ({
   difficulty: 2,
   scoreLimit: 500,
   timeLimit: 600,
-  playerLoadout: 'rifleman',
+  playerLoadout: ['rifle', 'pistol'],
   playerTeam: 0,
   teamSize: 6,
   warmup: 2,

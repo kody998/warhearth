@@ -14,9 +14,10 @@ import type { MapData } from '../sim/map';
 import type { MatchOptions, SimEvent } from '../sim/types';
 import type { Soldier } from '../sim/soldier';
 import type { V3 } from '../sim/math';
-import { WEAPONS } from '../sim/weapons';
+import { WEAPONS, type WeaponId } from '../sim/weapons';
+import { TOUGH } from '../sim/walls';
 import type { Input } from './input';
-import type { Haptics, TriggerFeel } from './haptics';
+import { pull, type Haptics, type TriggerFeel } from './haptics';
 import type { Mixer } from './audio';
 import { Hud, type Mark } from './hud';
 import { Charge } from '../sim/modes';
@@ -35,6 +36,20 @@ interface Snap {
   pitch: number;
   h: number;
 }
+/** The empty case each gun throws out as it fires, by size. Bolt and pump guns drop theirs when worked; revolvers, break-actions and launchers keep them. */
+const CASE: Partial<Record<WeaponId, number>> = {
+  rifle: 2,
+  ak: 2,
+  burst: 2,
+  lmg: 1,
+  dmr: 1,
+  smg: 0,
+  pdw: 0,
+  mpistol: 0,
+  pistol: 0,
+  magnum: 0,
+  auto12: 3,
+};
 /** Everything on the graphics card that outlives a single match. */
 export class Stage {
   scene = new THREE.Scene();
@@ -149,6 +164,11 @@ export class Game {
   private acc = 0;
   time = 0;
   private eyeY = 0;
+  /** How far the knees are giving, metres, and how fast. */
+  private legs = 0;
+  private legsV = 0;
+  /** Speed ahead and to the right as the upper body has it. */
+  private torso = [0, 0];
   private bob = 0;
   private punch = V();
   private punchV = V();
@@ -200,7 +220,9 @@ export class Game {
     st.fx.col = w.col;
     st.fx.clear();
     st.obj.clear();
+    st.level.breaks.mend();
     st.fx.onShell = (p, n) => au?.shell(p, n);
+    st.fx.onChunk = (p, k, v) => au?.chunk(p, k, v);
     for (const s of w.soldiers) {
       const v = st.men.make(s.team);
       v.probe = (x, y, z) => {
@@ -239,6 +261,7 @@ export class Game {
     this.st.fx.clear();
     this.st.obj.clear();
     this.au?.stopFoley();
+    this.au?.quiet();
     this.hap?.stop();
   }
   /** dt is real seconds since the last frame. The simulation always advances in whole ticks. */
@@ -289,7 +312,8 @@ export class Game {
       au = this.au,
       hap = this.hap,
       mine = (id: number) => id === me.id && this.eyes >= 0,
-      S = w.soldiers;
+      S = w.soldiers,
+      torn = new Set<number>();
     for (const e of L)
       switch (e.type) {
         case 'shot': {
@@ -300,8 +324,17 @@ export class Game {
             this.shots++;
             const m = vm.world(vm.muzzle);
             fx.muzzle(m, e.dir, e.weapon, true, this.scoped);
-            if (e.weapon !== 'sniper') this.eject(false);
-            const k = (e.weapon === 'sniper' ? 2.4 : e.weapon === 'pistol' ? 0.7 : 0.42) * this.s.shake;
+            const def = WEAPONS[e.weapon],
+              size = CASE[e.weapon];
+            if (size !== undefined) this.eject(size);
+            const k =
+              (e.weapon === 'sniper'
+                ? 2.4
+                : e.weapon === 'pistol'
+                  ? 0.7
+                  : def.hold === 'shoulder'
+                    ? 3.4
+                    : clamp(def.recoil.up, 0.3, 2.4)) * this.s.shake;
             this.punchV.x += (Math.random() - 0.5) * k * 0.5;
             this.punchV.z += (Math.random() - 0.5) * k;
           } else {
@@ -310,7 +343,7 @@ export class Game {
             const m = v.muzzle.clone().applyMatrix4(v.root.matrixWorld);
             if (this.camPos.distanceTo(m) < 90) fx.muzzle(m, e.dir, e.weapon, false);
             au?.shotAt(e.weapon, e.origin, w.col.blocked(e.origin, this.camPos));
-            if (w.foe(S[e.who], me)) this.hud?.ping(e.who);
+            if (w.foe(S[e.who], me) && !WEAPONS[e.weapon].quiet) this.hud?.ping(e.who);
           }
           break;
         }
@@ -353,12 +386,44 @@ export class Game {
             fx.impact(e.pos, e.normal, e.dir, e.surface, e.weapon, e.exit);
           if (!e.exit) au?.impact(e.pos, e.surface);
           break;
+        case 'ricochet':
+          if (this.camPos.distanceToSquared(e.pos as THREE.Vector3) < 80 * 80)
+            fx.ricochet(e.pos, e.normal, e.dir, e.surface, e.weapon);
+          au?.whine(e.pos, e.surface);
+          break;
+        case 'launch':
+          au?.fly(e.id, WEAPONS[e.weapon].hold === 'shoulder', e.p);
+          break;
+        case 'bounce':
+          au?.clink(e.p, e.speed, e.surface);
+          break;
+        case 'shell':
+          if (mine(e.who)) {
+            au?.feed(e.time, e.last);
+            hap?.reload(S[e.who].def.id, false, e.time);
+          }
+          break;
+        case 'break': {
+          const W = this.st.level.breaks.walls[e.wall];
+          torn.add(e.wall);
+          fx.crumble(W, e.cells, (c) => this.st.level.breaks.middle(e.wall, c), e.dir, e.hard);
+          const at = this.st.level.breaks.middle(e.wall, e.cells[e.cells.length >> 1]),
+            d = this.camPos.distanceTo(at as THREE.Vector3);
+          au?.crumble(at, W.kind, e.cells.length);
+          if (this.eyes >= 0 && d < 9 && TOUGH[W.kind]) hap?.crumble(clamp((e.cells.length / 6) * (1 - d / 9), 0.1, 1));
+          break;
+        }
+        case 'mend':
+          this.st.level.breaks.mend();
+          au?.quiet();
+          torn.clear();
+          break;
         case 'hit':
           this.views[e.who].hit(e.dir, e.dmg, e.part);
           this.struck.set(e.who, { p: { ...e.pos }, t: w.time });
           if (e.weapon === 'melee' && e.by !== e.who)
             fx.blood(V(e.pos.x, e.pos.y, e.pos.z), V(e.dir.x, e.dir.y, e.dir.z), 1);
-          if (e.by !== e.who && e.weapon !== 'blast') {
+          if (e.by !== e.who && e.weapon !== 'blast' && !(e.weapon !== 'melee' && WEAPONS[e.weapon].round)) {
             if (!mine(e.who) && this.camPos.distanceTo(e.pos as THREE.Vector3) < 60)
               fx.slap(e.pos, e.dir, clamp(e.dmg / 24, 0.95, 1.7), e.killed, e.part === 'head');
             au?.body2(e.pos, mine(e.by), e.killed, e.weapon);
@@ -395,7 +460,7 @@ export class Game {
             s = S[e.who],
             by = S[e.by];
           const f =
-            e.weapon === 'blast'
+            e.weapon === 'blast' || (e.weapon !== 'melee' && WEAPONS[e.weapon].round)
               ? 15
               : e.weapon === 'sniper'
                 ? 11.5
@@ -403,7 +468,11 @@ export class Game {
                   ? 5
                   : e.weapon === 'pistol'
                     ? 4.6
-                    : 6.2;
+                    : WEAPONS[e.weapon].pellets
+                      ? 11
+                      : e.weapon === 'magnum' || e.weapon === 'revolver' || e.weapon === 'dmr'
+                        ? 8
+                        : 6.2;
           const at = this.struck.get(e.who),
             spot =
               at && w.time - at.t < 0.05
@@ -420,13 +489,19 @@ export class Game {
           }
           v.die(s, spot, e.dir, f, w.col);
           au?.voice('death', mine(e.who) ? null : s.pos);
-          this.hud?.kill(w, s, by, e.weapon, e.head, me);
+          this.hud?.kill(w, s, by, e.weapon, e.head, me, e.bounce);
           if (mine(e.by) && e.by !== e.who)
             this.hud?.pop(
               e.head ? 150 : 100,
               (e.head ? 'Head shot ' : '') +
                 s.name +
-                (e.dist > 40 ? ` ${Math.round(e.dist)} m` : e.wall ? ' through cover' : ''),
+                (e.dist > 40
+                  ? ` ${Math.round(e.dist)} m`
+                  : e.bounce
+                    ? ' off the wall'
+                    : e.wall
+                      ? ' through cover'
+                      : ''),
             );
           break;
         }
@@ -442,6 +517,8 @@ export class Game {
             this.see(s, false);
             this.input?.reset(s.yaw);
             this.eyeY = s.eye().y;
+            this.legs = this.legsV = 0;
+            this.torso = [0, 0];
             this.killer = -1;
             this.watching = null;
             this.hurtFx = 0;
@@ -455,6 +532,10 @@ export class Game {
           if (mine(e.who)) {
             au?.step(null, e.surface, e.loud);
             if (e.loud > 0.5) hap?.step(e.loud > 0.9);
+            const k = e.loud * e.loud * (1 - me.ads);
+            vm.step(k);
+            this.legsV -= 0.17 * k;
+            this.punchV.z += (S[e.who].stepSide ? 1 : -1) * 0.34 * k * this.s.shake;
           } else au?.step(p, e.surface, e.loud, w.foe(S[e.who], me));
           if (e.loud > 0.9 && e.surface !== 'metal' && this.camPos.distanceTo(p as THREE.Vector3) < 28)
             fx.dust(p, e.surface, 0.4);
@@ -468,10 +549,12 @@ export class Game {
           break;
         case 'bolt':
           if (mine(e.who)) {
-            au?.bolt();
-            hap?.bolt(S[e.who].def.boltTime);
-            this.bolt = this.time + 0.4;
-          } else au?.boltAt(S[e.who].pos);
+            const pump = S[e.who].def.id === 'pump';
+            au?.bolt(pump);
+            if (pump) hap?.rack();
+            else hap?.bolt(S[e.who].def.boltTime);
+            this.bolt = this.time + (pump ? 0.2 : 0.4);
+          } else au?.boltAt(S[e.who].pos, S[e.who].def.id === 'pump');
           break;
         case 'dry':
           if (mine(e.who)) {
@@ -492,13 +575,18 @@ export class Game {
         case 'jump':
         case 'mantle':
           au?.body(e.type, mine(e.who) ? null : S[e.who].pos);
-          if (mine(e.who)) vm.jump();
+          if (mine(e.who)) {
+            vm.jump();
+            this.legsV -= e.type === 'jump' ? 0.5 : 0.35;
+          }
           break;
         case 'land':
           if (mine(e.who)) {
             vm.land(e.speed);
             hap?.land(e.speed);
-            this.punchV.x -= e.speed * 0.07 * this.s.shake;
+            this.legsV -= clamp(e.speed * 0.27, 0.5, 4);
+            this.punchV.x -= e.speed * 0.1 * this.s.shake;
+            this.punchV.z += (Math.random() - 0.5) * e.speed * 0.16 * this.s.shake;
           }
           au?.body('land', mine(e.who) ? null : S[e.who].pos, clamp(e.speed / 7, 0.3, 1.3));
           if (e.speed > 6) fx.dust(S[e.who].pos, e.surface, 1);
@@ -580,14 +668,15 @@ export class Game {
           break;
         }
         case 'boom': {
-          fx.blast(e.p);
-          au?.blast(e.p);
+          fx.blast(e.p, e.weapon ? e.r * 1.05 : 9, e.n);
+          au?.blast(e.p, e.weapon ? clamp(e.r / 9, 0.45, 0.8) : 1);
+          au?.land(e.id);
           const d = this.camPos.distanceTo(e.p as THREE.Vector3),
-            k = clamp(1.25 - d / 42, 0.12, 1);
+            k = e.weapon ? clamp(1.05 - d / (e.r * 3.2), 0, 0.75) : clamp(1.25 - d / 42, 0.12, 1);
           this.punchV.x += 7 * k * this.s.shake;
           this.punchV.y += (Math.random() - 0.5) * 9 * k * this.s.shake;
           this.punchV.z += (Math.random() - 0.5) * 12 * k * this.s.shake;
-          if (this.eyes >= 0) hap?.blast(k);
+          if (this.eyes >= 0 && k > 0.05) hap?.blast(k);
           break;
         }
         case 'over':
@@ -600,15 +689,19 @@ export class Game {
           }
           break;
       }
+    for (const id of torn) {
+      const b = w.broken.get(id);
+      if (b) this.st.level.breaks.show(id, b.gone);
+    }
   }
-  private eject(big: boolean) {
+  private eject(size: number) {
     const { vm, fx, cam } = this.st,
-      p = vm.world(vm.eject),
+      p = vm.port(),
       q = cam.quaternion,
-      v = V(1.7 + Math.random() * 0.9, 1.35 + Math.random() * 0.8, 0.35 + Math.random() * 0.5).applyQuaternion(q);
+      v = V(1.35 + Math.random() * 0.8, 1.2 + Math.random() * 0.8, 0.15 - Math.random() * 0.6).applyQuaternion(q);
     v.x += this.me.vel.x;
     v.z += this.me.vel.z;
-    fx.shell(p, v, big);
+    fx.shell(p, v, size);
   }
   private workT = 0;
   /** What to do, in one line, when play starts. */
@@ -724,7 +817,15 @@ export class Game {
       this.rec[1] = me.absorb + me.recP + sw.p;
       const sp = Math.hypot(me.vel.x, me.vel.z),
         mv = me.grounded && me.sliding <= 0 ? sp / SPEED.walk : 0;
-      this.bob += (dt * mv * SPEED.walk) / (me.sprinting ? 2.15 : 1.75);
+      const stride = me.sprinting ? 2.15 : me.crouch > 0.5 ? 1.5 : 1.75;
+      this.bob += (dt * mv * SPEED.walk) / stride;
+      // Kept in time with the boots, so the head drops as each one lands and not somewhere near it.
+      if (mv > 0.2) {
+        let off = (me.stepSide + Math.min(1, me.stepDist / stride) - this.bob) % 2;
+        if (off > 1) off -= 2;
+        if (off < -1) off += 2;
+        this.bob += off * (1 - Math.exp(-9 * dt));
+      }
       const amt = mv * (1 - me.ads * 0.85) * this.s.shake,
         ph = this.bob * Math.PI;
       for (const c of ['x', 'y', 'z'] as const) {
@@ -733,20 +834,37 @@ export class Game {
       }
       const cy = Math.cos(yaw),
         sy = Math.sin(yaw),
-        side = me.vel.x * cy - me.vel.z * sy;
+        side = me.vel.x * cy - me.vel.z * sy,
+        ahead = -me.vel.x * sy - me.vel.z * cy;
+      // Head and hands trail the legs when they start, stop or change their mind.
+      this.torso[0] = damp(this.torso[0], ahead, 8, dt);
+      this.torso[1] = damp(this.torso[1], side, 8, dt);
+      const push: [number, number] = [ahead - this.torso[0], side - this.torso[1]];
+      for (let n = Math.max(1, Math.ceil(dt / 0.006)), i = 0, h = dt / n; i < n; i++) {
+        this.legsV += (-this.legs * 150 - this.legsV * 17.5) * h;
+        this.legs += this.legsV * h;
+      }
       this.roll = damp(this.roll, -side * 0.0021 + (me.sliding > 0 ? 0.05 : 0), 9, dt);
       if (me.alive) {
+        // Down fast as the weight comes onto a foot, up slowly off it.
+        const u = (ph / Math.PI) % 1,
+          w0 = u < 0.36 ? (u / 0.36) * 0.5 : 0.5 + ((u - 0.36) / 0.64) * 0.5,
+          sink = 0.5 - 0.5 * Math.cos(w0 * Math.PI * 2),
+          sway = Math.sin(ph) * 0.012 * amt;
         this.camPos.set(
-          lerp(a.x, b.x, k) + cy * Math.sin(ph) * 0.011 * amt,
-          this.eyeY - Math.abs(Math.cos(ph)) * 0.018 * amt,
-          lerp(a.z, b.z, k) - sy * Math.sin(ph) * 0.011 * amt,
+          lerp(a.x, b.x, k) + cy * sway,
+          this.eyeY - (sink * 0.02 + 0.004) * amt + clamp(this.legs, -0.3, 0.05) * (0.4 + 0.6 * this.s.shake),
+          lerp(a.z, b.z, k) - sy * sway,
         );
         this.camYaw = yaw + this.rec[0];
         this.camPitch = pitch + this.rec[1];
+        // The chin follows the knees down; steadier behind the sights.
+        const nod = clamp(this.legs, -0.3, 0.05) * 0.22 * (1 - me.ads * 0.8) * this.s.shake;
         cam.rotation.set(
-          clamp(this.camPitch + this.punch.x * 0.05, -1.55, 1.55),
+          clamp(this.camPitch + this.punch.x * 0.05 + nod, -1.55, 1.55),
           this.camYaw + this.punch.y * 0.05,
-          this.roll * this.s.shake + this.punch.z * 0.05,
+          (this.roll - push[1] * 0.0022 * (1 - me.ads) - Math.sin(ph) * 0.0021 * amt * me.sprintT) * this.s.shake +
+            this.punch.z * 0.05,
         );
         cam.position.copy(this.camPos);
       } else {
@@ -810,6 +928,7 @@ export class Game {
           lookY: -this.look.y,
           speed: sp,
           side: clamp(side / SPEED.walk, -1.4, 1.4),
+          push,
           bob: this.bob,
           vy: me.grounded ? 0 : me.vel.y,
           fovCam: cam.fov,
@@ -822,7 +941,7 @@ export class Game {
       vm.root.updateMatrixWorld(true);
       if (this.bolt > 0 && this.time > this.bolt) {
         this.bolt = -1;
-        if (me.alive && !vm.hide) this.eject(true);
+        if (me.alive && !vm.hide) this.eject(me.def.id === 'pump' ? 3 : 1);
       }
       const ads = me.ads > 0.3;
       if (ads !== this.lastAds) {
@@ -857,6 +976,13 @@ export class Game {
     st.obj.update(R.items, R.zones, L, me.team, !!R.def.solo, this.time, R instanceof Charge ? R.fuse() : 0);
     this.charge(dt);
     const c = cam.position;
+    fx.rounds(w.rounds, k, TICK, dt, (r) =>
+      r.who === me.id && this.eyes >= 0
+        ? vm.world(vm.muzzle)
+        : this.views[r.who].muzzle.clone().applyMatrix4(this.views[r.who].root.matrixWorld),
+    );
+    for (const r of w.rounds) this.au?.flying(r.id, r.p);
+    st.level.breaks.update(dt);
     st.shadows(c, cam.rotation.y);
     fx.update(dt, c);
     this.hurtFx = damp(this.hurtFx, 0, 1.9, dt);
@@ -1061,11 +1187,10 @@ export class Game {
     const me = this.me,
       w = me.def.id,
       firing = me.wstate === 'ready' && this.match.world.time - me.lastShot < 0.1;
-    const r: TriggerFeel =
-      me.slot.ammo === 0 || me.wstate === 'reload' ? 'empty' : w === 'rifle' ? (firing ? 'rifleFire' : 'rifle') : w;
+    const r: TriggerFeel = me.slot.ammo === 0 || (me.wstate === 'reload' && !me.def.shells) ? 'empty' : pull(w, firing);
     const hp = me.health / 100;
     h.hid.light(255, 40 + 80 * hp, 20 * hp);
-    h.hid.triggers(r, w === 'sniper' ? 'aimHeavy' : 'aim');
+    h.hid.triggers(r, me.def.scoped || me.def.hold === 'shoulder' || w === 'lmg' ? 'aimHeavy' : 'aim');
   }
   get exposure() {
     return this.expo;

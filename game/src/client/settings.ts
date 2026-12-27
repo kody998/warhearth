@@ -1,3 +1,4 @@
+import { PRIMARIES, SECONDARIES, type Kit } from '../sim/weapons';
 import type { Quality } from './gfx/renderer';
 import { MODES, type ModeId } from '../sim/modes';
 import { MAPS, type MapId } from '../sim/map';
@@ -108,7 +109,8 @@ export interface Settings {
   shake: number;
   keys: Record<Action, string[]>;
   pad: Record<Action, number[]>;
-  loadout: 'rifleman' | 'marksman';
+  /** What you carry: a primary and a second weapon. */
+  loadout: Kit;
   team: 0 | 1;
   /** Skill of the other side, 0 to 4. */
   difficulty: number;
@@ -148,7 +150,7 @@ export const DEFAULTS: Settings = {
   shake: 1,
   keys: DEFAULT_KEYS,
   pad: DEFAULT_PAD,
-  loadout: 'rifleman',
+  loadout: ['rifle', 'pistol'],
   team: 0,
   difficulty: 1,
   mates: 1,
@@ -195,12 +197,18 @@ export function loadSettings(
   }
   for (const k of Object.keys(s) as (keyof Settings)[]) {
     const v = o[k];
+    // Older saves named a class instead of listing guns.
+    if (k === 'loadout' && v === 'marksman') s.loadout = ['sniper', 'pistol'];
     if (v === undefined || typeof v !== typeof s[k]) continue;
     if (k === 'limits') {
       for (const m of MODES) {
         const n = (v as Record<string, unknown>)?.[m.id];
         if (m.limits.includes(n as number)) s.limits[m.id] = n as number;
       }
+    } else if (k === 'loadout') {
+      const [a, b] = Array.isArray(v) ? v : [];
+      if (PRIMARIES.includes(a)) s.loadout[0] = a;
+      if (SECONDARIES.includes(b)) s.loadout[1] = b;
     } else if (k === 'keys' || k === 'pad') {
       for (const a of ACTIONS) {
         const l = (v as Record<string, unknown>)?.[a];
@@ -213,7 +221,6 @@ export function loadSettings(
     } else (s as unknown as Record<string, unknown>)[k] = v;
   }
   if (!['low', 'medium', 'high'].includes(s.quality)) s.quality = DEFAULTS.quality;
-  if (!['rifleman', 'marksman'].includes(s.loadout)) s.loadout = 'rifleman';
   if (s.team !== 1) s.team = 0;
   if (!Object.hasOwn(MAPS, s.map)) s.map = DEFAULTS.map;
   if (!MODES.some((m) => m.id === s.mode)) s.mode = DEFAULTS.mode;

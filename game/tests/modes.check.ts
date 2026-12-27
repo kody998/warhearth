@@ -15,7 +15,7 @@ const opt = (mode: ModeId, o: Partial<MatchOptions> = {}): MatchOptions => ({
   mates: 3,
   scoreLimit: modeOf(mode).limits[0],
   timeLimit: modeOf(mode).time,
-  playerLoadout: 'rifleman',
+  playerLoadout: ['rifle', 'pistol'],
   playerTeam: 0,
   teamSize: 5,
   warmup: 0,
@@ -219,7 +219,7 @@ describe('objective modes', () => {
     guns.push(a.slot.id);
     die('rifle');
     guns.push(a.slot.id);
-    expect(guns).toEqual(['rifle', 'pistol', 'pistol']);
+    expect(guns).toEqual(['rifle', 'smg', 'pistol']);
     expect(a.slot.ammo + a.slot.reserve).toBe(0);
     die('rifle');
     expect(w.phase).toBe('live');

@@ -22,6 +22,7 @@ import { Cover, type Nook } from './cover';
 import type { Order } from './modes';
 import type { Soldier } from './soldier';
 import { BTN, type SimEvent } from './types';
+import { WEAPONS } from './weapons';
 import type { Poi } from './mapkit';
 export interface Skill {
   name: string;
@@ -180,6 +181,9 @@ export class Bot {
   private shotsHere = 0;
   private holdLook: V3 | null = null;
   private using = false;
+  /** When the launcher may next come off the back, and when it came off last. */
+  private boomT = 0;
+  private upT = 0;
   skill: Skill;
   constructor(
     private w: World,
@@ -205,7 +209,8 @@ export class Bot {
     return z < -b * 0.34 ? 0 : z > b * 0.31 ? 2 : 1;
   }
   get sniper() {
-    return this.s.slots[0]?.id === 'sniper';
+    const g = this.s.slots[0];
+    return !!g && WEAPONS[g.id].scoped;
   }
 
   hear(e: SimEvent) {
@@ -222,11 +227,15 @@ export class Bot {
       this.think = Math.min(this.think, 0.03);
       return;
     }
+    if (e.type === 'boom') {
+      if (dist(e.p, s.pos) < 26 && !this.alert) this.alert = { p: { ...e.p }, t: this.w.time };
+      return;
+    }
     if (e.type !== 'shot' && e.type !== 'step') return;
     const o = this.w.soldiers[e.who];
     if (!this.w.foe(o, s) || !o.alive) return;
     const d = dist(o.pos, s.pos),
-      r = e.type === 'shot' ? 48 : 15 * e.loud;
+      r = e.type === 'shot' ? (WEAPONS[e.weapon].quiet ? 17 : 48) : 15 * e.loud;
     if (d > r) return;
     const m = this.recall(o);
     if (m.visible) return;
@@ -281,6 +290,7 @@ export class Bot {
       this.holdLook = null;
       this.shotsHere = 0;
       this.using = false;
+      this.boomT = w.time + 3 + this.rng.next() * 12;
       this.pickLane();
     }
     this.pitch += w.foldRecoil(s);
@@ -874,7 +884,7 @@ export class Bot {
       this.mode !== 'hold' &&
       (this.mode !== 'engage' ||
         (s.order?.rush ?? 0) >= 0.6 ||
-        (this.sniper ? false : dist(tm?.pos || s.pos, s.pos) > 24));
+        (this.sniper ? false : dist(tm?.pos || s.pos, s.pos) > clamp(def.reach, 7, 24)));
     if (moving) {
       let p = this.path[this.pi];
       while (dist2d(p, s.pos) < 0.4 && Math.abs(p.y - s.pos.y) < 1.3 && ++this.pi < this.path.length)
@@ -915,16 +925,24 @@ export class Bot {
       const errDeg =
         (k.errMin + (k.err0 - k.errMin) * this.err) *
         (1 + crowd * 0.22) *
-        (def.id === 'sniper' ? 0.55 : 1) *
+        (def.scoped ? (def.bolt ? 0.55 : 0.7) : def.round ? 0.7 : 1) *
         clamp(12 / d, 0.55, 1.6);
-      const lead = d / def.velocity + 0.02,
-        aimH = tm.head
-          ? to.height - 0.17
-          : this.sniper
-            ? to.height * 0.72
-            : this.goHead
-              ? to.height - 0.2
-              : to.height * (0.66 + 0.1 * Math.sin(this.lockT * 2)),
+      const shell = def.round,
+        // Never near enough to catch its own blast.
+        clear = shell ? Math.max(shell.arm + 1.5, shell.radius * 0.8) : 0,
+        lead = d / def.velocity + 0.02,
+        aimH = shell
+          ? // At the feet, where the blast reaches whoever it misses; at whatever hides someone who has ducked away.
+            tm.visible && d > clear
+            ? to.height * (shell.hop === undefined ? 0.2 : 0.45)
+            : 1.1
+          : tm.head
+            ? to.height - 0.17
+            : this.sniper
+              ? to.height * 0.72
+              : this.goHead
+                ? to.height - 0.2
+                : to.height * (0.66 + 0.1 * Math.sin(this.lockT * 2)),
         aim = v3(
           at.x + (tm.visible ? to.vel.x * lead : 0),
           at.y + aimH + 0.5 * def.drop * lead * lead,
@@ -936,14 +954,18 @@ export class Bot {
       wantPitch = a.pitch + this.errP * E - s.recP * k.comp;
       turn = k.turn * 1.6;
       const off = Math.hypot(wrap(a.yaw - s.aimYaw()), a.pitch - s.aimPitch()),
-        size = Math.atan2(def.id === 'sniper' ? 0.24 : 0.42, d) + E * 0.8;
-      const wantAds = def.id === 'sniper' ? d > 5 : def.id === 'rifle' ? d > 5.5 : d > 9;
+        size = Math.atan2(def.scoped ? 0.24 : def.pellets ? 0.55 : 0.42, d) + E * 0.8;
+      const wantAds = d > (def.scoped ? 5 : def.reach > 20 ? 5.5 : 9);
       if (wantAds) b |= BTN.ADS;
       const ready = !wantAds || s.ads > (def.scoped ? 0.98 : 0.75);
       if (def.scoped && s.ads > 0.9) b |= BTN.STEADY;
       if (d < (dry ? 2.3 : 1.9) && s.meleeCd <= 0) b |= BTN.MELEE;
       this.rest -= TICK;
-      const shown = tm.visible || t - tm.seen < 0.1 + 0.22 * k.wits;
+      const shown = shell
+        ? (tm.visible || t - tm.seen < 4.5) &&
+          d > clear &&
+          (w.col.cast(eye, dirFrom(s.aimYaw(), s.aimPitch()), 9)?.t ?? 9) > Math.min(d - 1.5, shell.radius)
+        : (tm.visible || t - tm.seen < 0.1 + 0.22 * k.wits) && !(def.pellets && d > 27);
       if (shown && ready && off < size && s.wstate === 'ready' && this.rest <= 0) {
         if (def.auto) {
           if (this.burst <= 0) this.burst = (d < 12 ? 9 : d < 28 ? 5 : 3) * k.burst * (0.7 + this.rng.next() * 0.7);
@@ -954,14 +976,44 @@ export class Bot {
           this.semi -= TICK;
           if (this.semi <= 0) {
             b |= BTN.FIRE;
-            this.semi = def.bolt ? 0.1 : (0.16 + 0.12 * this.rng.next()) * (1.7 - k.burst * 0.6);
+            this.semi = def.bolt
+              ? 0.1
+              : Math.max(60 / def.rpm, (0.16 + 0.12 * this.rng.next()) * (1.7 - k.burst * 0.6));
             if (def.bolt) this.rest = 0.15;
             if (s.slots[0].id === 'pistol' && s.slot.ammo + s.slot.reserve < 3) this.rest = 0.2;
           }
         }
       }
-      if (primary && s.slots[1].ammo > 0 && s.next < 0 && s.slots[1].id !== def.id)
-        if ((s.slot.ammo === 0 && d < 22) || (def.bolt && s.needBolt && d < 6 + 5 * k.wits)) b |= BTN.SECONDARY;
+      const back = WEAPONS[s.slots[1].id];
+      if (primary && back.round && back.id !== def.id) {
+        // The launcher: for a knot of them, or one who has ducked behind something that will not stop it.
+        if (
+          s.slots[1].ammo > 0 &&
+          s.next < 0 &&
+          t > this.boomT &&
+          d > back.round.radius * 1.5 &&
+          d < back.reach * 1.9
+        ) {
+          let knot = 0;
+          for (const [i, m] of this.mem)
+            if (w.soldiers[i].alive && t - m.seen < 2 && dist(m.pos, at) < back.round.radius * 0.8) knot++;
+          const ducked = !tm.visible && t - tm.seen > 0.5 && t - tm.seen < 3.5;
+          if (ducked || knot > 1 || (tm.visible && this.rng.next() < TICK * 0.35 * k.wits)) {
+            b |= BTN.SECONDARY;
+            this.upT = t;
+            this.boomT = t + (back.mag > 1 ? 9 : 14) + this.rng.next() * 12;
+          }
+        }
+      } else if (!primary && shell && s.slots[0].id !== def.id && s.next < 0) {
+        if ((s.slot.ammo === 0 || t - this.upT > 5 || d < clear) && s.slots[0].ammo + s.slots[0].reserve > 0)
+          b |= BTN.PRIMARY;
+      } else if (primary && s.slots[1].ammo > 0 && s.next < 0 && s.slots[1].id !== def.id)
+        if (
+          (def.pellets && d > 26 && back.reach >= 12) ||
+          (s.slot.ammo === 0 && d < 22) ||
+          (def.bolt && s.needBolt && d < 6 + 5 * k.wits)
+        )
+          b |= BTN.SECONDARY;
       // Footwork: strafe in the open, close distance indoors, plant for long shots.
       this.strafeT -= TICK;
       if (this.strafeT <= 0) {
@@ -985,7 +1037,14 @@ export class Bot {
         mz = r.z;
       } else {
         mx = side;
-        mz = d < 5 ? -0.4 : d > 16 && !def.scoped && d < 34 && k.wits < 0.6 ? 0.35 : 0;
+        mz =
+          d < Math.min(5, def.reach * 0.6)
+            ? -0.4
+            : !def.scoped && !shell && d > def.reach * 1.2 && d < 40 && def.reach < 20
+              ? 0.9
+              : d > 16 && !def.scoped && d < 34 && k.wits < 0.6
+                ? 0.35
+                : 0;
         if (this.offLedge(mx, mz)) {
           mx = -mx;
           mz = 0;
@@ -1068,6 +1127,23 @@ export class Bot {
     }
     if ((this.crouch && (this.mode === 'hold' || this.mode === 'engage')) || (this.mode === 'cover' && !dir))
       b |= BTN.CROUCH;
+    // A live grenade at my feet: get away from it, whatever else is going on.
+    for (const r of w.rounds) {
+      const R = WEAPONS[r.w].round!,
+        by = w.soldiers[r.who];
+      if (r.fuse > 1.4 || r.age < 0.12 || (by !== s && !w.foe(by, s))) continue;
+      const dx = s.pos.x - r.p.x,
+        dz = s.pos.z - r.p.z,
+        q = Math.hypot(dx, dz);
+      if (q > R.radius || Math.abs(r.p.y - s.pos.y) > 2.2 || s.id % 7 > k.wits * 7) continue;
+      const a = this.local(q > 0.2 ? v3(dx / q, 0, dz / q) : v3(1, 0, 0));
+      if (this.offLedge(a.x, a.z)) continue;
+      mx = a.x;
+      mz = a.z;
+      b &= ~(BTN.CROUCH | BTN.ADS);
+      if (a.z > 0.5) b |= BTN.SPRINT;
+      break;
+    }
     // Shoulder past team mates, then try harder if a corner has caught me.
     if (dir || mx || mz) {
       for (const o of w.soldiers)
