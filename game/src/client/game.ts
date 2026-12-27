@@ -1319,12 +1319,16 @@ export class Game {
       if (q.clone().applyMatrix4(cam.matrixWorldInverse).z > -0.3) return;
       q.project(cam);
       if (Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05) return;
-      const t = f(d, Math.hypot(q.x * cam.aspect, q.y));
+      const t = f(d, Math.hypot(q.x * cam.aspect, q.y)),
+        x = ((q.x + 1) / 2) * innerWidth,
+        y = ((1 - q.y) / 2) * innerHeight;
+      // Never over the score and the clock.
+      if (y < innerHeight * 0.115 && Math.abs(x - innerWidth / 2) < innerHeight * 0.25) return;
       if (t && t.a > 0.02)
         out.push({
           id,
-          x: ((q.x + 1) / 2) * innerWidth,
-          y: ((1 - q.y) / 2) * innerHeight,
+          x,
+          y,
           k: clamp(1.06 - d * 0.009, 0.72, 1),
           ...t,
         });

@@ -1434,7 +1434,7 @@ h3.title {
   margin-top: 16px;
 }
 .low .facts {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
 }
 .low .facts dd {
   font-weight: 500;
@@ -1630,6 +1630,16 @@ h3.title {
   }
   .say {
     min-height: 0;
+  }
+  .view {
+    grid-template-rows: minmax(0, 1fr) minmax(244px, auto);
+  }
+  .low {
+    max-height: 268px;
+  }
+  .low .facts,
+  .low .about > h3:not(.title) {
+    margin-top: 11px;
   }
 }
 @media (max-width: 1080px) {
