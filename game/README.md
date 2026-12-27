@@ -4,6 +4,14 @@ A first-person military shooter that runs in a desktop browser. Two sides fight 
 
 ## Play
 
+Install [Node.js](https://nodejs.org), then paste this one line in a terminal on Mac or Windows. It downloads the game, opens it, and leaves a **Play Slagline** file on the desktop for next time.
+
+```sh
+node -e "fetch('https://raw.githubusercontent.com/kody998/warhearth/claude/elegant-ride-y5og0v/game/play.mjs').then(r=>r.text()).then(t=>import('data:text/javascript,'+encodeURIComponent(t)))"
+```
+
+To work on it instead:
+
 ```sh
 cd game
 npm install
