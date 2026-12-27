@@ -864,6 +864,17 @@ table.board {
 .opts.c5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+/* Five across is tight on a small window: "Merciless" has to fit. */
+@media (max-width: 1240px) {
+  .opts.c5 {
+    gap: 4px;
+  }
+  .opts.c5 .opt {
+    padding-inline: 7px;
+    font-size: clamp(16px, 1.75vw, 20px);
+    text-align: center;
+  }
+}
 @media (max-width: 760px) {
   .opts,
   .opts.c3,

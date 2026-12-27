@@ -103,7 +103,9 @@ npm test                 # simulation, bots, controller output, settings
 npm run bake -- corrow 64   # re-bake one map's light after changing it, breakable walls aside (map, samples per texel; 5 to 13 minutes on 4 cores)
 ```
 
-`tools/clip.cjs` records footage offline, one exact frame at a time, with its sound mixed separately. `tools/scout.ts` searches seeded matches for stretches worth recording.
+`tools/clip.cjs` records footage offline, one exact frame at a time, with its sound mixed separately. `tools/scout.ts` searches seeded matches for stretches worth recording, with any pair of guns.
+
+`tools/patch-guns.py` paints out the maker's marks on the downloaded gun textures before `npm run assets:build` packs them.
 
 `public/assets` holds everything the game needs. The raw downloads are not in the repository; `npm run assets:fetch` gets the ones that need no login.
 

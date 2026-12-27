@@ -3,12 +3,15 @@
 import { Game } from '../src/client/game';
 import { Mixer } from '../src/client/audio';
 import type { MapId } from '../src/sim/mapkit';
+import type { Kit } from '../src/sim/weapons';
 import { hero, heroOptions } from './hero';
 export interface Shot {
   seed: number;
   /** Corrow Close when left out. */
   map?: MapId;
   id: number;
+  /** Guns to carry, instead of what the soldier would have. */
+  kit?: Kit;
   /** Match time the footage starts and how long it runs, in seconds. */
   from: number;
   len: number;
@@ -45,7 +48,7 @@ export function begin(s: Shot, fps: number, mixer: Mixer | null = null) {
   slag.hud.clear();
   slag.hud.show(true);
   game = new Game(slag.stage, heroOptions(s.seed, s.map), slag.settings, null, null, mixer, slag.hud, s.id);
-  hero(game.match, s.id);
+  hero(game.match, s.id, s.kit);
   game.me.name = 'You';
 }
 /** Advances to frame `to` counted from the start of the footage. Negative numbers are the lead-in. */

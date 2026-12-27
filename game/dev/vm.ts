@@ -69,6 +69,7 @@ for (const st of f) {
   s.wt = 0;
   s.reloadEmpty = false;
   if (n === 'ads') ads = 1;
+  if (n === 'aim') ads = +tt;
   if (n === 'sprint') s.sprintT = 1;
   if (n === 'reload' || n === 'empty') {
     s.wstate = 'reload';

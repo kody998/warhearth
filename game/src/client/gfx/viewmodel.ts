@@ -54,6 +54,9 @@ export interface Spec {
   fov?: number;
   /** Radius of the clear view cut through an optic when aimed, as a view tangent. */
   hole?: number;
+  /** Trims that view to the glass of a square sight: half width, up and down from the mark, as view tangents, and how much it widens downward. */
+  pane?: [number, number, number, number];
+  /** An eyepiece big enough to fill the view as it comes up: it clears early. */ wide?: boolean;
   /** A lit mark of our own in the optic: x, y, z and size. */
   dot?: number[];
   /** Metres from the shooting hand back to the end of the stock, or to the shoulder rest. */
@@ -183,6 +186,7 @@ export interface VmFrame {
 }
 /** First-person gun and arms. Reads simulation state, never changes it. */
 export class Viewmodel {
+  private pane = S.uniform(new THREE.Vector4(9, 9, 9, 0));
   /** Clear cone through the prism sight: centre x, y and radius as view tangents. */ private hole = S.uniform(
     new THREE.Vector3(0, 0, 0),
   );
@@ -230,6 +234,13 @@ export class Viewmodel {
             let keep: N = length(
               vec2(positionView.x, positionView.y).div(positionView.z.negate()).sub(this.hole.xy),
             ).greaterThan(this.hole.z);
+            {
+              const q = vec2(positionView.x, positionView.y).div(positionView.z.negate()).sub(this.hole.xy);
+              keep = keep
+                .or(q.x.abs().greaterThan(this.pane.x.sub(q.y.mul(this.pane.w))))
+                .or(q.y.greaterThan(this.pane.y))
+                .or(q.y.lessThan(this.pane.z.negate()));
+            }
             // The sight model carries a glowing card of its own inside the tube. We draw our own mark, so it goes.
             if (src.emissiveMap) {
               const { texture, uv, max } = S,
@@ -859,9 +870,11 @@ export class Viewmodel {
       this.hole.value.set(
         (c.x / -c.z) * k,
         (c.y / -c.z) * k,
-        w === 'rifle' || sp.hole ? (sp.hole ?? 0.166) * k * clamp((f.ads - 0.72) / 0.28, 0, 1) : 0,
+        w === 'rifle' || sp.hole ? (sp.hole ?? 0.166) * k * clamp((f.ads - (sp.wide ? 0.3 : 0.72)) / 0.28, 0, 1) : 0,
       );
     }
+    const pn = sp.pane ?? [9, 9, 9, 0];
+    this.pane.value.set(pn[0] * k, pn[1] * k, pn[2] * k, pn[3]);
     this.muzzle.set(...(sp.muzzle as [number, number, number])).applyMatrix4(M);
     this.eject.set(...(sp.eject as [number, number, number])).applyMatrix4(M);
     this.flash.position.copy(this.muzzle);
