@@ -13,6 +13,7 @@ export interface Face {
   /** origin of the material's UVs, in metres */ uo: number;
   vo: number;
   box: number;
+  paint?: [number, number, number];
   lm: { x: number; y: number; nx: number; ny: number } | null;
 }
 export const LM_WIDTH = 2048;
@@ -117,10 +118,30 @@ export function facesOf(map: MapData): { faces: Face[]; width: number; height: n
         O.y += N.y * 0.004;
         O.z += N.z * 0.004;
       }
-      faces.push({ mat: b.mat, o: O, u: U, v: V, n: N, w, h, uo, vo, box: bi, lm: null });
+      faces.push({
+        mat: b.mat,
+        o: O,
+        u: U,
+        v: V,
+        n: N,
+        w,
+        h,
+        uo,
+        vo,
+        box: bi,
+        ...(b.paint ? { paint: b.paint } : {}),
+        lm: null,
+      });
     });
   });
-  const big = faces.filter((f) => f.w * f.h > 0.7 && Math.min(f.w, f.h) > 0.28 && f.o.y < 9.5);
+  // Out over the water only the pier itself is worth lightmap space; the far shore makes do with probes.
+  const far = (f: Face) =>
+    map.sea !== undefined &&
+    f.box >= 0 &&
+    (f.o.y < -0.02 ||
+      Math.abs(map.boxes[f.box].c[0]) > map.bounds.x + 2 ||
+      Math.abs(map.boxes[f.box].c[2]) > map.bounds.z + 2);
+  const big = faces.filter((f) => f.w * f.h > 0.7 && Math.min(f.w, f.h) > 0.28 && f.o.y < 9.5 && !far(f));
   const dims = (f: Face) => {
     const k = Math.abs(f.n.y) > 0.9 && f.o.y > 8 ? 2 : DENS;
     return [Math.max(2, Math.round(f.w * k) + 1), Math.max(2, Math.round(f.h * k) + 1)];

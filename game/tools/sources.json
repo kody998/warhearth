@@ -1,13 +1,86 @@
 {
   "polyhavenModels": {
     "2k": ["bolt_action_rifle_7_62", "service_pistol"],
-    "1k": ["sofa_02", "old_bed_frame", "painted_wooden_cabinet", "wooden_picnic_table", "garden_gnome", "Shelf_01", "painted_wooden_table", "dead_tree_trunk_02", "Barrel_01", "Barrel_02", "barrel_03", "concrete_road_barrier_02", "wooden_military_crate", "old_military_crate", "ammo_box", "vintage_radio_transceiver", "wooden_crate_01", "wooden_crate_02", "old_tyre", "street_lamp_01", "industrial_wall_lamp", "caged_hanging_light", "utility_box_01", "utility_box_02", "power_box_01", "modular_industrial_pipes_01", "modular_chainlink_fence", "rollershutter_door", "rollershutter_window_01", "covered_car", "metal_trash_can", "cement_bag", "portable_generator", "hand_truck", "exterior_aircon_unit", "steel_frame_shelves_01", "propane_tank", "metal_tool_chest", "drill_press_01", "overhead_crane", "security_light", "trashbag", "cardboard_box_01", "metal_jerrycan_green", "weed_plant_02", "modular_fire_escape", "modular_airduct_circular_01", "rock_09"]
+    "1k": [
+      "sofa_02",
+      "old_bed_frame",
+      "painted_wooden_cabinet",
+      "wooden_picnic_table",
+      "garden_gnome",
+      "Shelf_01",
+      "painted_wooden_table",
+      "dead_tree_trunk_02",
+      "Barrel_01",
+      "Barrel_02",
+      "barrel_03",
+      "concrete_road_barrier_02",
+      "wooden_military_crate",
+      "old_military_crate",
+      "ammo_box",
+      "vintage_radio_transceiver",
+      "wooden_crate_01",
+      "wooden_crate_02",
+      "old_tyre",
+      "street_lamp_01",
+      "industrial_wall_lamp",
+      "caged_hanging_light",
+      "utility_box_01",
+      "utility_box_02",
+      "power_box_01",
+      "modular_industrial_pipes_01",
+      "modular_chainlink_fence",
+      "rollershutter_door",
+      "rollershutter_window_01",
+      "covered_car",
+      "metal_trash_can",
+      "cement_bag",
+      "portable_generator",
+      "hand_truck",
+      "exterior_aircon_unit",
+      "steel_frame_shelves_01",
+      "propane_tank",
+      "metal_tool_chest",
+      "drill_press_01",
+      "overhead_crane",
+      "security_light",
+      "trashbag",
+      "cardboard_box_01",
+      "metal_jerrycan_green",
+      "weed_plant_02",
+      "modular_fire_escape",
+      "modular_airduct_circular_01",
+      "rock_09"
+    ]
   },
   "polyhavenTextures": {
-    "2k": ["asphalt_02", "concrete_debris", "factory_brick", "dirty_concrete", "concrete_floor_damaged_01", "corrugated_iron_02"],
-    "1k": ["grey_roof_tiles_02", "worn_mossy_plasterwall", "grass_ground", "concrete_pavement", "decrepit_wallpaper", "brown_mud_03", "worn_plaster_wall", "concrete_slab_wall_02", "worn_corrugated_iron", "rusty_metal_05", "metal_plate", "green_metal_rust", "wood_planks_dirt", "painted_metal_shutter"]
+    "2k": [
+      "asphalt_02",
+      "concrete_debris",
+      "factory_brick",
+      "dirty_concrete",
+      "concrete_floor_damaged_01",
+      "corrugated_iron_02"
+    ],
+    "1k": [
+      "grey_roof_tiles_02",
+      "worn_mossy_plasterwall",
+      "grass_ground",
+      "concrete_pavement",
+      "decrepit_wallpaper",
+      "brown_mud_03",
+      "worn_plaster_wall",
+      "concrete_slab_wall_02",
+      "worn_corrugated_iron",
+      "rusty_metal_05",
+      "metal_plate",
+      "green_metal_rust",
+      "wood_planks_dirt",
+      "painted_metal_shutter"
+    ]
   },
-  "polyhavenHdri": { "4k": ["wasteland_clouds_puresky"] },
+  "polyhavenHdri": {
+    "4k": ["wasteland_clouds_puresky"]
+  },
   "sketchfab": {
     "ar15": "50d33435445e439c95e3b36e9d4bd798",
     "soldier_a": "e9aa211b67264dc086af1d2f4d4e3d84",
@@ -23,6 +96,20 @@
     "pallets": "dba5c00928cd400796d9f6fffdd724b3",
     "sandbags": "8cda4370170746d393aa311a7c080c50",
     "freight_car": "ca2084ce43a64a809be5ba0a0ec6cfa8",
-    "brick_building": "0dafa7aaadfd4666bb4a32776c84b14e"
+    "brick_building": "0dafa7aaadfd4666bb4a32776c84b14e",
+    "airhockey": "1034b318b6724a34b92bdb88acf41cb7",
+    "dodgem": "ffa24effe07e470cb0a207cc46b215a5",
+    "surfboard": "120922e353294fd6863d8750f1cf9f20",
+    "rowboat": "748e9f5262a24a489d10af0d87e0e9f7",
+    "beachball": "c915a99e9bae4dbe8dd7be3215e19ba0",
+    "carousel": "892f9fd08d3b4c6ab350dfc9ae658dbe",
+    "ticket_booth": "8ff9678d9c534855bd9ce70ed3591931",
+    "claw": "1bb221027d914639907eb6ea7f1551af",
+    "ice_cart": "4db2e349882a49e0b73e259d73257165",
+    "popcorn": "0dac52e077044a5997610dfe6a905331",
+    "wheel": "22d13b14e0a4455db9e4fb37cda960cc",
+    "deckchair": "3e6b91194c6348c0bc0c88d8d2f83cfd",
+    "parasol": "1014ad7c8a4c4aa8ba5e88fc6151aa4f",
+    "lifebuoy": "5b6923b5185f4e15b9c16a58ca4a2d5b"
   }
 }

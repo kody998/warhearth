@@ -138,6 +138,66 @@ const ART: Record<string, Art> = {
       line(g, 'BORDER WORKS OFFICE', w / 2, h * 0.76, w * 0.6, h * 0.1);
     },
   },
+  tuppenny: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#1f6f8c', '#fff3d6');
+      line(g, 'TUPPENNY PIER', w / 2, h * 0.5, w * 0.84, h * 0.6);
+    },
+  },
+  penny: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#0f5a5c', '#ffd45a');
+      line(g, 'LUCKY PENNY', w / 2, h * 0.36, w * 0.84, h * 0.4);
+      line(g, 'AMUSEMENTS', w / 2, h * 0.75, w * 0.6, h * 0.2);
+    },
+  },
+  prize: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#b8321f', '#fff3d6');
+      line(g, 'PRIZE BINGO', w / 2, h * 0.36, w * 0.84, h * 0.4);
+      line(g, 'A WINNER EVERY NIGHT', w / 2, h * 0.75, w * 0.72, h * 0.17);
+    },
+  },
+  funhouse: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#5a3f96', '#ffd45a');
+      line(g, 'FUN HOUSE', w / 2, h * 0.5, w * 0.82, h * 0.64);
+    },
+  },
+  ices: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#fff3d6', '#c8322a');
+      line(g, 'ICES', w / 2, h * 0.5, w * 0.62, h * 0.66);
+    },
+  },
+  dodgems: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#d99a12', '#14284a');
+      line(g, 'DODGEMS', w / 2, h * 0.42, w * 0.82, h * 0.5);
+      line(g, 'ONE WAY ROUND', w / 2, h * 0.8, w * 0.5, h * 0.15);
+    },
+  },
+  hoopla: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#fff3d6', '#14284a');
+      line(g, 'HOOPLA', w / 2, h * 0.5, w * 0.76, h * 0.6);
+    },
+  },
+  deep: {
+    kind: 'enamel',
+    draw(g, w, h) {
+      plate(g, w, h, '#fff3d6', '#b8321f');
+      line(g, 'DEEP WATER', w / 2, h * 0.36, w * 0.8, h * 0.34);
+      line(g, 'NO JUMPING', w / 2, h * 0.72, w * 0.62, h * 0.22);
+    },
+  },
   west: { kind: 'enamel', draw: (g, w, h) => house(g, w, h, 'W') },
   east: { kind: 'enamel', draw: (g, w, h) => house(g, w, h, 'E') },
   /** Depth board: a mark every ten centimetres, a figure every half metre. */
@@ -349,6 +409,102 @@ export async function buildDressing(
       );
     });
     put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.016, 5), cable, 'cable');
+  }
+  strings(map, group, cable, statics);
+}
+/** Strings of little cloth flags, and strings of coloured bulbs. */
+function strings(map: MapData, group: THREE.Group, line: THREE.Material, statics: (o: THREE.Object3D) => void) {
+  const hang =
+    ([a, b, sag]: [number[], number[], number]) =>
+    (t: number) =>
+      new THREE.Vector3(
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t),
+        a[2] + (b[2] - a[2]) * t,
+      );
+  const each = (
+    list: [number[], number[], number][] | undefined,
+    gap: number,
+    f: (p: THREE.Vector3, yaw: number) => void,
+  ) => {
+    for (const s of list || []) {
+      const at = hang(s),
+        L = Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1], s[1][2] - s[0][2]),
+        n = Math.floor(L / gap),
+        yaw = -Math.atan2(s[1][2] - s[0][2], s[1][0] - s[0][0]),
+        wire = new THREE.Mesh(
+          new THREE.TubeGeometry(
+            new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => at(i / 12))),
+            20,
+            0.009,
+            4,
+          ),
+          line,
+        );
+      wire.name = 'cable';
+      statics(wire);
+      group.add(wire);
+      for (let i = 0; i < n; i++) f(at((i + 0.5) / n), yaw);
+    }
+  };
+  const batch = (g: THREE.BufferGeometry, m: THREE.Material, M: THREE.Matrix4[], C: THREE.Color[], name: string) => {
+    if (!M.length) return;
+    const I = new THREE.InstancedMesh(g, m, M.length);
+    M.forEach((x, i) => {
+      I.setMatrixAt(i, x);
+      I.setColorAt(i, C[i]);
+    });
+    I.name = name;
+    I.computeBoundingSphere();
+    statics(I);
+    group.add(I);
+  };
+  const FLAGS = [
+      [0.62, 0.05, 0.04],
+      [0.8, 0.48, 0.05],
+      [0.05, 0.36, 0.4],
+      [0.72, 0.7, 0.62],
+      [0.72, 0.2, 0.33],
+      [0.08, 0.2, 0.5],
+    ].map((c) => new THREE.Color().setRGB(c[0], c[1], c[2])),
+    BULBS = [
+      [1, 0.62, 0.28],
+      [1, 0.18, 0.1],
+      [0.3, 0.75, 1],
+      [0.35, 1, 0.45],
+    ].map((c) => new THREE.Color().setRGB(c[0], c[1], c[2]));
+  {
+    const g = new THREE.BufferGeometry(),
+      M: THREE.Matrix4[] = [],
+      C: THREE.Color[] = [];
+    // A pennant with a slight belly, so it catches light like cloth.
+    g.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array([-0.13, 0, 0, 0.13, 0, 0, 0, -0.17, 0.035, 0, -0.34, 0.01]), 3),
+    );
+    g.setIndex([0, 2, 1, 0, 3, 2, 2, 3, 1]);
+    g.computeVertexNormals();
+    const m = new LitMaterial();
+    m.side = THREE.DoubleSide;
+    m.roughness = 0.9;
+    m.probeOffset = 0.2;
+    each(map.bunting, 0.36, (p, yaw) => {
+      const e = Math.sin(p.x * 7.1 + p.z * 5.3) * 0.38;
+      M.push(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(e, yaw, 0, 'YXZ')).setPosition(p));
+      C.push(FLAGS[C.length % FLAGS.length]);
+    });
+    batch(g, m, M, C, 'bunting');
+  }
+  {
+    const M: THREE.Matrix4[] = [],
+      C: THREE.Color[] = [];
+    const m = ghost(new THREE.MeshBasicNodeMaterial());
+    m.colorNode = vec4(3.4, 3.4, 3.4, 1);
+    each(map.bulbs, 0.62, (p) => {
+      M.push(new THREE.Matrix4().makeTranslation(p.x, p.y - 0.06, p.z));
+      C.push(BULBS[C.length % BULBS.length]);
+    });
+    batch(new THREE.SphereGeometry(0.045, 8, 6), m, M, C, 'bulbs');
   }
 }
 /** Lights the glass half of the lamp model. */

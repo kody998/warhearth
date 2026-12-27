@@ -262,6 +262,82 @@ if (isMainThread) {
       F.prune({ keepLeaves: !!c.skinned, keepAttributes: false }),
       F.weld(),
     );
+    if (c.crush) {
+      // CAD models are hundreds of loose, finely cut parts: drop the fixings, merge by position, reduce, then rebuild the shading.
+      for (const m of r.listMeshes())
+        for (const p of m.listPrimitives()) {
+          for (const k of p.listSemantics()) if (k !== 'POSITION') p.setAttribute(k, null);
+          F.weldPrimitive(p);
+          const pos = p.getAttribute('POSITION'),
+            idx = p.getIndices().getArray(),
+            par = Int32Array.from({ length: pos.getCount() }, (_, i) => i),
+            f = (i) => {
+              while (par[i] !== i) i = par[i] = par[par[i]];
+              return i;
+            };
+          for (let i = 0; i < idx.length; i += 3) {
+            par[f(idx[i])] = f(idx[i + 1]);
+            par[f(idx[i + 1])] = f(idx[i + 2]);
+          }
+          const box = new Map();
+          for (let i = 0; i < par.length; i++) {
+            const g = f(i),
+              q = pos.getElement(i, []),
+              b = box.get(g) || box.set(g, [...q, ...q]).get(g);
+            for (let a = 0; a < 3; a++) {
+              b[a] = Math.min(b[a], q[a]);
+              b[a + 3] = Math.max(b[a + 3], q[a]);
+            }
+          }
+          const big = (g) => {
+              const b = box.get(g);
+              return Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) > c.crush.min;
+            },
+            keep = [];
+          for (let i = 0; i < idx.length; i += 3) if (big(f(idx[i]))) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+          const [cut] = MeshoptSimplifier.simplify(
+            new Uint32Array(keep),
+            new Float32Array(pos.getArray()),
+            3,
+            Math.floor((keep.length * c.crush.ratio) / 3) * 3,
+            c.crush.err,
+          );
+          const n = cut.length,
+            P = new Float32Array(n * 3),
+            N = new Float32Array(n * 3),
+            face = [];
+          for (let i = 0; i < n; i++) P.set(pos.getElement(cut[i], []), i * 3);
+          for (let i = 0; i < n; i += 3) {
+            const [A, B, C] = [0, 1, 2].map((k) => P.subarray((i + k) * 3, (i + k) * 3 + 3)),
+              u = [0, 1, 2].map((k) => B[k] - A[k]),
+              v = [0, 1, 2].map((k) => C[k] - A[k]);
+            face.push([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
+          }
+          const at = new Map(),
+            unit = (v) => v.map((x) => x / (Math.hypot(...v) || 1));
+          for (let i = 0; i < n; i++) (at.get(cut[i]) || at.set(cut[i], []).get(cut[i])).push((i / 3) | 0);
+          for (let i = 0; i < n; i++) {
+            const me = unit(face[(i / 3) | 0]),
+              s = [0, 0, 0];
+            for (const t of at.get(cut[i])) {
+              const o = unit(face[t]);
+              if (o[0] * me[0] + o[1] * me[1] + o[2] * me[2] > 0.75) for (let k = 0; k < 3; k++) s[k] += face[t][k];
+            }
+            N.set(unit(s), i * 3);
+          }
+          const buf = r.listBuffers()[0],
+            acc = (type, a) => d.createAccessor().setType(type).setArray(a).setBuffer(buf);
+          p.setAttribute('POSITION', acc('VEC3', P))
+            .setAttribute('NORMAL', acc('VEC3', N))
+            .setIndices(
+              acc(
+                'SCALAR',
+                Uint32Array.from({ length: n }, (_, i) => i),
+              ),
+            );
+        }
+      await d.transform(F.prune({ keepAttributes: true }), F.weld());
+    }
     if (c.ratio)
       await d.transform(
         F.simplify({ simplifier: MeshoptSimplifier, ratio: c.ratio, error: c.err || 0.004, lockBorder: false }),

@@ -51,7 +51,7 @@ describe('Brennick Yard', () => {
   });
 });
 
-describe.each(['tallow', 'corrow'] as const)('%s', (id) => {
+describe.each(['tallow', 'corrow', 'tuppenny'] as const)('%s', (id) => {
   const m = buildMap(id),
     solids = solidsOf(m);
   let n: Nav, c: Collision;

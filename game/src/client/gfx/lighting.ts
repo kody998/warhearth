@@ -178,6 +178,10 @@ const FINISH: [RegExp, Finish][] = [
     { clearcoat: 0.4, clearcoatRoughness: 0.35 },
   ],
   [/^garden_gnome|^painted_wooden/, { clearcoat: 0.35, clearcoatRoughness: 0.3 }],
+  [
+    /^(Green|Yellow|Red)Car$|^m_carousel|^Pintura|^iceCream_tex|^Scene_-_Root|^solidShader2|^lifebuoyshader/,
+    { clearcoat: 0.5, clearcoatRoughness: 0.22 },
+  ],
 ];
 /** Physical PBR lit by the bake: indirect diffuse from lightmap or probes, sky reflections dimmed where the sky is hidden. */
 export class LitMaterial extends THREE.MeshPhysicalNodeMaterial {

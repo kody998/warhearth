@@ -1,13 +1,15 @@
 // Finds good stretches of play for footage. Plays seeded matches headlessly and ranks windows by how much happens to one soldier.
-// Usage: scout <first seed> <last seed> <soldier id> <window seconds>
+// Usage: scout <first seed> <last seed> <soldier id> <window seconds> [map]
 import { Match } from '../src/sim/match';
 import { TICK } from '../src/sim/world';
+import type { MapId } from '../src/sim/mapkit';
 import { hero, heroOptions } from '../dev/hero';
-const [from, to, id, win] = process.argv.slice(2).map(Number);
-await Match.load(heroOptions(0).map);
+const [from, to, id, win] = process.argv.slice(2, 6).map(Number),
+  map = process.argv[6] as MapId | undefined;
+await Match.load(heroOptions(0, map).map);
 const out: { score: number; line: string }[] = [];
 for (let seed = from; seed <= to; seed++) {
-  const m = new Match(heroOptions(seed), false),
+  const m = new Match(heroOptions(seed, map), false),
     me = hero(m, id),
     T: { t: number; k: string; v: number }[] = [];
   let run = 0;

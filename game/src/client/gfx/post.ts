@@ -71,6 +71,7 @@ export class Post {
     camP: uniform(new THREE.Vector3()),
     invP: uniform(new THREE.Matrix4()),
     rays: uniform(1),
+    /** 1 on a bright map: more colour, thinner haze. */ vivid: uniform(0),
   };
   scene: N;
   private parts: N[] = [];
@@ -141,7 +142,13 @@ export class Post {
         hz = float(1)
           .sub(exp(dist.mul(-0.0048)))
           .mul(sky.oneMinus());
-      c.assign(mix(c, mix(vec3(0.6, 0.66, 0.74), vec3(1.85, 1.45, 1.15), g).mul(0.42), hz.mul(0.85)));
+      c.assign(
+        mix(
+          c,
+          mix(vec3(0.6, 0.66, 0.74), vec3(1.85, 1.45, 1.15), g).mul(0.42),
+          hz.mul(mix(float(0.85), float(0.5), u.vivid)),
+        ),
+      );
       if (o.rays && shadowTex) {
         const m = min(len, 46).toVar(),
           j = interleavedGradientNoise(screenCoordinate.xy.add(float(frameId.mod(32)).mul(5.588238))).toVar(),
@@ -188,7 +195,7 @@ export class Post {
       const pre = luminance(c);
       // Full contrast in the light, less in the shadows, so a dark room stays readable against a bright door.
       c = pow(max(c, 0), vec3(mix(float(0.94), float(1.04), smoothstep(0, 0.24, pre))));
-      c = mix(vec3(luminance(c)), c, float(1.06));
+      c = max(mix(vec3(luminance(c)), c, mix(float(1.06), float(1.24), u.vivid)), 0);
       c = mix(c, c.mul(vec3(0.9, 1.0, 1.07)), smoothstep(0.4, 0.02, pre).mul(0.75));
       c = mix(c, c.mul(vec3(1.05, 1.0, 0.92)), smoothstep(0.35, 0.95, pre).mul(0.7));
       c = c.mul(mix(float(1), float(0.6), smoothstep(0.14, 1.05, r2).mul(u.scope.oneMinus())));

@@ -23,6 +23,20 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 - [Ukrainian Soldier](https://sketchfab.com/3d-models/ukrainian-soldier-94f74f6bdd994733a8a40c7ff088e12f) by [doctortex](https://sketchfab.com/doctortex), CC BY 4.0. Ostrik Front soldier. Re-animated, rifle fitted.
 - [Kamaz 5330](https://sketchfab.com/3d-models/kamaz-5330-e86a62f4b8c84e03b2c6e32c51474bc7) by [Brout](https://sketchfab.com/davidbroutian), CC BY 4.0.
 - [Ural 4320](https://sketchfab.com/3d-models/ural-4320-f953c51a5dbc4a15949f4dcc0905c4e8) by [Brout](https://sketchfab.com/davidbroutian), CC BY 4.0.
+- [Carousel](https://sketchfab.com/3d-models/carousel-892f9fd08d3b4c6ab350dfc9ae658dbe) by [Tomas Rubianes](https://sketchfab.com/rasamot), CC BY 4.0.
+- [Ticket booth](https://sketchfab.com/3d-models/ticket-booth-8ff9678d9c534855bd9ce70ed3591931) by [gemmaballesteros](https://sketchfab.com/gemmaballesteros), CC BY 4.0. Sticker on the window painted out.
+- [Claw Machine](https://sketchfab.com/3d-models/claw-machine-1bb221027d914639907eb6ea7f1551af) by [Victoria Reinhold](https://sketchfab.com/reinhold), CC BY 4.0.
+- [Ice Cream Cart](https://sketchfab.com/3d-models/ice-cream-cart-4db2e349882a49e0b73e259d73257165) by [tylerlherring](https://sketchfab.com/tylerlherring), CC BY 4.0.
+- [Popcorn Machine](https://sketchfab.com/3d-models/popcorn-machine-0dac52e077044a5997610dfe6a905331) by [ezgi bakim](https://sketchfab.com/ezgibakim), CC BY 4.0.
+- [Ferris Wheel](https://sketchfab.com/3d-models/ferris-wheel-22d13b14e0a4455db9e4fb37cda960cc) by [SkyeSladeUT](https://sketchfab.com/SkyeSladeUT), CC BY 4.0. Seen across the water from Tuppenny Pier.
+- [Lazy Deck Chair](https://sketchfab.com/3d-models/lazy-deck-chair-3e6b91194c6348c0bc0c88d8d2f83cfd) by [klaxoneer](https://sketchfab.com/klaxoneer), CC BY 4.0.
+- [Beach Umbrella](https://sketchfab.com/3d-models/beach-umbrella-1014ad7c8a4c4aa8ba5e88fc6151aa4f) by [stealth86](https://sketchfab.com/stealth86), CC BY 4.0.
+- [lifebuoy](https://sketchfab.com/3d-models/lifebuoy-5b6923b5185f4e15b9c16a58ca4a2d5b) by [Yves Caeasario](https://sketchfab.com/yvesjotres), CC BY 4.0.
+- [Lunapark - Bumper Cars](https://sketchfab.com/3d-models/lunapark-bumper-cars-ffa24effe07e470cb0a207cc46b215a5) by [Vetech82](https://sketchfab.com/Vetech82), CC BY 4.0. Three cars cut from the ride and their poles removed.
+- [Tabla De Surf - Surfboard lowpoly](https://sketchfab.com/3d-models/tabla-de-surf-surfboard-lowpoly-120922e353294fd6863d8750f1cf9f20) by [Harold.Llanos](https://sketchfab.com/Harold.Llanos), CC BY 4.0.
+- [Rowing Boat](https://sketchfab.com/3d-models/rowing-boat-748e9f5262a24a489d10af0d87e0e9f7) by [J.J.West](https://sketchfab.com/jw202471), CC BY 4.0.
+- [Beach Ball (Free Download)](https://sketchfab.com/3d-models/beach-ball-free-download-c915a99e9bae4dbe8dd7be3215e19ba0) by [Tommyleenev](https://sketchfab.com/tommyleenev), CC BY 4.0.
+- [Air Hockey Arcade .glb (v0.9) FREE Low Poly](https://sketchfab.com/3d-models/air-hockey-arcade-glb-v09-free-low-poly-1034b318b6724a34b92bdb88acf41cb7) by [LordSamueliSolo](https://sketchfab.com/LadyLionStudios), CC BY 4.0. Backdrop panel removed.
 
 ## 3D models from Poly Haven (CC0)
 

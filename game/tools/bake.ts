@@ -43,6 +43,11 @@ function scene(alb: Record<string, C>) {
     if (f.mat !== 'ground' && Math.min(f.w, f.h) < 0.1) continue;
     const V = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
     if (f.mat === 'ground') {
+      if (map.sea !== undefined) {
+        quad(V(f.o), V(f.u), V(f.v), alb.planks);
+        quad(new Vector3(-90, -map.sea, 90), new Vector3(180, 0, 0), new Vector3(0, 0, -180), [0.02, 0.07, 0.085]);
+        continue;
+      }
       if (map.close) {
         const n = 2;
         for (let x = -36; x < 36; x += n)
@@ -66,7 +71,7 @@ function scene(alb: Record<string, C>) {
             [-60, 60, map.dirtZ, 32, 'asphalt'],
           ] as const))
         quad(new Vector3(x0, 0, z1), new Vector3(x1 - x0, 0, 0), new Vector3(0, 0, z0 - z1), alb[m]);
-    } else quad(V(f.o), V(f.u), V(f.v), alb[f.mat]);
+    } else quad(V(f.o), V(f.u), V(f.v), f.paint || alb[f.mat]);
   }
   const n = map.boxes.filter((b) => !b.ghost).length;
   solidsOf(map)

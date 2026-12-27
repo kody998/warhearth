@@ -60,7 +60,7 @@ export class Haptics {
     c(0.74, 0.18, 0.5);
   }
   hurt(dmg: number) {
-    const k = Math.min(1, dmg / 60);
+    const k = Math.min(1, dmg / 42);
     this.pulse(0.45 + 0.55 * k, 0.3 + 0.4 * k, 120 + 120 * k);
   }
   death() {
@@ -69,8 +69,8 @@ export class Haptics {
   }
   /** A round landing: a dull knock in the heavy motor, harder for harder hits. */
   hit(dmg = 30, head = false) {
-    const k = Math.min(1, dmg / 70);
-    this.pulse(0.3 + 0.45 * k, 0.35 + (head ? 0.5 : 0.2), 38 + 34 * k, 12, 0.7);
+    const k = Math.min(1, dmg / 45);
+    this.pulse(0.45 + 0.4 * k, 0.35 + (head ? 0.5 : 0.2), 44 + 34 * k, 12, 0.7);
   }
   kill(head = false) {
     this.pulse(0.85, head ? 1 : 0.6, 90, 12, 0.6);

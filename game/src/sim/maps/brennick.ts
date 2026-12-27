@@ -491,10 +491,10 @@ export function brennick(): MapData {
     [-7.14, 25.2, -Math.PI / 2, 1.3],
   ])
     put('power_box', x, z, y, h);
-  put('shutter_window', -17.24, -7.2, -Math.PI / 2, 1.0);
-  put('shutter_window', 17.24, 6.0, Math.PI / 2, 1.0);
-  put('shutter_door', -1.2, -10.24, Math.PI, 0);
-  put('shutter_door', 5.4, 29.58, 0, 0);
+  put('shutter_window', -17.34, -7.2, -Math.PI / 2, 1.0);
+  put('shutter_window', 17.34, 6.0, Math.PI / 2, 1.0);
+  put('shutter_door', -1.2, -10.34, Math.PI, 0);
+  put('shutter_door', 5.4, 29.68, 0, 0);
 
   // ---- spawns and points of interest ----
   for (const s of [1, -1] as const) {

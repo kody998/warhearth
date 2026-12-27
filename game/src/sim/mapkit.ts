@@ -33,6 +33,8 @@ export interface Box {
   ghost?: boolean;
   hidden?: boolean;
   clip?: boolean;
+  /** A coat of paint over the material, as linear colour. The grain and the wear still show. */
+  paint?: N3;
 }
 export interface Prop {
   id: string;
@@ -58,7 +60,7 @@ export interface Poi {
   kind: 'hot' | 'sniper' | 'hold';
   look: [number, number];
 }
-export type MapId = 'brennick' | 'tallow' | 'corrow';
+export type MapId = 'brennick' | 'tallow' | 'corrow' | 'tuppenny';
 /** A place a mode can care about. */
 export interface Spot {
   p: N3;
@@ -76,6 +78,11 @@ export interface MapData {
   dirtZ: number;
   /** A closed road: a turning circle at x, z with a green in the middle, a pavement round it and a road leading in from the south. */
   close?: { x: number; z: number; r: number; green: number; road: number; path: number };
+  /** Built out over water: the ground is boards, and beyond the rail there is sea out to this height below it. */
+  sea?: number;
+  /** Strings of flags, and strings of coloured bulbs: from, to, sag. */
+  bunting?: [N3, N3, number][];
+  bulbs?: [N3, N3, number][];
   /** Height of the raised ground on a two-level map, 0 when there is none. */
   deck: number;
   /** Search and Destroy: the attackers always come from the west. */
@@ -110,6 +117,7 @@ interface Shape {
 }
 const B = (s: N3, surf: Surface, c: N3 = [0, s[1] / 2, 0]): Shape => ({ c, s, surf }),
   C = (d: number, h: number, surf: Surface): Shape => ({ c: [0, h / 2, 0], s: [d, h, d], surf, cyl: true });
+const DODGEM: Shape[] = [B([1.4, 0.62, 2.15], 'metal'), B([1.0, 0.3, 0.5], 'metal', [0, 0.77, -0.72])];
 export const PROP_SHAPES: Record<string, Shape[]> = {
   barrel_a: [C(0.56, 0.87, 'metal')],
   barrel_b: [C(0.48, 0.88, 'metal')],
@@ -145,6 +153,26 @@ export const PROP_SHAPES: Record<string, Shape[]> = {
     { c: [2.89, 1.25, 1.22], s: [1, 2.4, 0.08], surf: 'metal', yaw: -0.89 },
   ],
   container_shut: [B([5.95, 2.76, 2.95], 'metal')],
+  carousel: [
+    { c: [0, 0.1, 0], s: [8.7, 0.2, 8.7], surf: 'wood', cyl: true },
+    { c: [0, 0.16, 0], s: [6.5, 0.32, 6.5], surf: 'wood', cyl: true },
+    { c: [0, 1.6, 0], s: [2.1, 3.2, 2.1], surf: 'wood', cyl: true },
+    { c: [0, 3.45, 0], s: [7.3, 0.55, 7.3], surf: 'wood', cyl: true },
+  ],
+  ticket_booth: [B([1.5, 2.7, 1.1], 'wood')],
+  claw: [B([0.93, 2.1, 1.1], 'metal')],
+  ice_cart: [B([0.85, 1.15, 1.5], 'metal')],
+  popcorn: [B([0.8, 1.25, 0.8], 'metal')],
+  deckchair: [],
+  parasol: [],
+  lifebuoy: [],
+  dodgem_g: DODGEM,
+  dodgem_y: DODGEM,
+  dodgem_r: DODGEM,
+  surfboard: [],
+  rowboat: [B([1.5, 0.8, 4.2], 'wood')],
+  beachball: [],
+  airhockey: [B([2.3, 0.85, 1.25], 'metal')],
   truck_ural: [
     B([2.95, 1.0, 4.05], 'metal', [0, 1.5, -1.75]),
     B([2.9, 1.3, 4.0], 'cloth', [0, 2.6, -1.75]),
@@ -203,6 +231,12 @@ export function kit(trim: Mat = 'rust') {
     signs: MapData['signs'] = [],
     pipes: MapData['pipes'] = [],
     cables: MapData['cables'] = [];
+  /** What the brush is loaded with: walls and boards built from here on are painted, and their frames in the second colour. */
+  let coat: N3 | undefined, edge: N3 | undefined;
+  const brush = (paint?: N3, trimPaint?: N3) => {
+    coat = paint;
+    edge = trimPaint;
+  };
   const surfOf: Record<Mat, Surface> = {
     brick: 'brick',
     concrete: 'concrete',
@@ -235,7 +269,7 @@ export function kit(trim: Mat = 'rust') {
     d: number,
     o: Partial<Box> = {},
   ) => {
-    boxes.push({ c: [x, y + h / 2, z], s: [w, h, d], mat, surf: surfOf[mat], ...o });
+    boxes.push({ c: [x, y + h / 2, z], s: [w, h, d], mat, surf: surfOf[mat], ...(coat ? { paint: coat } : {}), ...o });
   };
   const put = (id: string, x: number, z: number, yaw = 0, y = 0, s?: number, tilt?: N3) => {
     props.push({ id, p: [x, y, z], yaw, ...(s ? { s } : {}), ...(tilt ? { tilt } : {}) });
@@ -253,6 +287,7 @@ export function kit(trim: Mat = 'rust') {
     mat: Mat,
     open: Open[] = [],
   ) => {
+    const F: Partial<Box> = edge ? { ghost: true, paint: edge } : G;
     const seg = (u0: number, u1: number, v0: number, v1: number, m = mat, th = t, o: Partial<Box> = {}, off = 0) => {
       if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return;
       const c = (u0 + u1) / 2;
@@ -279,14 +314,15 @@ export function kit(trim: Mat = 'rust') {
         v1 = v0 + o.h,
         f = 0.09;
       if (o.win) {
-        seg(u0 - 0.12, u1 + 0.12, v0 - 0.1, v0, 'concrete', t + 0.16, G);
-        seg(u0 - 0.12, u1 + 0.12, v1, v1 + 0.2, 'concrete', t + 0.06, G);
+        const sill = edge ? trim : 'concrete';
+        seg(u0 - 0.12, u1 + 0.12, v0 - 0.1, v0, sill, t + 0.16, F);
+        seg(u0 - 0.12, u1 + 0.12, v1, v1 + (edge ? 0.12 : 0.2), sill, t + 0.06, F);
         for (const [p, q] of [
           [u0, u0 + 0.06],
           [u1 - 0.06, u1],
         ])
-          seg(p, q, v0, v1, trim, 0.08, G);
-        seg(u0, u1, v1 - 0.06, v1, trim, 0.08, G);
+          seg(p, q, v0, v1, trim, 0.08, F);
+        seg(u0, u1, v1 - 0.06, v1, trim, 0.08, F);
         if (o.y > 3) {
           const n = Math.max(2, Math.round(o.w / 0.8));
           for (let k = 1; k < n; k++)
@@ -299,8 +335,8 @@ export function kit(trim: Mat = 'rust') {
           [u0 - f, u0],
           [u1, u1 + f],
         ])
-          seg(p, q, v0, v1, trim, t + 0.08, G);
-        seg(u0 - f, u1 + f, v1, v1 + (trim === 'rust' ? 0.22 : 0.1), trim, t + 0.1, G);
+          seg(p, q, v0, v1, trim, t + 0.08, F);
+        seg(u0 - f, u1 + f, v1, v1 + (trim === 'rust' ? 0.22 : 0.1), trim, t + 0.1, F);
       }
     }
   };
@@ -439,6 +475,7 @@ export function kit(trim: Mat = 'rust') {
     cables,
     box,
     put,
+    brush,
     G,
     wall,
     beam,

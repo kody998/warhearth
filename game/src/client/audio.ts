@@ -397,10 +397,10 @@ export class Mixer {
     this.play('hit_body' + this.take('body', 4), {
       at: p,
       gain:
-        (mine ? 0.5 / (1 + d / 45) + 0.4 / (1 + (d / 9) ** 1.3) : 0.75 / (1 + (d / 6) ** 1.3)) *
+        (mine ? 0.78 / (1 + d / 55) + 0.4 / (1 + (d / 9) ** 1.3) : 0.75 / (1 + (d / 6) ** 1.3)) *
         k *
         (killed ? 1.15 : 1),
-      rate: R(0.95, 1.05) * (killed ? 0.92 : 1),
+      rate: R(0.86, 0.96) * (killed ? 0.92 : 1),
       lp: mine ? 0 : 14000 * Math.exp(-d / 30),
       wet: 0.05 + 0.1 * this.indoor,
       delay: Math.min(0.06, d / 343),

@@ -116,6 +116,32 @@ export const MODELS = {
   shelf: ph('Shelf_01', { tex: 512, ratio: 1 }),
   table: ph('painted_wooden_table', { tex: 512, ratio: 1 }),
   trunk: ph('dead_tree_trunk_02', { tex: 512, ratio: 0.06, err: 0.02 }),
+  // --- Tuppenny Pier ---
+  carousel: sk('carousel', { scale: 36 }),
+  ticket_booth: sk('ticket_booth', {
+    scale: 0.0105,
+    patch: { cristal: 'ticket_glass.webp' },
+  }) /* patch removes a sticker */,
+  claw: sk('claw', { tex: 512, scale: 0.5, blend: ['blinn4', 'lambert11'] }),
+  ice_cart: sk('ice_cart', { scale: 0.0085 }),
+  popcorn: sk('popcorn', { tex: 512, scale: 0.33 }),
+  wheel: sk('wheel', { scale: 0.7 }),
+  deckchair: sk('deckchair', { tex: 256, ratio: 0.04, err: 0.06 }),
+  parasol: sk('parasol', { scale: 0.0085 }),
+  lifebuoy: sk('lifebuoy', { tex: 512, ratio: 0.5 }),
+  dodgem: sk('dodgem', {
+    tex: 512,
+    scale: 0.76,
+    parts: {
+      dodgem_g: '^(?!tyc).*\\.006_Green',
+      dodgem_y: '^(?!tyc).*\\.004_Yellow',
+      dodgem_r: '^(?!tyc).*\\.007_Red',
+    },
+  }),
+  surfboard: sk('surfboard', { scale: 0.24 }),
+  rowboat: sk('rowboat', { scale: 0.0042 }),
+  beachball: sk('beachball', { scale: 0.26 }),
+  airhockey: sk('airhockey', { tex: 512, scale: 0.55, parts: { airhockey: '^Object_(?!4$)' } }),
   // --- characters: skeleton kept ---
   soldier_a: sk('soldier_a', { skinned: true }),
   soldier_b: sk('soldier_b', { skinned: true }),

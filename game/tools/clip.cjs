@@ -1,7 +1,7 @@
 // Records bot-driven footage offline, one exact frame at a time. Needs Playwright, and `npm run dev` running on port 5199.
 //   node tools/clip.cjs frames '<shot>' <first> <last> <outDir> [fps] [width] [height] [quality]
 //   node tools/clip.cjs sound '[<shot>, ...]' <out.wav>
-// A shot is {"seed": 21, "id": 0, "from": 16.5, "len": 18}; tools/scout.ts finds good ones. Several `frames` runs can share one shot.
+// A shot is {"seed": 21, "id": 0, "from": 16.5, "len": 18}, with "map" for any map but Corrow Close; tools/scout.ts finds good ones. Several `frames` runs can share one shot.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const [, , mode, json, ...rest] = process.argv;
@@ -18,6 +18,7 @@ async function open(w, h, q) {
   await p.evaluate(async () => {
     window.C = await import('/dev/capture.ts');
   });
+  await p.evaluate((m) => C.stage(m), (Array.isArray(shot) ? shot[0] : shot).map);
   return { b, p };
 }
 async function frames(first, last, dir, fps = 60, w = 1280, h = 720, q = 'high') {

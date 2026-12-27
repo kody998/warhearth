@@ -1,6 +1,6 @@
 # Slagline
 
-A first-person military shooter that runs in a desktop browser. Two sides fight over three small original maps in eleven modes. Bots fill every other slot, so you can play alone.
+A first-person military shooter that runs in a desktop browser. Two sides fight over four small original maps in eleven modes. Bots fill every other slot, so you can play alone.
 
 ## Play
 
@@ -34,8 +34,9 @@ Plug in or pair a DualSense and press any button. Vibration works in Chrome and 
 ## Maps
 
 - **Corrow Close**: a cul-de-sac cleared in a hurry. Five buildings round a turning circle with a brick well house on the green.
+- **Tuppenny Pier**: a painted funfair out over the sea. A carousel in the middle, slides you can run up or down, a dodgem rink, and a roof terrace on each side.
 - **Tallow Lock**: a drained canal lock, with quays above and the chamber below.
-- **Brennick Yard**: a dead steelworks, the largest of the three.
+- **Brennick Yard**: a dead steelworks, the largest of the four.
 
 ## Modes
 
@@ -57,7 +58,7 @@ Enemy and team-mate skill are set separately on the deploy screen: Recruit, Regu
 
 ## Weapons
 
-- **Harrow KR-6**: full-auto carbine, 1.6x prism sight, kills in four body hits up close.
+- **Harrow KR-6**: full-auto carbine, 1.6x prism sight, kills in five body hits inside 35 m (0.30 s), four with one to the head.
 - **Longcoat 762**: bolt-action sniper rifle, 5.5x scope. One hit to the chest or head. Bullets drop and take time to arrive.
 - **Stave P-9**: sidearm, faster to draw than either rifle is to reload.
 

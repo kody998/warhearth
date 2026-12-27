@@ -109,6 +109,7 @@ export class SoldierView {
   private flinchDir = V();
   private flinchHead = 0;
   private flinchTwist = 0;
+  private flinchLeg = 0;
   private flinchT = 9;
   private leanF = 0;
   private leanS = 0;
@@ -212,9 +213,10 @@ export class SoldierView {
   }
   /** Rocks the body away from the round: hard hits fold it, head hits snap the head back, limb hits drop that side. */
   hit(dir: V3, dmg = 30, part = 'torso') {
-    this.flinch = Math.min(1.7, this.flinch * 0.5 + 0.55 + dmg / 55);
+    this.flinch = Math.min(1.7, this.flinch * 0.5 + 0.8 + dmg / 45);
     this.flinchHead = part === 'head' ? 1 : 0.35;
     this.flinchTwist = (Math.random() < 0.5 ? -1 : 1) * (part === 'limb' ? 1.5 : 0.7);
+    this.flinchLeg = part === 'limb' ? 1 : 0;
     this.flinchT = 0;
     const c = Math.cos(-this.root.rotation.y),
       s = Math.sin(-this.root.rotation.y);
@@ -371,9 +373,9 @@ export class SoldierView {
     if (this.flinch > 0.01) {
       aimT.premultiply(ax(away, this.flinch * 0.3));
       aimT.premultiply(ax(Y, this.flinch * 0.16 * this.flinchTwist));
-      b.Hips.P.y -= this.flinch * 0.05;
-      b.Hips.P.x += this.flinchDir.x * this.flinch * 0.05;
-      b.Hips.P.z += this.flinchDir.z * this.flinch * 0.05;
+      b.Hips.P.y -= this.flinch * (0.06 + 0.09 * this.flinchLeg);
+      b.Hips.P.x += this.flinchDir.x * this.flinch * 0.07;
+      b.Hips.P.z += this.flinchDir.z * this.flinch * 0.07;
     }
     const chest = aimT.multiply(Q().slerp(stance, 0.55));
     b.Spine2.D.copy(chest);
@@ -428,6 +430,11 @@ export class SoldierView {
     }
     at.addScaledVector(F, -this.kick * 0.035);
     q.premultiply(ax(X, -this.kick * 0.05));
+    if (this.flinch > 0.01) {
+      // The rifle is knocked off line with the shoulder behind it.
+      at.addScaledVector(this.flinchDir, this.flinch * 0.05).addScaledVector(Y, -this.flinch * 0.035);
+      q.premultiply(ax(X, this.flinch * 0.2)).premultiply(ax(Y, this.flinch * 0.2 * this.flinchTwist));
+    }
     let lOff = 0,
       magV = true;
     if (s.wstate === 'reload' && s.wdur > 0) {

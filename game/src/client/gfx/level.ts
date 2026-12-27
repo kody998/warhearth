@@ -42,6 +42,7 @@ const {
   abs,
   dot,
   pow,
+  time,
 } = S;
 export const LAYER = { STATIC: 1, DYNAMIC: 2 };
 /** Metres one texture repeat covers, bevel radius, normal strength, tint. */
@@ -80,6 +81,8 @@ export interface Level {
   lampGlow: THREE.Object3D[];
   sunShadow: N;
   domeRot: number;
+  /** 1 on a map in full colour, 0 on a drab one. */
+  vivid: number;
   /** Takes everything of this map off the scene and the graphics card. Shared textures and models stay loaded. */
   dispose(): void;
 }
@@ -151,7 +154,17 @@ async function environment(r: THREE.WebGPURenderer): Promise<THREE.Texture> {
   return t;
 }
 /** Samples in each sun-shadow lookup; set by the quality preset. */
+/** Average brightness of each texture that takes paint, so a coat keeps the grain but lands on the colour asked for. */
+const GREY: Partial<Record<Mat, number>> = {
+  planks: 0.119,
+  plaster: 0.158,
+  corrugated: 0.097,
+  shutter: 0.227,
+  tiles: 0.196,
+};
 export const shadowTaps = uniform(9, 'int') as N;
+/** 1 under the clear sky of a seaside map. The dome outlives a map change, so this is set each time a map is built. */
+const fair = uniform(0) as N;
 /** Soft PCF: a disc of depth comparisons, turned per pixel and per frame so temporal AA resolves it to a smooth penumbra. */
 const softShadow = Fn(({ depthTexture, shadowCoord, shadow }: N) => {
   const r = reference('radius', 'float', shadow).div(reference('mapSize', 'vec2', shadow).x),
@@ -186,9 +199,10 @@ export async function buildLevel(
     A.image('assets/sky/dome.webp', false),
   ]);
   setBaked(baked);
+  fair.value = map.sea === undefined ? 0 : 1;
   // ---- architecture ----
   const edges = freeEdges(map, faces);
-  const geo = (list: number[], lm: boolean) => {
+  const geo = (list: number[], lm: boolean, coat = false) => {
     const n = list.length,
       P = new Float32Array(n * 12),
       Nn = new Float32Array(n * 12),
@@ -197,7 +211,8 @@ export async function buildLevel(
       S = new Float32Array(n * 16),
       E = new Uint8Array(n * 16),
       T = new Float32Array(n * 16),
-      I = new Uint32Array(n * 6);
+      I = new Uint32Array(n * 6),
+      K = new Float32Array(coat ? n * 16 : 0);
     list.forEach((fi, k) => {
       const f = faces[fi],
         c = [
@@ -217,6 +232,7 @@ export async function buildLevel(
           edges[fi].map((v) => v * 255),
           i * 4,
         );
+        if (coat) K.set(f.paint ? [...f.paint, 1] : [0, 0, 0, 0], i * 4);
         if (f.lm)
           L.set([(f.lm.x + 0.5 + s * (f.lm.nx - 1)) / width, (f.lm.y + 0.5 + t * (f.lm.ny - 1)) / height], i * 2);
       });
@@ -233,6 +249,7 @@ export async function buildLevel(
     g.setAttribute('udir', new THREE.BufferAttribute(T, 4));
     g.setAttribute('edge', new THREE.BufferAttribute(E, 4, true));
     if (lm) g.setAttribute('lmuv', new THREE.BufferAttribute(L, 2));
+    if (coat) g.setAttribute('paint', new THREE.BufferAttribute(K, 4));
     g.setIndex(new THREE.BufferAttribute(I, 1));
     return g;
   };
@@ -253,6 +270,7 @@ export async function buildLevel(
     for (const lm of [true, false]) {
       const list = faces.map((_, i) => i).filter((i) => faces[i].mat === mat && !!faces[i].lm === lm);
       if (!list.length) continue;
+      const coat = list.some((i) => faces[i].paint);
       const m = lm ? new MapMaterial() : new LitMaterial();
       if (!lm) m.probeOffset = 0.15;
       const U = uv().div(r.m),
@@ -279,7 +297,15 @@ export async function buildLevel(
         ? smoothstep(r.bevel * 1.7, r.bevel * 0.3, near.add(mid.r.sub(0.5).mul(r.bevel * 2.2)))
         : float(0);
       m.colorNode = Fn(() => {
-        let c: N = texture(t.diff, U).rgb.mul(vec3(...r.tint));
+        const raw = texture(t.diff, U).rgb.toVar();
+        let c: N = raw.mul(vec3(...r.tint));
+        if (coat) {
+          // Gloss paint gone chalky: the grain shows through, and it has flaked off in patches and along the edges.
+          const p = attribute('paint', 'vec4') as N,
+            grain = dot(raw, vec3(0.2126, 0.7152, 0.0722)).div(GREY[mat] ?? 0.15),
+            flake = smoothstep(0.66, 0.73, mid.b.mul(0.55).add(streak.g.mul(0.25)).add(grain.mul(0.16)));
+          c = mix(c, p.rgb.mul(clamp(grain.mul(0.45).add(0.55), 0.45, 1.3)).mul(1.08), p.a.mul(flake.oneMinus()));
+        }
         c = c.mul(mix(0.7, 1.22, big.r)).mul(mix(0.88, 1.1, mid.g));
         c = c.mul(mix(vec3(1), vec3(0.42, 0.38, 0.33), grime));
         if (r.bevel) c = mix(c, r.wear ? vec3(0.3, 0.29, 0.27) : c.mul(1.45).add(0.02), wear.mul(r.wear ? 0.55 : 0.5));
@@ -297,14 +323,66 @@ export async function buildLevel(
           nm.add(cameraViewMatrix.mul(vec4(u.mul(k(dr).sub(k(dl))).add(v.mul(k(dt).sub(k(db)))), 0)).xyz.mul(0.9)),
         );
       } else m.normalNode = nm;
-      const mesh = new THREE.Mesh(geo(list, lm), m);
+      if (coat && !r.wear)
+        m.roughnessNode = (m.roughnessNode as N).mul(mix(float(1), float(0.72), (attribute('paint', 'vec4') as N).a));
+      const mesh = new THREE.Mesh(geo(list, lm, coat), m);
       mesh.name = `map:${mat}${lm ? '' : ':trim'}`;
       statics(mesh);
       group.add(mesh);
     }
   });
+  // ---- a pier: weathered boards, dark where the spray gets to them, with the sea all round ----
+  if (map.sea !== undefined) {
+    const m = new MapMaterial(),
+      B = await A.set('planks'),
+      p = positionWorld.xz,
+      U = p.div(2.3),
+      n1 = nz(p, 0.033).toVar(),
+      n2 = nz(p, 0.17).toVar(),
+      arm = texture(B.arm, U).toVar(),
+      wet = smoothstep(0.55, 0.72, n1.r.mul(0.7).add(n2.g.mul(0.3))).toVar();
+    m.colorNode = Fn(() => {
+      const c = texture(B.diff, U).rgb.toVar(),
+        g = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      // Sun and salt bleach the colour out of deck boards.
+      const w = mix(vec3(g), c, 0.42)
+        .mul(vec3(2.05, 1.92, 1.72))
+        .mul(mix(0.74, 1.2, n1.b))
+        .mul(mix(0.86, 1.12, n2.r));
+      return vec4(w.mul(mix(float(1), float(0.5), wet)), 1);
+    })();
+    m.roughnessNode = mix(arm.g, float(0.42), wet);
+    m.metalnessNode = float(0);
+    m.film = wet.mul(0.55);
+    m.finish();
+    m.aoNode = arm.r;
+    m.normalNode = normalMap(texture(B.nor, U), vec2(1.1));
+    const deck = new THREE.Mesh(geo([0], true), m);
+    deck.name = 'map:ground';
+    statics(deck);
+    deck.castShadow = false;
+    group.add(deck);
+    const w = new LitMaterial(),
+      wave = (s: number, dx: number, dz: number) =>
+        texture(noise, p.mul(s).add(vec2(dx, dz).mul(time))).rg.sub(0.5) as N,
+      far = smoothstep(150, 25, length(p)),
+      tilt = wave(0.021, 0.006, 0.004)
+        .mul(0.55)
+        .add(wave(0.083, -0.012, 0.015).mul(0.4))
+        .add(wave(0.31, 0.03, -0.022).mul(0.24).mul(far));
+    w.colorNode = vec4(mix(vec3(0.012, 0.115, 0.14), vec3(0.03, 0.26, 0.27), smoothstep(0.35, 0.75, n1.g)), 1);
+    w.roughnessNode = mix(float(0.3), float(0.1), far);
+    w.metalness = 0;
+    w.normalNode = transformNormalToView(normalize(vec3(tilt.x, 1, tilt.y)));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), w);
+    sea.name = 'map:sea';
+    sea.position.y = -map.sea;
+    statics(sea);
+    sea.castShadow = false;
+    group.add(sea);
+  }
   // ---- ground: cracked asphalt with ballast or silt where the map has it, puddles in the low spots ----
-  {
+  else {
     const g = geo([0], true),
       m = new MapMaterial(),
       wp = positionWorld,
@@ -388,7 +466,7 @@ export async function buildLevel(
     group.add(mesh);
   }
   // Land outside the walls, only ever seen between buildings.
-  {
+  if (map.sea === undefined) {
     const m = new LitMaterial();
     m.colorNode = vec4(0.09, 0.08, 0.065, 1);
     m.roughness = 1;
@@ -424,17 +502,18 @@ export async function buildLevel(
       const v = float(0.5).sub(e.div(Math.PI)).div(sky.domeV).clamp(0.001, 0.999);
       const t = texture(dome, vec2(u, v.oneMinus())).level(0).rgb;
       const haze = pow(clamp(d.y.oneMinus(), 0, 1), 9);
-      return vec4(
-        mix(
-          t
-            .mul(t)
-            .mul(sky.domeK * LIGHT.skyGain)
-            .min(28),
-          vec3(1.15, 1.12, 1.1),
-          haze.mul(0.55),
-        ),
-        1,
+      let sun: N = t
+        .mul(t)
+        .mul(sky.domeK * LIGHT.skyGain)
+        .min(28);
+      // Fair weather at the seaside: the thin parts of the cloud open onto blue.
+      const L = dot(sun, vec3(0.2126, 0.7152, 0.0722));
+      sun = mix(
+        sun,
+        mix(vec3(0.62, 0.95, 1.35), vec3(0.2, 0.5, 1.12), smoothstep(0.05, 0.75, d.y)).mul(L.mul(0.55).add(0.42)),
+        fair.mul(smoothstep(2.1, 0.7, L)).mul(0.86),
       );
+      return vec4(mix(sun, vec3(1.15, 1.12, 1.1), haze.mul(0.55)), 1);
     })();
     const s = new THREE.Mesh(new THREE.SphereGeometry(330, 64, 32), m);
     s.name = 'sky';
@@ -518,12 +597,26 @@ export async function buildLevel(
     for (const l of [sun, dyn]) l.shadow.map?.dispose();
     baked.lightmap.dispose();
   };
-  return { group, sun, dyn, baked, noise, lampGlow: [], sunShadow, domeRot, dispose };
+  return {
+    group,
+    sun,
+    dyn,
+    baked,
+    noise,
+    lampGlow: [],
+    sunShadow,
+    domeRot,
+    vivid: map.sea === undefined ? 0 : 1,
+    dispose,
+  };
 }
 async function placeProps(map: MapData, A: Assets, group: THREE.Group, statics: (o: THREE.Object3D) => void) {
   const file: Record<string, [string, string?]> = {
     dumpster_a: ['dumpster', 'dumpster_a'],
     dumpster_b: ['dumpster', 'dumpster_b'],
+    dodgem_g: ['dodgem', 'dodgem_g'],
+    dodgem_y: ['dodgem', 'dodgem_y'],
+    dodgem_r: ['dodgem', 'dodgem_r'],
     pallet_a: ['pallets', 'pallet_a'],
     pallet_b: ['pallets', 'pallet_b'],
     weed_a: ['weed', 'weed_a'],
@@ -545,7 +638,8 @@ async function placeProps(map: MapData, A: Assets, group: THREE.Group, statics: 
       if (!root) throw new Error(`${f}.glb has no node ${node}`);
       g.scene.updateMatrixWorld(true);
       const inv = new THREE.Matrix4();
-      if (node) inv.setPosition(new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).negate());
+      // Parts are built standing on their own origin. Only the crane keeps the offsets of the whole it was cut from.
+      if (f === 'crane') inv.setPosition(new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).negate());
       root.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;

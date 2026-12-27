@@ -2,9 +2,12 @@
 // Load the game with ?dev&manual, import this module, then call begin() and step(). See tools/clip.cjs.
 import { Game } from '../src/client/game';
 import { Mixer } from '../src/client/audio';
+import type { MapId } from '../src/sim/mapkit';
 import { hero, heroOptions } from './hero';
 export interface Shot {
   seed: number;
+  /** Corrow Close when left out. */
+  map?: MapId;
   id: number;
   /** Match time the footage starts and how long it runs, in seconds. */
   from: number;
@@ -26,6 +29,12 @@ let game: Game | null = null,
   shot: Shot,
   n = 0,
   FPS = 60;
+/** Builds the map a shot is set on. The game opens on Corrow Close. */
+export async function stage(map: MapId = 'corrow') {
+  if (slag.stage.map.id === map) return;
+  slag.settings.map = map;
+  await slag.start();
+}
 export function begin(s: Shot, fps: number, mixer: Mixer | null = null) {
   FPS = fps;
   shot = s;
@@ -35,7 +44,7 @@ export function begin(s: Shot, fps: number, mixer: Mixer | null = null) {
   (game || slag.game).dispose();
   slag.hud.clear();
   slag.hud.show(true);
-  game = new Game(slag.stage, heroOptions(s.seed), slag.settings, null, null, mixer, slag.hud, s.id);
+  game = new Game(slag.stage, heroOptions(s.seed, s.map), slag.settings, null, null, mixer, slag.hud, s.id);
   hero(game.match, s.id);
   game.me.name = 'You';
 }

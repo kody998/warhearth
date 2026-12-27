@@ -814,8 +814,17 @@ export class World {
     wall: boolean,
   ) {
     if (!s.alive || this.phase === 'over' || (this.time < s.protect && by !== s)) return;
-    if (by !== s) dmg = this.rules.damage(dmg, part, weapon) * (this.opt.hard ? 1.7 : 1);
-    s.stagger = Math.min(1, s.stagger + dmg / (part === 'limb' ? 45 : 60));
+    if (by !== s)
+      dmg =
+        this.rules.damage(dmg, part, weapon) *
+        (this.opt.hard ? (weapon === 'rifle' || weapon === 'pistol' ? 2.4 : 1.7) : 1);
+    s.stagger = Math.min(1, s.stagger + dmg / (part === 'limb' ? 30 : 42));
+    // Every round shoves whoever it lands on.
+    if (by !== s && s.grounded && s.sliding <= 0) {
+      const push = Math.min(2.2, 0.35 + dmg / 32);
+      s.vel.x += dir.x * push;
+      s.vel.z += dir.z * push;
+    }
     s.health -= dmg;
     s.lastHurt = this.time;
     s.lastHurtBy = by.id;

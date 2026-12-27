@@ -1,7 +1,8 @@
 // The stand-in for a human in recorded footage: a bot that aims well but turns at a human pace.
 import type { Match } from '../src/sim/match';
+import type { MapId } from '../src/sim/mapkit';
 import type { MatchOptions } from '../src/sim/types';
-export const heroOptions = (seed: number): MatchOptions => ({
+export const heroOptions = (seed: number, map: MapId = 'corrow'): MatchOptions => ({
   seed,
   difficulty: 1,
   scoreLimit: 75,
@@ -10,7 +11,7 @@ export const heroOptions = (seed: number): MatchOptions => ({
   playerTeam: 0,
   teamSize: 6,
   warmup: 1,
-  map: 'corrow',
+  map,
 });
 export function hero(m: Match, id: number) {
   const b = m.bots.find((x) => x.s.id === id)!;

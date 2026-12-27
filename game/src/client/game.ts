@@ -117,6 +117,7 @@ export class Stage {
     this.r.setRenderTarget(null);
     t.dispose();
     this.post = new Post(this.r, this.scene, this.cam, this.level, { ...P, scale: 1 });
+    this.post.u.vivid.value = this.level.vivid;
     this.built = q;
   }
   /** Keeps the small moving-shadow map around the camera, snapped to whole texels so edges do not crawl. */
@@ -359,16 +360,16 @@ export class Game {
             fx.blood(V(e.pos.x, e.pos.y, e.pos.z), V(e.dir.x, e.dir.y, e.dir.z), 1);
           if (e.by !== e.who && e.weapon !== 'blast') {
             if (!mine(e.who) && this.camPos.distanceTo(e.pos as THREE.Vector3) < 60)
-              fx.slap(e.pos, e.dir, clamp(e.dmg / 40, 0.75, 1.7), e.killed, e.part === 'head');
+              fx.slap(e.pos, e.dir, clamp(e.dmg / 24, 0.95, 1.7), e.killed, e.part === 'head');
             au?.body2(e.pos, mine(e.by), e.killed, e.weapon);
           }
           if (mine(e.who)) {
-            this.hurtFx = Math.min(1, this.hurtFx + e.dmg / 55);
+            this.hurtFx = Math.min(1, this.hurtFx + e.dmg / 42);
             hap?.hurt(e.dmg);
             if (e.by !== e.who) this.hud?.hurt(e.dir);
             au?.voice('hurt', null);
-            const k = Math.min(1, e.dmg / 40) * this.s.shake;
-            this.punchV.x += k * 1.1;
+            const k = Math.min(1, e.dmg / 28) * this.s.shake;
+            this.punchV.x += k * 1.25;
             this.punchV.y += (Math.random() - 0.5) * k * 1.5;
             this.punchV.z += (Math.random() - 0.5) * k * 2;
           } else if (!e.killed) au?.voice('hurt', e.pos);
@@ -376,8 +377,9 @@ export class Game {
             const head = e.part === 'head';
             this.hud?.hit(e.killed);
             // The view gives a little with every round that lands, and more when one finishes the job.
-            this.punchV.x += (e.killed ? 0.9 : 0.22) * this.s.shake;
-            this.punchV.z += (Math.random() - 0.5) * (e.killed ? 1.6 : 0.5) * this.s.shake;
+            this.punchV.x += (e.killed ? 1 : 0.34) * this.s.shake;
+            this.punchV.z += (Math.random() - 0.5) * (e.killed ? 1.7 : 0.75) * this.s.shake;
+            this.zoomKick = Math.max(this.zoomKick, 0.3);
             if (e.killed) {
               this.zoomKick = 1;
               au?.killmark(head);

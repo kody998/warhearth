@@ -140,22 +140,40 @@ const duel = (d: number) => {
   place(foe, -30 + d, 0, 11.4);
 };
 describe('gunplay', () => {
-  it('kills in about a quarter second with four rifle hits', () => {
+  const burst = (aim: () => void) => {
     duel(12);
     me.cmd.buttons = BTN.ADS;
-    tick(0.6, track);
+    tick(0.6, aim);
     const t0 = w.time;
     me.cmd.buttons |= BTN.FIRE;
     let t = 0;
     tick(1.2, () => {
-      track();
+      aim();
       if (!foe.alive && !t) t = w.time;
     });
-    const hits = ev.filter((e) => e.type === 'hit').length;
     expect(foe.deaths).toBe(1);
-    expect(hits).toBe(4);
-    expect(t - t0).toBeLessThan(0.3);
-    expect(t - t0).toBeGreaterThan(0.18);
+    return { hits: ev.filter((e) => e.type === 'hit').length, time: t - t0 };
+  };
+  it('kills in about 0.3 seconds with five rifle hits to the body', () => {
+    const { hits, time } = burst(track);
+    expect(hits).toBe(5);
+    expect(time).toBeGreaterThan(0.27);
+    expect(time).toBeLessThan(0.35);
+  });
+  it('rewards holding on the head with a faster kill', () => {
+    const { hits, time } = burst(() => track(0.93));
+    expect(hits).toBeLessThan(5);
+    expect(time).toBeLessThan(0.27);
+  });
+  it('shoves a man back with every round that lands', () => {
+    duel(12);
+    me.cmd.buttons = BTN.ADS;
+    tick(0.6, track);
+    const x = foe.pos.x;
+    me.cmd.buttons |= BTN.FIRE;
+    tick(0.2, track);
+    expect(foe.alive).toBe(true);
+    expect(foe.pos.x - x).toBeGreaterThan(0.02);
   });
   it('fires on the same tick the trigger is pulled', () => {
     tick(0.6);
