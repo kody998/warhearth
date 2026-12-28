@@ -4,6 +4,7 @@ import { h, icon, btn, sheet, ask, toast } from './ui.js';
 import { MADE, FINISH, NUMS, GLOW, TRIM, BARE, GILT, NUMBERS, FACES, CORNERS, NORMALS, INNER, SIZE, dieOf } from '../shared/dice.js';
 import { draft, strip, dieGeo, studio, facing, shoot, swatch, layArt, startFrom, SIDE } from './dice.js';
 import { crop, open } from './crop.js';
+import { wipe } from './light.js';
 import { keepDie, drop, myDie, ready } from './pics.js';
 import { OFFLINE } from './api.js';
 import * as audio from './audio.js';
@@ -39,8 +40,8 @@ const images = new Map(), load = src => { if (!images.has(src)) images.set(src, 
 const pieces = async x => { const sides = {}; for (const [n, p] of Object.entries(x.sides)) sides[n] = await load(p); return { m: x.big ? x.d.m : 'n', big: x.big && x.d.m !== 'n' ? await load(x.big) : null, sides }; };
 // All the pictures as one, small enough to send.
 async function printed(x) {
-  const p = await pieces(x), used = [x.d.m !== 'n' && x.big, ...Object.values(x.sides)].filter(Boolean); if (!used.length) return ''; if (used.some(sees)) for (const S of [SIDE, 168, 128, 96]) { const c = layArt(p, S); for (const t of ['image/webp', 'image/png']) { const u = c.toDataURL(t, .88); if (u.startsWith('data:' + t) && u.length < 660e3) return u; } }
-  const c = layArt(p), f = document.createElement('canvas'); f.width = c.width; f.height = c.height; const g = f.getContext('2d'); g.fillStyle = x.d.a; g.fillRect(0, 0, f.width, f.height); g.drawImage(c, 0, 0); let q = .88, u; do { u = f.toDataURL('image/jpeg', q); q -= .08; } while (u.length > 330e3 && q > .3); return u;
+  const p = await pieces(x), used = [x.d.m !== 'n' && x.big, ...Object.values(x.sides)].filter(Boolean); if (!used.length) return ''; if (used.some(sees)) for (const S of [SIDE, 168, 128, 96]) { const c = layArt(p, S); for (const t of ['image/webp', 'image/png']) { const u = c.toDataURL(t, .88); if (u.startsWith('data:' + t) && u.length < 660e3) { wipe(c); return u; } } wipe(c); }
+  const c = layArt(p), f = document.createElement('canvas'); f.width = c.width; f.height = c.height; const g = f.getContext('2d'); g.fillStyle = x.d.a; g.fillRect(0, 0, f.width, f.height); g.drawImage(c, 0, 0); wipe(c); let q = .88, u; do { u = f.toDataURL('image/jpeg', q); q -= .08; } while (u.length > 330e3 && q > .3); wipe(f); return u;
 }
 
 // Opens the workshop. `id` changes a die of yours, `from` starts from any die. Resolves with the die's name on this device, or null.
@@ -50,7 +51,7 @@ export async function workshop({ id, from, app } = {}) {
     let tab = 'look', side = 0, out = null, art = null, table, busy = false, again = false, dirty = false; const d = x.d, host = h('div.dturn', h('p.dtip', 'Drag to turn it')), panel = h('div.dpanel'), tabs = h('div.seg.dtabs', { role: 'tablist' }, [['look', 'Look'], ['nums', 'Numbers'], ['pics', 'Pictures']].map(([k, l]) => h('button', { type: 'button', role: 'tab', dataset: { k }, onclick: () => go(k) }, l)));
     // Painting takes a moment, so only the newest wish counts.
     const paint = async () => { if (busy) { again = true; return; } busy = true; do { again = false; d.k = Object.keys(x.sides).reduce((a, n) => a | 1 << n - 1, 0); const m = await draft(d.m !== 'n' && !x.big ? { ...d, m: 'n' } : d, art); if (table?.dead !== false) { strip(m); break; } table.dress(m); await new Promise(r => setTimeout(r, 30)); } while (again); busy = false; };
-    const press = async () => { try { const p = await pieces(x); art = p.big || Object.keys(p.sides).length ? layArt(p) : null; } catch (e) { toast(e.message, true); } paint(); }, change = o => { Object.assign(d, o); dirty = true; paint(); };
+    const press = async () => { try { const p = await pieces(x), old = art; art = p.big || Object.keys(p.sides).length ? layArt(p) : null; wipe(old); } catch (e) { toast(e.message, true); } paint(); }, change = o => { Object.assign(d, o); dirty = true; paint(); };
     const pills = (list, now, set, more = {}) => h('div.dpills', { role: 'group', ...more }, list.map(([k, l, inside]) => h('button', { type: 'button', class: inside ? 'dswa' : '', 'aria-pressed': String(k === now), onclick: e => { set(k); for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, inside, h('span', l))));
     const color = (label, k, after) => { const row = h('div.dcolors', { role: 'group', 'aria-label': label }), put = c => { change({ [k]: c }); mark(); after?.(); }, own = h('input', { type: 'color', value: d[k], 'aria-label': `${label}: any color`, oninput: e => put(e.target.value) }), mark = () => { let hit = false; row.querySelectorAll('button').forEach(b => { const on = b.dataset.c === d[k]; hit ||= on; b.setAttribute('aria-pressed', String(on)); }); own.parentNode.classList.toggle('on', !hit); own.parentNode.style.setProperty('--c', d[k]); own.value = d[k]; }; row.append(...PAINTS.map(([c, n]) => h('button', { type: 'button', 'aria-label': n, title: n, dataset: { c }, style: { '--c': c }, onclick: () => put(c) })), h('label.dany', { title: 'Any color' }, icon('plus'), own)); mark(); return h('div.dset', h('h3', label), row); };
     const tick = (label, bit, note, after) => h('label.tog', h('span', label, note && h('small', note)), h('input', { type: 'checkbox', checked: !!(d.o & bit), onchange: e => { change({ o: e.target.checked ? d.o | bit : d.o & ~bit }); after?.(e.target.checked); } }));

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CORNERS, FACES, NORMALS, NUMBERS, INNER, SIZE, GLOW, TRIM, BARE, GILT, dieOf, readDie, headOf, between, turn } from '../shared/dice.js';
 import { solid } from './pics.js';
+import { soften, wipe } from './light.js';
 const V = a => new THREE.Vector3(...a), hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255), mix = (a, b, k) => a + (b - a) * k, mix3 = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)], step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const COLS = 5, ROWS = 4, cell = f => [f % COLS, Math.floor(f / COLS)], FLAT = Math.sqrt(1 - INNER * INNER), RAD = .56; // a face's own circle, and how much of its square on the sheet it fills
 
@@ -98,18 +99,24 @@ export const startFrom = id => { const L = LOOKS[id]; return { p: id, a: '#4a1f7
 let mark, fonts; const ready = () => (fonts ||= Promise.all([...['900 60px Grimoire', '850 60px Figtree', '900 60px "Grenze Gotisch"', '700 60px Gelasio'].map(f => document.fonts?.load(f, '1234567890XVI').catch(() => {})), new Promise(ok => { const i = new Image(); i.onload = () => { mark = i; ok(); }; i.onerror = ok; i.src = 'assets/gang/orb.webp'; })]));
 const css = c => `rgb(${c.map(x => Math.round(Math.min(1, Math.max(0, x)) * 255)).join()})`;
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
+// Every die is painted on the same few canvases, and only the finished colors are kept. A phone gives a page so much canvas and no more: past that, new ones stay blank, and dice came out in the wrong colors.
+const desk = [], rough = {}, table = (i, W, H) => { let g = desk[i]; if (!g || g.isContextLost?.()) { const c = document.createElement('canvas'); c.width = W; c.height = H; g = c.getContext('2d', { willReadFrequently: true }); if (!g) throw new Error('no canvas left'); return desk[i] = g; } g.canvas.width = W; g.canvas.height = H; return g; }, clear = () => { for (const g of desk) if (g) wipe(g.canvas); desk.length = 0; for (const k in rough) delete rough[k]; };
+// Twice the size, smoothly.
+const grow = (a, w, h, o) => { const W = w * 2, H = h * 2; for (let y = 0, q = 0; y < H; y++) { const v = Math.min(h - 1, Math.max(0, (y - .5) / 2)), Y = v | 0, fy = v - Y, r = Y * w * 4, s = Math.min(h - 1, Y + 1) * w * 4; for (let x = 0; x < W; x++, q += 4) { const u = Math.min(w - 1, Math.max(0, (x - .5) / 2)), X = u | 0, fx = u - X, m = X * 4, n = Math.min(w - 1, X + 1) * 4, A = (1 - fx) * (1 - fy), B = fx * (1 - fy), C = (1 - fx) * fy, D = fx * fy; o[q] = a[r + m] * A + a[r + n] * B + a[s + m] * C + a[s + n] * D; o[q + 1] = a[r + m + 1] * A + a[r + n + 1] * B + a[s + m + 1] * C + a[s + n + 1] * D; o[q + 2] = a[r + m + 2] * A + a[r + n + 2] * B + a[s + m + 2] * C + a[s + n + 2] * D; o[q + 3] = 255; } } };
 // `art` is the sheet of pictures, laid out like ours: five sides across, four down.
 function paint(L, S, art) {
-  const W = COLS * S, H = ROWS * S, w = W / 2, h = H / 2, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d'); }, col = mk(), mat = mk(), glow = L.glow || L.inkMetal || art || L.base(.5, .5, 0, .5).length > 4 && L.base(.5, .5, 0, .5)[4] ? mk() : null, img = () => new ImageData(w, h), a = img(), b = img(), g = glow && img();
+  if (art && !art.width) art = null; const W = COLS * S, H = ROWS * S, w = W / 2, h = H / 2, lit = !!(L.glow || L.inkMetal || art || L.base(.5, .5, 0, .5).length > 4 && L.base(.5, .5, 0, .5)[4]);
+  if (rough.S !== S) Object.assign(rough, { S, half: [0, 1, 2].map(() => new Uint8ClampedArray(w * h * 4)), full: [0, 1, 2].map(() => new ImageData(W, H)) }); const [a, b, g] = rough.half, full = rough.full, some = lit ? [0, 1, 2] : [0, 1];
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
     const X = x / w * COLS, Y = y / h * ROWS, cx = Math.floor(X), cy = Math.floor(Y), f = cx + cy * COLS, u = (X - cx - .5) / RAD, v = -(Y - cy - .64) / RAD, e = Math.max(0, Math.min(.5 + v, .5 - v * .5 + u * .866, .5 - v * .5 - u * .866)) * 2, [c, ro, me, he = 0, em = NONE] = L.base(X, Y, f, e), dark = L.gem ? .72 + .5 * e : 1;
-    a.data[i] = c[0] * dark * 255; a.data[i + 1] = c[1] * dark * 255; a.data[i + 2] = c[2] * dark * 255; a.data[i + 3] = 255; b.data[i] = 128 + he * 60; b.data[i + 1] = ro * 255; b.data[i + 2] = me * 255; b.data[i + 3] = 255; if (g) { g.data[i] = em[0] * 160; g.data[i + 1] = em[1] * 160; g.data[i + 2] = em[2] * 160; g.data[i + 3] = 255; }
+    a[i] = c[0] * dark * 255; a[i + 1] = c[1] * dark * 255; a[i + 2] = c[2] * dark * 255; b[i] = 128 + he * 60; b[i + 1] = ro * 255; b[i + 2] = me * 255; if (lit) { g[i] = em[0] * 160; g[i + 1] = em[1] * 160; g[i + 2] = em[2] * 160; }
   }
-  const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h; const t = tmp.getContext('2d'); for (const [d, c] of [[a, col], [b, mat], [g, glow]]) if (c) { t.putImageData(d, 0, 0); c.imageSmoothingQuality = 'high'; c.drawImage(tmp, 0, 0, W, H); }
+  for (const i of some) grow(rough.half[i], w, h, full[i].data);
   if (art && L.m) { // Pictures lie on the die as if printed: dull where the body may shine, and a little light of their own, so they can be seen in a dark hall.
-    const q = document.createElement('canvas'); q.width = q.height = S; const p = q.getContext('2d'), aw = art.width / COLS, ah = art.height / ROWS, stamp = c => { p.globalCompositeOperation = 'source-over'; p.clearRect(0, 0, S, S); p.imageSmoothingQuality = 'high'; return c; };
-    for (let f = 0; f < 20; f++) { const [cx, cy] = cell(f); if (L.m === 'n' && !(L.k >> NUMBERS[f] - 1 & 1)) continue; for (const [c, fill] of [[col], [mat, css([.5, .36, 0])], [glow, '#000'], [glow, null, .3]]) { stamp(); p.drawImage(art, cx * aw, cy * ah, aw, ah, 0, 0, S, S); if (fill) { p.globalCompositeOperation = 'source-in'; p.fillStyle = fill; p.fillRect(0, 0, S, S); } c.globalAlpha = fill === null ? .3 : 1; c.drawImage(q, cx * S, cy * S); c.globalAlpha = 1; } }
+    const p = table(3, W, H), aw = art.width / COLS, ah = art.height / ROWS, on = f => L.m !== 'n' || L.k >> NUMBERS[f] - 1 & 1; p.imageSmoothingQuality = 'high'; for (let f = 0; f < 20; f++) if (on(f)) { const [cx, cy] = cell(f); p.drawImage(art, cx * aw, cy * ah, aw, ah, cx * S, cy * S, S, S); }
+    const q = p.getImageData(0, 0, W, H).data, [A, B, G] = full.map(x => x.data); for (let i = 0; i < q.length; i += 4) { const k = q[i + 3] / 255; if (!k) continue; const z = 1 - k; for (let e = 0; e < 3; e++) { const c = q[i + e]; A[i + e] = A[i + e] * z + c * k; G[i + e] = G[i + e] * z * (1 - .3 * k) + c * .3 * k; } B[i] = B[i] * z + 128 * k; B[i + 1] = B[i + 1] * z + 92 * k; B[i + 2] *= z; }
   }
+  const [col, mat, glow = null] = some.map(i => { const c = table(i, W, H); c.putImageData(full[i], 0, 0); return c; });
   const all = [col, mat, glow].filter(Boolean), each = fn => all.forEach(fn), ink = hex(L.ink), orm = (he, ro, me) => css([he, ro, me]);
   for (let f = 0; f < 20; f++) {
     const n = NUMBERS[f], [cx, cy] = cell(f), x = (cx + .5) * S, y = (cy + .64) * S, r = RAD * S, tri = (c, k) => { c.beginPath(); for (let i = 0; i < 3; i++) { const q = -Math.PI / 2 + i * 2 * Math.PI / 3; c[i ? 'lineTo' : 'moveTo'](x + Math.cos(q) * r * k, y + Math.sin(q) * r * k); } c.closePath(); };
@@ -120,27 +127,32 @@ function paint(L, S, art) {
     const say = (c, fill, line) => { c.font = `${wt} ${size}px ${fam}`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; const Y = alone ? y + r * .4 : y + size * .3; if (line) { c.lineJoin = 'round'; c.lineWidth = S * (pic ? .05 : .03); c.strokeStyle = line; c.strokeText(word, x, Y); } c.fillStyle = fill; c.fillText(word, x, Y); if (!L.roman && (n === 6 || n === 9)) c.fillRect(x - size * .2, Y + size * .1, size * .4, size * .07); }, k = L.inkOn?.(f);
     say(col, k || L.ink, pic ? L.pic : L.cut ? 'rgba(0,0,0,.18)' : L.line || 'rgba(0,0,0,.55)'); say(mat, orm(L.cut ? .02 : .1, L.inkRough ?? .4, k ? 0 : (L.inkMetal || 0) * .7)); if (glow) say(glow, L.glow || (L.inkMetal && !k ? css(ink.map(v => v * .5)) : '#000'));
   }
-  const tex = (c, srgb) => { const q = new THREE.CanvasTexture(c.canvas); if (srgb) q.colorSpace = THREE.SRGBColorSpace; q.anisotropy = 8; return q; }; return { map: tex(col, true), mat: tex(mat), glow: glow && tex(glow, true) };
+  const tex = (c, srgb) => { const d = c.getImageData(0, 0, W, H).data; if (!d[3]) throw new Error('the canvas came back blank'); const q = new THREE.DataTexture(new Uint8Array(d.buffer), W, H); if (srgb) q.colorSpace = THREE.SRGBColorSpace; q.flipY = q.generateMipmaps = q.needsUpdate = true; q.magFilter = THREE.LinearFilter; q.minFilter = THREE.LinearMipmapLinearFilter; q.anisotropy = 8; return q; }; return { map: tex(col, true), mat: tex(mat), glow: glow && tex(glow, true) };
 }
+// Apple's graphics chips now and then make a pixel that isn't a number, where a bump or a shine meets an edge. Such a pixel takes the plain color of the die instead.
+const safe = s => { s.fragmentShader = s.fragmentShader.replace('void main() {', 'bool odd(vec3 v){return any(equal(floatBitsToUint(v)&uvec3(0x7f800000u),uvec3(0x7f800000u)));}\nvoid main() {').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(odd(normal))normal=nonPerturbedNormal;').replace('#include <opaque_fragment>', 'if(odd(outgoingLight))outgoingLight=diffuseColor.rgb*.6;outgoingLight=clamp(outgoingLight,0.,40.);\n#include <opaque_fragment>'); };
 const kept = new Map(), sheets = new Map();
 // The sheet of pictures on somebody's die. One that can't be loaded leaves the die without them.
 const sheetOf = url => { if (!sheets.has(url)) { sheets.set(url, new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { sheets.delete(url); ok(null); }; i.src = url; setTimeout(() => ok(null), 9000); })); while (sheets.size > 8) sheets.delete(sheets.keys().next().value); } return sheets.get(url); };
 function skin(L, q, art) {
-  const T = paint(L, { high: 208, medium: 160, low: 112 }[q] || 160, art), rich = q !== 'low' && (L.clear || L.iri), m = new (rich ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ map: T.map, roughnessMap: T.mat, metalnessMap: T.mat, bumpMap: T.mat, bumpScale: 2.2, roughness: 1, metalness: 1, envMapIntensity: 1.35 }); if (T.glow) { m.emissiveMap = T.glow; m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = 1.25; } if (rich) { m.clearcoat = L.clear || 0; m.clearcoatRoughness = .08; if (L.iri) { m.iridescence = 1; m.iridescenceIOR = 1.7; m.iridescenceThicknessRange = [180, 620]; } } m.userData.T = T; return m;
+  const S = { high: 208, medium: 160, low: 112 }[q] || 160; let T; try { T = paint(L, S, art); } catch { clear(); T = paint(L, 112, art); } // out of room: start afresh, and smaller
+  const rich = q !== 'low' && (L.clear || L.iri), m = new (rich ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ map: T.map, roughnessMap: T.mat, metalnessMap: T.mat, bumpMap: T.mat, bumpScale: 2.2, roughness: 1, metalness: 1, envMapIntensity: 1.35 }); m.onBeforeCompile = safe; if (T.glow) { m.emissiveMap = T.glow; m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = 1.25; } if (rich) { m.clearcoat = L.clear || 0; m.clearcoatRoughness = .08; if (L.iri) { m.iridescence = 1; m.iridescenceIOR = 1.7; m.iridescenceThicknessRange = [180, 620]; } } m.userData.T = T; m.userData.on = new Set(); return m;
 }
+// The scenes a kept die can be seen in right now, and how many dice are kept for when they're wanted again.
+const seen = m => { const o = new Set(); for (const x of m.userData.on) { let p = x; while (p.parent) p = p.parent; if (p.isScene) o.add(p); } return o; }, KEEP = 8, tidy = () => { for (const [k, m] of kept) { if (kept.size <= KEEP) return; if (!seen(m).size && m !== [...kept.values()].at(-1)) { strip(m); kept.delete(k); } } };
 export const strip = m => { const T = m.userData.T; T.map.dispose(); T.mat.dispose(); T.glow?.dispose(); m.dispose(); };
 // One die, ready to throw. `q` is the picture quality of the table.
 export async function makeDie(id, q = 'high') {
   id = dieOf(solid(id)).id; await ready(); const own = readDie(id), art = own?.url ? await sheetOf(own.url) : null, key = q + id; let m = kept.get(key);
-  if (!m) { m = skin(own ? ownLook(own) : LOOKS[id], q, art); if (!own?.url || art) kept.set(key, m); }
-  const o = new THREE.Mesh(dieGeo(), m); o.scale.setScalar(SIZE); o.renderOrder = 7; o.userData.die = id; return o;
+  if (!m) m = skin(own ? ownLook(own) : LOOKS[id], q, art); if (!own?.url || art) { kept.delete(key); kept.set(key, m); tidy(); }
+  const o = new THREE.Mesh(dieGeo(), m); for (const x of m.userData.on) if (!x.parent) m.userData.on.delete(x); m.userData.on.add(o); o.scale.setScalar(SIZE); o.renderOrder = 7; o.userData.die = id; return o;
 }
 // A flat patch of what a die is made of.
 export function swatch(d, S = 52) { const L = ownLook(d), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), i = g.createImageData(S, S); for (let y = 0, k = 0; y < S; y++) for (let x = 0; x < S; x++, k += 4) { const X = 1 + x / S, Y = 2 + y / S, u = (X - 1.5) / RAD, v = -(Y - 2.64) / RAD, C = d.p === 'pair' ? (x + y < S ? 10 : 12) : 11, [q, , , , em] = L.base(X, Y, C, Math.max(0, Math.min(.5 + v, .5 - v * .5 + u * .866, .5 - v * .5 - u * .866)) * 2), z = 1 - .28 * (y / S); for (let e = 0; e < 3; e++) i.data[k + e] = Math.min(1, q[e] * z + (em ? em[e] * .4 : 0)) * 255; i.data[k + 3] = 255; } g.putImageData(i, 0, 0); return c; }
 // A die that's still being made. `art` is the sheet as it is right now.
 export async function draft(d, art, q = 'medium') { await ready(); return skin(ownLook(d), q, art); }
-// The pictures are kept only while dice are out.
-export function putAway() { for (const [k, m] of kept) { strip(m); kept.delete(k); } sheets.clear(); }
+// The dice are kept only while they're out. `scene` is the one that's closing: dice that also lie somewhere else stay.
+export function putAway(scene) { for (const [k, m] of kept) { const o = seen(m); o.delete(scene); if (o.size) continue; strip(m); kept.delete(k); } sheets.clear(); if (!kept.size) clear(); }
 
 // ---- pictures on a die. They're all laid onto one sheet, side by side, the way the die is painted.
 export const SIDE = 208, TRI = [[.5, .64 - RAD], [.5 + RAD * .866, .64 + RAD / 2], [.5 - RAD * .866, .64 + RAD / 2]];
@@ -156,7 +168,7 @@ export function layArt({ m, big, sides = {} }, S = SIDE) {
         const u = ((i + .5) / S - .5) / RAD * FLAT, v = -((j + .5) / S - .64) / RAD * FLAT; p.copy(n).multiplyScalar(INNER).addScaledVector(s, u).addScaledVector(h, v).normalize(); const z = Math.min(1, p.dot(P)), x = p.dot(R), y = p.dot(H), l = Math.hypot(x, y) || 1, r = Math.sqrt((1 - z) / 2) / FAR / 2, a = Math.min(N - 1.001, Math.max(0, (.5 + x / l * r) * N - .5)), b = Math.min(N - 1.001, Math.max(0, (.5 - y / l * r) * N - .5)), A = a | 0, B = b | 0, fa = a - A, fb = b - B, k = (A + B * N) * 4, q = ((cx * S + i) + (cy * S + j) * W) * 4;
         for (let e = 0; e < 4; e++) o[q + e] = (src[k + e] * (1 - fa) + src[k + 4 + e] * fa) * (1 - fb) + (src[k + N * 4 + e] * (1 - fa) + src[k + N * 4 + 4 + e] * fa) * fb;
       }
-    } g.putImageData(out, 0, 0);
+    } g.putImageData(out, 0, 0); wipe(t);
   }
   for (const [n, i] of Object.entries(sides)) if (i) lay(NUMBERS.indexOf(+n), i); return c;
 }
@@ -177,8 +189,8 @@ export function makeShade(tray) { const s = new THREE.Mesh(new THREE.PlaneGeomet
 export function shade(s, p, k = 1) { const h = Math.max(0, p.y - SIZE * INNER); s.position.set(p.x + h * .1, .035, p.z + h * .06); s.scale.setScalar((2.5 + h * .34) * k); s.material.opacity = .92 / (1 + h * .42); s.visible = Math.hypot(p.x, p.z) < 5.6; }
 // Light for a die shown on its own, away from the table: candles on one side, a cooler window behind.
 export function studio(renderer, scene) {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 256); for (const [k, v] of [[0, '#2a1a2c'], [.45, '#3b2430'], [.55, '#1a0f12'], [1, '#4a2a1a']]) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(0, 0, 512, 256); g.filter = 'blur(7px)';
-  for (const [x, y, w, h, q] of [[120, 40, 60, 46, '#fff0d0'], [330, 34, 34, 60, '#b9a8ff'], [430, 70, 22, 40, '#ffcf90'], [250, 90, 14, 30, '#ffb060'], [30, 80, 16, 44, '#ffd9a0']]) { g.fillStyle = q; g.fillRect(x, y, w, h); }
-  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const P = new THREE.PMREMGenerator(renderer); scene.environment = P.fromEquirectangular(t).texture; scene.environmentIntensity = 1.5; t.dispose(); P.dispose();
+  const reflect = () => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 256); for (const [k, v] of [[0, '#2a1a2c'], [.45, '#3b2430'], [.55, '#1a0f12'], [1, '#4a2a1a']]) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(0, 0, 512, 256);
+  for (const [x, y, w, h, q] of [[120, 40, 60, 46, '#fff0d0'], [330, 34, 34, 60, '#b9a8ff'], [430, 70, 22, 40, '#ffcf90'], [250, 90, 14, 30, '#ffb060'], [30, 80, 16, 44, '#ffd9a0']]) soften(g, 7, q, () => g.fillRect(x, y, w, h));
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const P = new THREE.PMREMGenerator(renderer); scene.environment = P.fromEquirectangular(t).texture; scene.environmentIntensity = 1.5; t.dispose(); P.dispose(); wipe(c); }; reflect(); renderer.domElement.addEventListener('webglcontextrestored', reflect); // a phone that took the graphics away gives them back without the reflections
   scene.add(new THREE.HemisphereLight('#efe0d2', '#3a2430', 1.3)); const a = new THREE.DirectionalLight('#ffdcae', 2.6), b = new THREE.DirectionalLight('#9d8cff', 1.1); a.position.set(-5, 9, 7); b.position.set(7, 3, -4); scene.add(a, b);
 }

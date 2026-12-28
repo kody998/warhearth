@@ -5,6 +5,7 @@ import { h } from './ui.js';
 import { prefs, savePrefs } from './store.js';
 import { faceUrl } from './art.js';
 import { makeDie, putAway } from './dice.js';
+import { soften, wipe } from './light.js';
 import { dieOf, DICE } from '../shared/dice.js';
 import { solid, ready } from './pics.js';
 import { World, R, H, S } from '../shared/tumble.js';
@@ -37,8 +38,8 @@ function coinShape() {
 }
 // What gold mirrors: warm light from straight above and a few candles, dark further out.
 function light(renderer, scene) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 128); for (const [k, v] of [[0, '#c79a63'], [.14, '#9a6c42'], [.32, '#4a2c22'], [.5, '#1c1016'], [1, '#120a10']]) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(0, 0, 256, 128); g.filter = 'blur(4px)'; for (const [x, y, w, k, q] of [[40, 22, 34, 16, '#fff3d2'], [96, 30, 18, 12, '#ffd08a'], [170, 24, 26, 14, '#a994ff'], [222, 34, 16, 10, '#ffe0a8'], [10, 44, 12, 10, '#ffbf70']]) { g.fillStyle = q; g.fillRect(x, y, w, k); }
-  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const P = new THREE.PMREMGenerator(renderer); scene.environment = P.fromEquirectangular(t).texture; t.dispose(); P.dispose();
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 128); for (const [k, v] of [[0, '#c79a63'], [.14, '#9a6c42'], [.32, '#4a2c22'], [.5, '#1c1016'], [1, '#120a10']]) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(0, 0, 256, 128); for (const [x, y, w, k, q] of [[40, 22, 34, 16, '#fff3d2'], [96, 30, 18, 12, '#ffd08a'], [170, 24, 26, 14, '#a994ff'], [222, 34, 16, 10, '#ffe0a8'], [10, 44, 12, 10, '#ffbf70']]) soften(g, 4, q, () => g.fillRect(x, y, w, k));
+  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const P = new THREE.PMREMGenerator(renderer); scene.environment = P.fromEquirectangular(t).texture; t.dispose(); P.dispose(); wipe(c);
 }
 
 class Toys {
@@ -72,7 +73,7 @@ class Toys {
     const b = document.createElement('canvas'); b.width = b.height = 64; const x = b.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [k, a] of [[0, .95], [.5, .8], [.72, .42], [1, 0]]) g.addColorStop(k, `rgba(0,0,0,${a})`); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const m = new THREE.MeshBasicMaterial({ map: tex(b), transparent: true, depthWrite: false, color: '#000' }); m.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.a *= vColor.r;'); };
     this.spots = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m, MAX + 8); this.spots.setColorAt(0, new THREE.Color(1, 1, 1)); this.spots.frustumCulled = false; this.spots.renderOrder = 1; this.coins.renderOrder = 2; s.add(this.spots); this.mood(true); this.lay();
   }
-  unstage() { cancelAnimationFrame(this.raf); this.raf = 0; const r = this.r; this.r = null; this.world.b = []; this.cv?.remove(); this.cv = null; if (r) { this.coins?.geometry.dispose(); r.dispose(); r.forceContextLoss?.(); putAway(); } }
+  unstage() { cancelAnimationFrame(this.raf); this.raf = 0; const r = this.r; this.r = null; this.world.b = []; this.cv?.remove(); this.cv = null; if (r) { this.coins?.geometry.dispose(); r.dispose(); r.forceContextLoss?.(); putAway(this.scene); } }
   run() { if (this.raf || !this.r || !this.spots || this.dead) return; this.last = performance.now(); const go = t => { this.raf = 0; if (this.dead || !this.r) return; if (!this.home.isConnected) return clearTable(); const dt = Math.min(.058, Math.max(.001, (t - this.last) / 1000)); this.last = t; const busy = this.world.step(dt); this.draw(dt); if (busy || this.world.rest < .4 || this.fading > 0) this.raf = requestAnimationFrame(go); }; this.raf = requestAnimationFrame(go); }
   draw(dt = 0) {
     const M = new THREE.Matrix4(), q = new THREE.Quaternion(), p = V(), k = V(), C = new THREE.Color(), w = this.world; let n = 0, m = 0; if (this.fading > 0) { this.fading -= dt; this.mood(false, dt); }
