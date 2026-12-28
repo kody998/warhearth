@@ -100,7 +100,7 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - The table says what happens as it happens: who proliferates, which creature got counters, tokens, poison, extra turns, countered spells and more. An announcer calls out the main ones. Both can be turned off in the menu.
 - **What happened so far** in the menu lists everything by turn, with the cards. After a busy round, **What did I miss?** offers the same thing.
 - A card you've opened lists its Magic words. Tap one to see what it means.
-- Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them. **Each deck can have its own playmat and card back**: choose **Just this deck** when you pick one, or open the deck and use **More**.
+- Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them. **Each deck can have its own playmat, card back and dice**: choose **Just this deck** when you pick one, or open the deck and use **More**.
 - **Your own pictures** work for playmats, card sleeves and your player photo. Tap your name on the first screen, or **Your look** in the game menu, then crop the picture by dragging and zooming. Everyone at the table sees them. Tap a player to hide theirs on your screen.
 - The menu has separate volume for music and effects, and can play your own music instead.
 

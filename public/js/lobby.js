@@ -1,5 +1,5 @@
 // Before a game: who's at the table, which deck you bring, and one big button.
-import { dieSheet, dieUrl } from './roller.js';
+import { dieUrl } from './roller.js';
 import { h, $, icon, btn, ibtn, toast, sheet } from './ui.js';
 import * as store from './store.js';
 import { api, OFFLINE } from './api.js';
@@ -44,7 +44,7 @@ export class Lobby {
   }
   drawHero() {
     const d = this.deck, m = this.me, pw = m.deck?.power, c = m.deck?.commanders[0], bad = d ? problems(d) : [], look = lookOf(d, 'mat'), mat = look?.url || picture(look) || matUrl({ id: look }, true), its = k => (dressed(d, k) ? h('em.its', { title: 'Only for this deck' }, icon('cards')) : null);
-    this.hero.replaceChildren(m.deck ? h('div.hbig', tile(d || { name: m.deck.name, cards: [] }, () => d && this.look(d), { url: c?.img, ci: c?.ci, power: m.deck.power }), d && h('button.hswap', { type: 'button', onclick: () => this.look(d) }, icon('shuffle'), 'Cards')) : h('div.hbig', h('div.tile.empty', h('i.tart', icon('cards')), h('i.tfr'), h('b.tn', this.loaded ? 'Pick a deck' : '…'))), h('div.htx', h('b', m.deck ? c?.name || 'No commander' : 'Which deck will you bring?'), m.deck && h('span', `${m.deck.name} · ${m.deck.size} cards`), pw && h('button.hpw', { type: 'button', dataset: { b: bandOf(pw.n) }, disabled: !d, onclick: async () => { await canGrade(); const g = d && grade(d.cards); if (g) why(d, g, true); } }, h('b', `Power ${pw.n}`), h('span', `Bracket ${pw.b}`, h('i', `: ${BRACKETS[pw.b][0]}`))), bad.length ? h('p.lwarn', bad[0]) : null, d && btn(d.starter ? 'Look inside' : 'Change cards', d.starter ? 'eye' : 'shuffle', () => this.look(d), 'quiet small')), h('div.hopts', h('button.hopt', { type: 'button', onclick: () => this.faces() }, h('i.ho0', portrait({ face: P.face, color: m.color })), h('span', 'Photo')), h('button.hopt', { type: 'button', onclick: () => this.mats() }, h('i.ho1', { style: { backgroundImage: `url("${mat}")` } }, its('mat')), h('span', 'Playmat')), h('button.hopt', { type: 'button', onclick: () => this.backs() }, h('i.ho2', backImg(lookOf(d, 'sleeve'), ''), its('sleeve')), h('span', 'Card back')), h('button.hopt', { type: 'button', onclick: () => this.dice() }, h('i.ho3', h('img', { src: dieUrl(P.die), alt: '' })), h('span', 'Die'))));
+    this.hero.replaceChildren(m.deck ? h('div.hbig', tile(d || { name: m.deck.name, cards: [] }, () => d && this.look(d), { url: c?.img, ci: c?.ci, power: m.deck.power }), d && h('button.hswap', { type: 'button', onclick: () => this.look(d) }, icon('shuffle'), 'Cards')) : h('div.hbig', h('div.tile.empty', h('i.tart', icon('cards')), h('i.tfr'), h('b.tn', this.loaded ? 'Pick a deck' : '…'))), h('div.htx', h('b', m.deck ? c?.name || 'No commander' : 'Which deck will you bring?'), m.deck && h('span', `${m.deck.name} · ${m.deck.size} cards`), pw && h('button.hpw', { type: 'button', dataset: { b: bandOf(pw.n) }, disabled: !d, onclick: async () => { await canGrade(); const g = d && grade(d.cards); if (g) why(d, g, true); } }, h('b', `Power ${pw.n}`), h('span', `Bracket ${pw.b}`, h('i', `: ${BRACKETS[pw.b][0]}`))), bad.length ? h('p.lwarn', bad[0]) : null, d && btn(d.starter ? 'Look inside' : 'Change cards', d.starter ? 'eye' : 'shuffle', () => this.look(d), 'quiet small')), h('div.hopts', h('button.hopt', { type: 'button', onclick: () => this.faces() }, h('i.ho0', portrait({ face: P.face, color: m.color })), h('span', 'Photo')), h('button.hopt', { type: 'button', onclick: () => this.mats() }, h('i.ho1', { style: { backgroundImage: `url("${mat}")` } }, its('mat')), h('span', 'Playmat')), h('button.hopt', { type: 'button', onclick: () => this.backs() }, h('i.ho2', backImg(lookOf(d, 'sleeve'), ''), its('sleeve')), h('span', 'Card back')), h('button.hopt', { type: 'button', onclick: () => this.dice() }, h('i.ho3', h('img', { src: dieUrl(lookOf(d, 'die')), alt: '' }), its('die')), h('span', 'Die'))));
   }
   drawShelf() {
     const list = this.tab === 'mine' ? this.mine : this.official, here = { decks: () => this.app.decks(), go: async (_, id) => { const d = (await store.decks()).find(x => x.id === id); if (d && this.app.net === this.net) { this.mine.unshift(d); this.ds.unshift(d); this.tab = 'mine'; this.pick(d); this.drawShelf(); } } };
@@ -87,6 +87,6 @@ export class Lobby {
   faces() { faceSheet(this.app, { set: this.put('face') }); }
   // Puts it on, and shows it here straight away.
   put(k) { return async v => { const sent = wear(this.app, k, v); this.drawHero(); await sent; }; }
-  dice() { dieSheet({ now: P.die, live: true, app: this.app, pick: this.put('die') }); }
+  dice() { pickLook(this.app, 'die', () => this.drawHero()); }
   backs() { pickLook(this.app, 'sleeve', () => this.drawHero()); }
 }

@@ -1,4 +1,4 @@
-// A playmat and a card back for each deck, and your usual ones for the rest.
+// A playmat, a card back and a die for each deck, and your usual ones for the rest.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { register } from 'node:module';
 // In a browser the shared files sit next to the page's own.
@@ -26,4 +26,9 @@ test('its pictures go to the table with it, and it still goes when they can’t'
   const id = await keepDie(die({ d: { ...die().d, m: 'b', k: 1 << 19 }, big: PNG, sides: { 20: PNG }, sheet: PNG })); assert.equal(await wire('die', id, false), `own:smooth.1a1a55.c9a0ff.ffffff.e8c766.gloss.old.2.b80000.${PNG}`);
   const real = globalThis.fetch; globalThis.fetch = async () => { throw new Error('offline'); }; try { const w = await wire('die', id, true); assert.ok(w.failed); assert.equal(w.plain, 'own:smooth.1a1a55.c9a0ff.ffffff.e8c766.gloss.old.2'); } finally { globalThis.fetch = real; }
   const box = pack([id]); assert.equal(box.die.length, 1); await drop('die', id); await unpack({ die: [...box.die, die({ id: 'my-x', d: { p: 'evil' } }), die({ id: 'my-y', thumb: 'javascript:1' }), die({ id: 'z' }), null, 7] }); assert.deepEqual(mine('die').map(x => x.id), [id]); await unpack(box); assert.equal(mine('die').length, 1, 'never twice');
+});
+test('a deck can roll its own die, ready-made or yours, and the others roll the usual one', async () => {
+  store.savePrefs({ die: 'vault' }); const a = await store.saveDeck({ id: 'da', name: 'Dragons', cards: [] }), of = { id: 'of-9', name: 'Official', starter: true, cards: [] }; await dress(a, 'die', 'dragon'); await dress(of, 'die', 'frost'); assert.equal(lookOf(a, 'die'), 'dragon'); assert.equal(lookOf(of, 'die'), 'frost'); assert.equal(lookOf({ id: 'q' }, 'die'), 'vault'); assert.equal((await store.decks()).find(d => d.id === 'da').die, 'dragon');
+  store.savePrefs({ deck: 'da' }); assert.equal((await outfit(false)).die, 'dragon', 'it is on the table from the start'); store.savePrefs({ deck: 'of-9' }); assert.equal((await outfit(false)).die, 'frost'); assert.equal((await outfit(false, null, true)).die, 'vault');
+  const id = await keepDie(die()); await dress(a, 'die', id); store.savePrefs({ deck: 'da' }); assert.equal((await outfit(false)).die, solid(id)); await drop('die', id); assert.equal(dressed(a, 'die'), null, 'thrown away'); assert.equal((await outfit(false)).die, 'vault', 'the usual one takes over');
 });

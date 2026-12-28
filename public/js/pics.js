@@ -29,9 +29,9 @@ export async function wire(kind, v, online) {
 }
 const PLAIN = { mat: { id: 'gang' }, sleeve: 'classic', face: '', die: 'shadow' };
 // Everything about you that a table needs, with your pictures sent ahead.
-// A deck can have a playmat and a card back of its own. One of your decks keeps them itself, an official deck's are kept beside your settings.
+// A deck can have a playmat, a card back and a die of its own. One of your decks keeps them itself, an official deck's are kept beside your settings.
 // Without its own, or when its picture is gone from this device, it gets the ones you usually use.
-export const dressed = (d, kind) => { const v = d && (d[kind] || P.looks?.[d.id]?.[kind]); return v && !(isMine(v) && !picture(v)) ? v : null; };
+export const dressed = (d, kind) => { const v = d && (d[kind] || P.looks?.[d.id]?.[kind]); return v && !(isMine(v) && !(kind === 'die' ? myDie(v) : picture(v))) ? v : null; };
 export const lookOf = (d, kind) => dressed(d, kind) || P[kind];
 export async function dress(d, kind, v) { if (d.cards && !d.starter) { if (v) d[kind] = v; else delete d[kind]; await saveDeck(d); } else savePrefs({ looks: { ...P.looks, [d.id]: { ...P.looks?.[d.id], [kind]: v || undefined } } }); }
 // The deck you last picked, as far as this device knows it.
