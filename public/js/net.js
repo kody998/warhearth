@@ -1,6 +1,6 @@
 // Two ways to play through one interface: Online (WebSocket to the server) and Local (the engine in this tab, with practice opponents).
 import { createState, addPlayer, act, view, rolling } from '../shared/engine.js';
-import { someDie } from '../shared/dice.js';
+import { someDie, bareDie } from '../shared/dice.js';
 import { botMove, botName } from '../shared/bot.js';
 import { prefs, savePrefs } from './store.js';
 import { dwell, hurry, paceOf, whose, stops, LINGER, mixing } from '../shared/pace.js';
@@ -12,7 +12,7 @@ export class Emitter {
   // Every new state comes with the words for what changed. Returns them.
   take(m) { Object.assign(this.defs, m.defs); for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = m.view; thaw(old, ev); let lines = []; if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } this.emit('state', m.view, ev, lines); return lines; }
   // Swaps someone's own pictures for the game's, on this screen only.
-  cover(v, id) { const p = v.players[id]; if (p && !p.real) v.players[id] = { ...p, face: '', mat: p.mat?.url ? { id: 'gang' } : p.mat, sleeve: /^pic:/.test(p.sleeve) ? 'classic' : p.sleeve, real: { face: p.face, mat: p.mat, sleeve: p.sleeve } }; }
+  cover(v, id) { const p = v.players[id]; if (p && !p.real) v.players[id] = { ...p, face: '', mat: p.mat?.url ? { id: 'gang' } : p.mat, sleeve: /^pic:/.test(p.sleeve) ? 'classic' : p.sleeve, die: bareDie(p.die), real: { face: p.face, mat: p.mat, sleeve: p.sleeve, die: p.die } }; }
   veil(id, on) { const v = this.view, p = v?.players[id]; on ? this.veiled.add(id) : this.veiled.delete(id); if (!p) return; if (on) this.cover(v, id); else if (p.real) { const { real, ...q } = p; v.players[id] = { ...q, ...real }; } this.emit('state', v, [], []); }
   // While dice are in the air, nothing else happens on the screen.
   gate(on) { if (this.gated === on) return; this.gated = on; if (!on) this.opened?.(); }

@@ -85,6 +85,6 @@ export class Lobby {
   faces() { faceSheet(this.app, { set: this.put('face') }); }
   // Puts it on, and shows it here straight away.
   put(k) { return async v => { const sent = wear(this.app, k, v); this.drawHero(); await sent; }; }
-  dice() { dieSheet({ now: P.die, live: true, pick: id => { store.savePrefs({ die: id }); this.net.act({ a: 'profile', die: id }); this.drawHero(); } }); }
+  dice() { dieSheet({ now: P.die, live: true, app: this.app, pick: this.put('die') }); }
   backs() { pickLook(this.app, 'sleeve', () => this.drawHero()); }
 }

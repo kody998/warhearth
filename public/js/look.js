@@ -10,11 +10,11 @@ import * as audio from './audio.js';
 const phone = () => matchMedia('(pointer:coarse)').matches, latest = {};
 // Puts something on: remembers it, and shows it to the table you're sitting at.
 export async function wear(app, kind, v) {
-  savePrefs({ [kind]: v }); await show(app, kind, v);
+  savePrefs({ [kind]: v }); if (kind === 'die') dispatchEvent(new Event('mydie')); await show(app, kind, v);
 }
 async function show(app, kind, v) {
-  const net = app.net; if (!net || net.lesson) return; (app.shown ||= {})[kind] = v; const my = latest[kind] = (latest[kind] || 0) + 1, w = kind === 'die' ? v : await wire(kind, v, net.online); if (app.net !== net || latest[kind] !== my) return;
-  if (w?.failed) return toast('Your picture couldn’t be sent, so the others don’t see it yet. Try again in a moment.', true); net.act({ a: 'profile', [kind]: w });
+  const net = app.net; if (!net || net.lesson) return; (app.shown ||= {})[kind] = v; const my = latest[kind] = (latest[kind] || 0) + 1, w = await wire(kind, v, net.online); if (app.net !== net || latest[kind] !== my) return;
+  if (w?.plain) net.act({ a: 'profile', [kind]: w.plain }); if (w?.failed) return toast('Your picture couldn’t be sent, so the others don’t see it yet. Try again in a moment.', true); net.act({ a: 'profile', [kind]: w });
 }
 // Puts on what goes with a deck: its own playmat and card back, or your usual ones.
 export function wearDeck(app, d) { app.wearing = d; for (const k of ['mat', 'sleeve']) { const v = lookOf(d, k); if (JSON.stringify(v) !== JSON.stringify(app.shown?.[k])) show(app, k, v); } }
@@ -59,7 +59,7 @@ export async function faceSheet(app, { now = P.face || '', set } = {}) {
 export function lookSheet(app, { game, done } = {}) {
   const name = h('input', { id: 'look-name', type: 'text', maxLength: 24, value: P.name || '', placeholder: 'Your name', autocomplete: 'off', enterKeyHint: 'done', 'aria-label': 'Your name', onchange: () => call(), onkeydown: e => { if (e.key === 'Enter') name.blur(); } }), face = h('button.lkface', { type: 'button', 'aria-label': 'Change your photo', onclick: () => faces() }), mat = h('button.lkmat', { type: 'button', 'aria-label': 'Change your playmat', onclick: () => mats() }), back = h('button.lkback', { type: 'button', 'aria-label': 'Change your card back', onclick: () => backs() }), die = h('button.lkdie', { type: 'button', 'aria-label': 'Change your die', onclick: () => dice() });
   const call = () => { const n = name.value.trim(); if (!n) return void (name.value = P.name || ''); if (n === P.name) return; savePrefs({ name: n }); if (app.net && !app.net.lesson) app.net.act({ a: 'profile', name: n }); draw(); };
-  const put = k => async v => { const sent = wear(app, k, v); draw(); await sent; draw(); }, faces = () => faceSheet(app, { set: put('face') }), mats = () => pickLook(app, 'mat', () => draw()), backs = () => pickLook(app, 'sleeve', () => draw()), dice = () => dieSheet({ now: P.die, live: true, pick: put('die') });
+  const put = k => async v => { const sent = wear(app, k, v); draw(); await sent; draw(); }, faces = () => faceSheet(app, { set: put('face') }), mats = () => pickLook(app, 'mat', () => draw()), backs = () => pickLook(app, 'sleeve', () => draw()), dice = () => dieSheet({ now: P.die, live: true, app, pick: put('die') });
   const draw = () => { const p = app.net && !app.net.lesson && app.net.view?.players[app.net.view.me]; face.replaceChildren(h('span.medal', { style: { '--pc': p?.color || '#8f63cf' } }, h('i.pface', portrait({ face: P.face, color: p?.color || '#8f63cf' })), h('i.mring')), h('i.lkpen', icon('edit'))); const d = app.net && !app.net.lesson && app.wearing, m = lookOf(d, 'mat'); mat.style.backgroundImage = `url("${m?.url || picture(m) || matUrl({ id: m })}")`; back.replaceChildren(backImg(lookOf(d, 'sleeve'), '')); die.replaceChildren(h('img', { src: dieUrl(P.die), alt: '', draggable: false })); }; draw(); ready.then(draw);
   const s = sheet('Your look', h('div.look', h('div.lkme', face, h('label.lkn', h('small', 'Playing as'), name)), h('div.lktable', mat, back, die), h('div.lkbtns', btn('Photo', 'user', faces), btn('Playmat', 'image', mats), btn('Card back', 'cards', backs), btn('Die', 'die', dice)), h('p.dim.fine', game ? 'Changes show at the table right away.' : 'Use the game’s art or upload your own pictures. Everyone at your table sees them.')), { wide: true, cls: 'looks', onclose: () => { call(); done?.(); } }); if (!P.name && !phone()) setTimeout(() => name.focus(), 80); return s;
 }

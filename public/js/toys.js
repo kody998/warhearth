@@ -6,6 +6,7 @@ import { prefs, savePrefs } from './store.js';
 import { faceUrl } from './art.js';
 import { makeDie, putAway } from './dice.js';
 import { dieOf, DICE } from '../shared/dice.js';
+import { solid, ready } from './pics.js';
 import { World, R, H, S } from '../shared/tumble.js';
 import { FORTUNES } from './fortunes.js';
 import { spoken } from './crier.js';
@@ -89,7 +90,7 @@ class Toys {
   get max() { return this.P.w === 10 ? 26 : 44; }
   coin(x, z, more) { const w = this.world, all = w.b.filter(b => b.kind === 'coin'); if (all.length >= this.max) { const o = all.find(b => b.asleep && !b.fresh); o ? w.hop(o, w.home, true) : w.remove(all[0]); } return w.add({ p: [x, 1, z], ...more }); }
   async fill() {
-    const w = this.world, P = this.P, ids = kept?.dice.map(d => d.die) || [dieOf(prefs.die).id]; while (ids.length < P.dice.length) ids.push(any(DICE.filter(d => !ids.includes(d.id))).id); ids.length = P.dice.length; const back = kept, same = back && back.W === this.W && back.K === this.K, quick = back || this.calm;
+    await ready; if (this.dead || !this.r) return; const w = this.world, P = this.P, ids = kept?.dice.map(d => d.die) || [dieOf(solid(prefs.die)).id]; while (ids.length < P.dice.length) ids.push(any(DICE.filter(d => !ids.includes(d.id))).id); ids.length = P.dice.length; const back = kept, same = back && back.W === this.W && back.K === this.K, quick = back || this.calm;
     if (same) for (const c of back.coins) { const b = w.lay(c.x, c.z, true); b.p[1] = c.y; b.q = c.q; } else { let n = 0; const all = P.coins.flatMap(([x, y, k]) => Array.from({ length: k }, () => { const a = rnd(0, 6.283), d = 1.15 * Math.sqrt(Math.random()), [X, Z] = this.at(x, y); return [X + d * Math.cos(a), Z + d * Math.sin(a)]; })); for (const [x, z] of all) { const s = this.free(x, z) ? [x, z] : w.spot(R, [x, z]); if (quick) { w.lay(...s); w.wake(w.b.at(-1)); } else setTimeout(() => { if (this.dead || !this.r) return; this.spill(1, s); }, 260 + n++ * 55); } }
     this.run(); if (!quick) { setTimeout(() => audio.sfx('coins', { v: .5 }), 300); }
     for (let i = 0; i < ids.length; i++) { const mesh = await makeDie(ids[i], prefs.quality === 'low' ? 'low' : 'medium'); if (this.dead || !this.r) return; mesh.renderOrder = 3; this.scene.add(mesh); const old = back?.dice[i], [x, y] = P.dice[i], [X, Z] = this.at(x, y), s = same && old ? [old.x, old.z] : this.free(X, Z, S) ? [X, Z] : w.spot(S, [X, Z]); const b = w.add({ kind: 'die', die: ids[i], mesh, p: [s[0], S, s[1]], q: old?.q || new THREE.Quaternion().random().toArray() }); this.dice.push(b); if (!quick) { b.p[1] = 7 + i; b.L = [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]; } this.run(); await wait(quick ? 0 : 90); }
@@ -100,7 +101,7 @@ class Toys {
   spill(n, to) {
     const w = this.world, o = this.hoard; for (let i = 0; i < n; i++) { let a, v, up = rnd(11, 16); const x = o.x + rnd(-.5, .5) * o.r, z = o.z + rnd(-.5, .5) * o.r, T = 2 * up / 46; if (to) { const t = T * 1.12; a = Math.atan2(to[1] - z, to[0] - x); v = Math.hypot(to[0] - x, to[1] - z) / t * .84; } else { a = Math.atan2(rnd(-.3, .8) * this.K / this.U / 2 - z, rnd(-.8, .55) * this.W / this.U / 2 - x); v = rnd(5, 13); } const b = this.coin(x, z, { p: [x, 1.3, z], u: [Math.cos(a) * v, up, Math.sin(a) * v], L: [rnd(-1, 1), rnd(-.4, .4), rnd(-1, 1)], fresh: true }); setTimeout(() => { b.fresh = false; }, 2500); } this.run();
   }
-  async newDie() { const b = this.dice[0], id = dieOf(prefs.die).id; if (!b || b.die === id) return; const m = await makeDie(id, prefs.quality === 'low' ? 'low' : 'medium'); if (this.dead || !this.r) return; b.mesh?.removeFromParent(); b.die = id; b.mesh = m; m.renderOrder = 3; this.scene.add(m); this.world.wake(b); this.run(); }
+  async newDie() { const b = this.dice[0], id = dieOf(solid(prefs.die)).id; if (!b || b.die === id) return; const m = await makeDie(id, prefs.quality === 'low' ? 'low' : 'medium'); if (this.dead || !this.r) return; b.mesh?.removeFromParent(); b.die = id; b.mesh = m; m.renderOrder = 3; this.scene.add(m); this.world.wake(b); this.run(); }
 
   // ---- fingers and the mouse
   pick([x, z], pad) { let best = null, k = 9; for (const b of this.world.b) { if (b.st === 'home') continue; const f = FAR / (FAR - b.p[1]), d = Math.hypot(b.p[0] * f - x, b.p[2] * f - z) - (b.kind === 'die' ? S * .92 : R), v = d < pad ? Math.max(0, d) - b.p[1] * .5 - (b.kind === 'die' ? .2 : 0) : 9; if (v < k) { k = v; best = b; } } return best; }

@@ -1,16 +1,18 @@
 // Picking dice up and throwing them. Tray is the physical part and works on any 3D scene. Roller brings it to the table:
 // the roll for the first turn, a d20 a card asks for, and one you throw just because.
 import * as THREE from 'three';
-import { h, btn, sheet } from './ui.js';
+import { h, icon, btn, ibtn, sheet } from './ui.js';
 import { inOut, easeIn } from './scene.js';
 import { makeDie, makeTray, makeShade, shade, putAway, studio } from './dice.js';
 import { DICE, dieOf, fling, toss, tidy, dress, SIZE, INNER, TRAY } from '../shared/dice.js';
-import { prefs, savePrefs } from './store.js';
+import { prefs } from './store.js';
 import { spoken } from './crier.js';
+import { isMine, mine, myDie } from './pics.js';
+import { wear } from './look.js';
 import * as audio from './audio.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), UP = V(0, 1, 0), R = (a, b) => a + Math.random() * (b - a), LOW = SIZE * INNER, HOLD = 3.4, SMALL = .64, PARK = 4.55;
 const small = () => matchMedia('(max-width:600px),(max-height:480px)').matches, say = (n, s = 0) => { if (spoken()) setTimeout(() => audio.voice(n, true), s * 1000); };
-export const dieUrl = id => `assets/dice/${dieOf(id).id}.webp`, byHand = () => prefs.handDice !== false;
+export const dieUrl = id => (isMine(id) && myDie(id)?.thumb) || `assets/dice/${DICE.find(d => d.id === id)?.id || 'shadow'}.webp`, byHand = () => prefs.handDice !== false;
 
 export class Tray {
   // scene, camera, canvas and quality come from whoever owns the picture. `y` is how high the floor of the tray lies.
@@ -129,7 +131,7 @@ export class Roller {
     for (const pid of f.who) { const d = this.of.get(pid); if (!d || !f.got[pid] || d.sent === f.k) continue; d.sent = f.k; if (d === mine) { this.foot.classList.remove('on'); T.mine = null; T.held = null; } T.cast(d, f.thrown[pid], f.got[pid]).then(() => this.park(d)); }
   }
   async park(d) { const T = this.tray, k = this.k; await this.s.wait(d.pid === this.v.me ? 1.15 : .75); if (this.tray !== T || this.k !== k || d.state !== 'rest' || this.won) return; d.parked = true; T.move(d, T.spot(d, 0, LOW * SMALL, PARK), SMALL); }
-  swap() { const f = this.v.first; if (!f || f.got[this.v.me]) return; dieSheet({ now: this.v.players[this.v.me].die, pick: id => { savePrefs({ die: id }); this.g.act({ a: 'profile', die: id }); } }); }
+  swap() { const f = this.v.first; if (!f || f.got[this.v.me]) return; dieSheet({ now: prefs.die, quick: true, pick: id => wear(this.g.app || globalThis.warhearth, 'die', id) }); }
   async crown(pid) {
     const T = this.tray, d = this.of.get(pid), v = this.v, p = v.players[pid], me = pid === v.me, my = this.el; this.won = true; this.foot.classList.remove('on'); this.eye = null; this.title(me ? 'You go first' : `${p.name} goes first`, d?.n ? `With a ${d.n}.` : ''); this.el.classList.add('won'); this.el.style.setProperty('--pc', p.color); audio.sfx('banner'); if (me) say('gofirst', .25);
     for (const [q, e] of this.labs) e.classList.toggle('lost', q !== d); if (d) { d.mv = 0; d.parked = true; for (const o of T.dice) if (o !== d && o.end && !o.parked) { o.parked = true; T.move(o, T.spot(o, 0, LOW * SMALL, PARK), SMALL); } await T.move(d, V(0, LOW * 1.45, 0), 1.45, .6, 2); if (this.el !== my) return; const at = V(0, 1.1, 0), fx = this.g.fx; fx.ring(at, { color: 'M', r: 5, dur: .9 }); fx.burst(at.clone().setY(2.4), { color: 'M', n: 90, speed: 8, up: 1.3, dur: 1.3, kind: 1 }); fx.burst(at, { color: p.color, n: 60, speed: 6, flat: true, dur: 1.1, grav: 0 }); this.s.slam(.8); audio.sfx('coins', { v: .6 }); }
@@ -156,9 +158,13 @@ export class Roller {
 
 // ---- choosing your die
 // The pictures come from the same models. With `live`, the die you tap lies in a tray above them, and you can throw it as often as you like.
-export function dieSheet({ now, pick, live } = {}) {
-  let cur = dieOf(now).id, shop; const nm = h('b'), nt = h('span'), say1 = h('p.dsay', nm, nt), box = live ? h('div.dtry', h('p.dtip', 'Give it a throw')) : null, grid = h('div.dgrid', { role: 'group', 'aria-label': 'Dice' }, DICE.map(d => h('button.dpick', { type: 'button', dataset: { id: d.id }, 'aria-label': d.name, onclick: () => { cur = d.id; audio.sfx('knock', { v: .7 }); draw(); shop ? shop.show(cur) : 0; if (!live) { s.close(); pick(cur); } else pick(cur); } }, h('img', { src: dieUrl(d.id), alt: '', loading: 'lazy' }), h('span', d.name)))), draw = () => { const d = dieOf(cur); nm.textContent = d.name; nt.textContent = d.note; grid.querySelectorAll('.dpick').forEach(b => { const on = b.dataset.id === cur; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); };
-  const s = sheet('Your die', [box, say1, grid].filter(Boolean), { wide: true, cls: 'dshop', onclose: () => shop?.dispose() }); draw(); if (live) try { shop = new Shop(box, cur); } catch { box.remove(); } return s;
+// Your own dice come first, with a way to make another. `quick` leaves that out while others are waiting for your throw.
+export function dieSheet({ now, pick, live, quick, app = globalThis.warhearth } = {}) {
+  let cur = isMine(now) ? (myDie(now) ? now : 'shadow') : dieOf(now).id, shop; const nm = h('b'), nt = h('span'), acts = h('div.dacts'), say1 = h('p.dsay', nm, nt), box = live ? h('div.dtry', h('p.dtip', 'Give it a throw')) : null;
+  const tile = d => h('button.dpick', { type: 'button', dataset: { id: d.id }, 'aria-label': d.name, onclick: () => take(d.id) }, h('img', { src: dieUrl(d.id), alt: '', loading: 'lazy' }), h('span', d.name)), take = id => { cur = id; audio.sfx('knock', { v: .7 }); draw(); shop?.show(cur); if (!live) s.close(); pick(cur); };
+  const make = async o => { s.close(); const got = await (await import('./workshop.js')).workshop({ app, ...o }); if (got?.gone) { if (prefs.die === 'shadow') pick('shadow'); } else if (got) pick(got); if (live || got?.gone) dieSheet({ now: prefs.die, pick, live, app }); };
+  const yours = [...(quick ? [] : [h('button.dpick.dnew', { type: 'button', onclick: () => make({}) }, h('i', icon('plus')), h('span', 'Make your own'))]), ...mine('die').map(x => (live || quick ? tile(x) : h('div.dmine', tile(x), ibtn(`Change ${x.name}`, 'edit', () => make({ id: x.id }), 'dpen'))))], grid = h('div.dgrid', { role: 'group', 'aria-label': 'Dice' }, yours, DICE.map(tile)), draw = () => { const m = myDie(cur), d = m || dieOf(cur); nm.textContent = d.name; nt.textContent = m ? 'Made by you.' : d.note; nt.hidden = !!live && innerWidth < 600; if (live) acts.replaceChildren(...(m ? [btn('Change it', 'edit', () => make({ id: m.id }), 'small'), btn('Make a copy', 'plus', () => make({ from: m.id }), 'small quiet')] : [btn('Make it my own', 'edit', () => make({ from: d.id }), 'small')])); for (const b of s.el.querySelectorAll('.dpick[data-id]')) { const on = b.dataset.id === cur; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } };
+  const s = sheet('Your die', [h('div.dtop', { class: live ? '' : 'flat' }, box, say1, live ? acts : null), grid], { wide: true, cls: 'dshop', onclose: () => shop?.dispose() }); draw(); if (live) try { shop = new Shop(box, cur); } catch { box.remove(); } return s;
 }
 // A little table of its own, for trying dice.
 class Shop {

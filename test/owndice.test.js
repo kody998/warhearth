@@ -1,0 +1,19 @@
+// Dice players make themselves: what may be written on one, and what happens to one that isn't right.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DICE, MADE, FINISH, NUMS, readDie, writeDie, cleanDie, bareDie, hasArt, dieOf } from '../shared/dice.js';
+import { createState, addPlayer, act } from '../shared/engine.js';
+const plain = { p: 'marble', a: '#2a1458', b: '#c79bf2', n: '#ffe3a0', t: '#d9b25a', f: 'gloss', s: 'old', o: 8, m: 'n', k: 0, url: '' }, pic = '/uploads/67ee6280311c9f82f24d255958731d15.webp', seat = () => { const s = createState('OWN'); addPlayer(s, 'a', { name: 'A' }); return s; };
+
+test('forty dice of ours, each with a name, a line and a picture', async () => { const { access } = await import('node:fs/promises'); assert.equal(DICE.length, 40); assert.equal(new Set(DICE.map(d => d.id)).size, 40); assert.equal(new Set(DICE.map(d => d.name)).size, 40); for (const d of DICE) { assert.ok(d.note); assert.ok(!MADE.some(m => m[0] === d.id)); await access(new URL(`../public/assets/dice/${d.id}.webp`, import.meta.url)); } });
+test('every material, finish and number style survives being written down', () => { for (const [p] of [...MADE, ...DICE.map(d => [d.id])]) for (const [f] of FINISH) for (const [s] of NUMS) for (const o of [0, 7, 15]) { const d = { ...plain, p, f, s, o }; assert.deepEqual(readDie(writeDie(d)), d); } });
+test('pictures: which sides have one, and where they go', () => { const d = { ...plain, m: 'b', k: 1 << 19 | 1, url: pic }; assert.deepEqual(readDie(writeDie(d)), d); assert.ok(hasArt(writeDie(d))); assert.equal(bareDie(writeDie(d)), writeDie({ ...d, url: '' })); assert.ok(!hasArt(bareDie(writeDie(d)))); assert.equal(bareDie('vault'), 'vault'); assert.equal(writeDie({ ...plain, url: pic }), writeDie(plain), 'no picture is sent when no side shows it'); assert.equal(readDie(writeDie({ ...d, m: 'n', k: 1048575 })).k, 1048575); });
+test('nothing else gets onto a table as a die', () => {
+  const s = seat(), put = die => { act(s, 'a', { a: 'profile', die }); return s.players.a.die; }, good = writeDie({ ...plain, m: 'e', url: pic }); assert.equal(put(good), good); assert.equal(put('jester'), 'jester');
+  for (const bad of ['nope', '', 5, {}, [], null, 'own:', 'own:marble', good.replace('marble', 'evil'), good.replace('gloss', 'spiky'), good.replace('.old.', '.comic.'), good.replace('.8.', '.99.'), good.replace('2a1458', '2a14'), good.replace('2a1458', 'zzzzzz'), good + '"><img src=x>', good.replace('.e0.', '.x0.'), writeDie({ ...plain, m: 'e', url: 'javascript:alert(1)' }), good + ' ']) assert.equal(put(bad), 'jester', String(bad));
+  // A picture from somewhere else is taken off; the die stays.
+  for (const url of ['https://evil.example/x.png', '//evil.example/x.png', '/uploads/../server/index.js', 'data:text/html;base64,AAAA']) { put('jester'); assert.equal(put(writeDie({ ...plain, m: 'e', url })), writeDie({ ...plain, m: 'e' })); }
+  const local = writeDie({ ...plain, m: 'b', url: 'data:image/webp;base64,' + 'A'.repeat(400000) }); assert.equal(put(local), local); assert.equal(cleanDie(local, () => false), writeDie(plain));
+});
+test('a take-back leaves the die alone', () => { const s = createState('OWN2'); for (const i of ['a', 'b']) { addPlayer(s, i, { name: i, bot: i === 'b' }); act(s, i, { a: 'setDeck', deck: { name: 'x', commanders: [], cards: [{ q: 99, def: { id: 'f', name: 'Forest', faces: [{ name: 'Forest', type: 'Basic Land — Forest' }] } }] } }); act(s, i, { a: 'ready', v: true }); } act(s, 'a', { a: 'start' }); const mine = writeDie(plain); act(s, 'a', { a: 'keep' }); act(s, 'a', { a: 'life', d: -3 }); act(s, 'a', { a: 'profile', die: mine }); act(s, 'a', { a: 'undo' }); assert.equal(s.players.a.die, mine); });
+test('any name for a die leads to one that can be shown', () => { assert.equal(dieOf('gone').id, 'shadow'); assert.equal(dieOf('my-abc').id, 'shadow'); assert.equal(dieOf(writeDie(plain)).id, writeDie(plain)); });

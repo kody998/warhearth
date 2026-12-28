@@ -3,7 +3,7 @@ import { h, $, icon, btn, ibtn, sheet, ask, pips } from './ui.js';
 import { prefs, savePrefs } from './store.js';
 import { OFFLINE } from './api.js';
 import { MATS, matUrl, faceUrl, portrait } from './art.js';
-import { lookSheet } from './look.js';
+import { lookSheet, wear } from './look.js';
 import { soundPanel } from './sound.js';
 import { paceSet, callSet } from './crier.js';
 import { learnSheet } from './learn.js';
@@ -69,7 +69,7 @@ export function settings(g, at = 'sound') {
   const full = document.fullscreenEnabled && btn('Full screen', 'full', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); s.close(); }, 'wide');
   const page = {
     sound: () => [soundPanel()],
-    game: () => [paceSet(g), callSet(), h('div.callset', h('h3', 'Dice'), h('div.mydie', h('img', { src: dieUrl(prefs.die), alt: '' }), btn('Choose your die', null, e => { const pic = e.currentTarget.parentNode.querySelector('img'); dieSheet({ now: prefs.die, live: !g, pick: id => { savePrefs({ die: id }); pic.src = dieUrl(id); dispatchEvent(new Event('mydie')); g?.act({ a: 'profile', die: id }); } }); }, 'sm')), tog('Throw my own dice', 'set-dice', byHand(), x => savePrefs({ handDice: x }))), g?.tableSet?.()],
+    game: () => [paceSet(g), callSet(), h('div.callset', h('h3', 'Dice'), h('div.mydie', h('img', { src: dieUrl(prefs.die), alt: '' }), btn('Choose your die', null, e => { const pic = e.currentTarget.parentNode.querySelector('img'); const app = g?.app || globalThis.warhearth; dieSheet({ now: prefs.die, live: !g, app, pick: id => { wear(app, 'die', id); pic.src = dieUrl(id); } }); }, 'sm')), tog('Throw my own dice', 'set-dice', byHand(), x => savePrefs({ handDice: x }))), g?.tableSet?.()],
     look: () => [g && h('h3', 'Where you sit'), g?.viewSet(), h('h3', 'Graphics'), pick([['', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], prefs.quality || '', k => { savePrefs({ quality: k || undefined, noGlow: false }); if (k) g?.stage.setQuality(k); }), h('p.dim', 'Auto suits your device. Choose Low if the table stutters or your phone gets warm.'), h('h3', 'When someone else is playing'), tog('Follow their turn', 'set-watch', prefs.watch !== false, x => { savePrefs({ watch: x }); g?.watcher.look(); g?.redrawTurn(); g?.drawView(); }), tog('Hold up each card they play', 'set-shows', prefs.shows !== false, x => savePrefs({ shows: x })), tog('Look where things happen', 'set-follow', prefs.follow !== false, x => savePrefs({ follow: x })), full, g && !coarse() && btn('Keyboard shortcuts', 'star', () => { s.close(); g.help(); }, 'wide')],
     about: credits,
   }, tabs = [['sound', 'Sound', 'sound'], ['game', 'Game', 'cards'], ['look', 'Display', 'eye'], ['about', 'About', 'star']], body = h('div.spage'), nav = h('div.stabs', { role: 'tablist' }, tabs.map(([k, l, i]) => h('button', { type: 'button', role: 'tab', dataset: { k }, onclick: () => show(k) }, icon(i), l)));

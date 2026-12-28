@@ -7,9 +7,29 @@ export const DICE = [
   ['ember', 'Emberforged', 'Cracked black rock, burning inside.'], ['star', 'Starfall', 'A piece of the night sky.'], ['amethyst', 'Amethyst', 'Cut from a single purple crystal.'], ['elder', 'Elderwood', 'Carved from an old tree, with moss in the cuts.'],
   ['jade', 'Jade Idol', 'Smooth green jade and gold.'], ['rot', 'Grave Rot', 'It glows. Wash your hands.'], ['pearl', 'Moon Pearl', 'Changes color as it turns.'], ['storm', 'Stormcaller', 'Lightning in deep blue glass.'],
   ['mana', 'Five Colors', 'White, blue, black, red and green.'], ['brass', 'Clockwork', 'Riveted brass, gone green at the edges.'], ['moon', 'Blood Moon', 'Black marble with red veins.'], ['mithril', 'Mithril', 'Hammered silver.'], ['rose', 'Rose Quartz', 'Pale pink with rose gold.'],
+  ['dragon', 'Dragonscale', 'Shed, not taken. Probably.'], ['void', 'Void Rift', 'Don’t look into the middle for long.'], ['stained', 'Cathedral Glass', 'Colored glass set in lead.'], ['tome', 'Old Spellbook', 'Bound in leather, tooled in gold.'], ['opal', 'Black Opal', 'Every color, hiding in the dark.'],
+  ['rune', 'Runestone', 'The lines light up when it’s thrown.'], ['china', 'Porcelain', 'Painted by hand. Throw it gently.'], ['tiger', 'Tiger’s Eye', 'Bands of gold that follow you.'], ['lapis', 'Lapis', 'Deep blue with flecks of gold.'], ['sun', 'Sunforged', 'White gold, bright as noon.'],
+  ['ooze', 'Ooze', 'Still bubbling.'], ['aurora', 'Northern Lights', 'Caught on the coldest night.'], ['damascus', 'Folded Steel', 'Folded a thousand times.'], ['royal', 'Royal Velvet', 'Crimson, with a gold border.'], ['amber', 'Amber', 'Older than the dragons.'],
+  ['spirit', 'Spirit Glass', 'Somebody is in there.'], ['jester', 'Court Jester', 'It laughs when you roll a 1.'], ['potion', 'Mixed Potion', 'Nobody remembers what went in.'], ['turq', 'Turquoise', 'Desert stone with dark veins.'], ['foil', 'Foil', 'Shiny. Everyone wants one.'],
 ].map(([id, name, note]) => ({ id, name, note }));
-export const dieOf = id => DICE.find(d => d.id === id) || DICE[0];
 export const someDie = (rnd = Math.random) => DICE[Math.floor(rnd() * DICE.length)].id;
+
+// ---- dice players make themselves. One is written as a single line: what it's made of, its colors, its numbers, and where its pictures go.
+// The pictures travel as one sheet that holds all twenty sides, so a die is never more than one picture to load.
+export const MADE = [['smooth', 'Smooth'], ['marble', 'Marble'], ['swirl', 'Swirl'], ['crystal', 'Crystal'], ['smoke', 'Smoke'], ['glitter', 'Glitter'], ['cracks', 'Cracked'], ['night', 'Starry'], ['scales', 'Scales'], ['beaten', 'Hammered'], ['grain', 'Wood'], ['checks', 'Diamonds'], ['fade', 'Fade'], ['pair', 'Two-tone']];
+export const FINISH = [['satin', 'Satin'], ['gloss', 'Glossy'], ['glass', 'Glass'], ['metal', 'Metal'], ['pearl', 'Pearl']], NUMS = [['old', 'Classic'], ['plain', 'Clean'], ['fine', 'Elegant'], ['roman', 'Roman'], ['gothic', 'Gothic']];
+export const GLOW = 1, TRIM = 2, BARE = 4, GILT = 8; // glowing numbers, a trim round each side, no number on a side with its own picture, metal numbers
+const OWN = /^own:([a-z]{2,10})\.([0-9a-f]{6})\.([0-9a-f]{6})\.([0-9a-f]{6})\.([0-9a-f]{6})\.([a-z]{3,6})\.([a-z]{3,6})\.(\d{1,2})(?:\.([nbe])([0-9a-f]{1,5})\.([^\s"'\\()]+))?$/, among = (l, k) => l.some(x => x[0] === k);
+// `m` is the picture round the whole die: none, one big one, or the same on every side. `k` has a bit for each number whose side has a picture of its own.
+export function readDie(v) {
+  const x = typeof v === 'string' && v.startsWith('own:') && OWN.exec(v); if (!x) return null; const o = +x[8]; if (!(among(MADE, x[1]) || DICE.some(d => d.id === x[1])) || !among(FINISH, x[6]) || !among(NUMS, x[7]) || o > 15) return null;
+  const d = { p: x[1], a: '#' + x[2], b: '#' + x[3], n: '#' + x[4], t: '#' + x[5], f: x[6], s: x[7], o, m: 'n', k: 0, url: '' }; if (x[11]) { d.m = x[9]; d.k = parseInt(x[10], 16) & 0xfffff; d.url = x[11]; if (d.m === 'n' && !d.k) d.url = ''; } return d;
+}
+export const writeDie = (d, url = d.url) => `own:${[d.p, ...[d.a, d.b, d.n, d.t].map(c => c.slice(1).toLowerCase()), d.f, d.s, d.o].join('.')}${url && (d.m !== 'n' || d.k) ? `.${d.m}${d.k.toString(16)}.${url}` : ''}`;
+// What a player asks to throw, once checked. `ok` says whether a picture's address may be shown; a die keeps everything else without it.
+export function cleanDie(v, ok = () => true) { if (DICE.some(d => d.id === v)) return v; const d = readDie(v); return d ? writeDie(d, d.url && ok(d.url) ? d.url : '') : undefined; }
+export const bareDie = v => { const d = readDie(v); return d?.url ? writeDie(d, '') : v; }, hasArt = v => !!readDie(v)?.url;
+export const dieOf = id => DICE.find(d => d.id === id) || (readDie(id) ? { id, name: 'One of a kind', note: '' } : DICE[0]);
 
 // ---- the shape: twelve corners, twenty faces, numbered like a real one (opposite sides add up to 21)
 const T = (1 + Math.sqrt(5)) / 2, L = Math.sqrt(1 + T * T);

@@ -6,7 +6,7 @@
 
 import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
 import { paceOf } from './pace.js';
-import { DICE, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
+import { cleanDie, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
 
 export const MAX_PLAYERS = 6;
 export const PHASES = ['Untap', 'Upkeep', 'Draw', 'Main 1', 'Combat', 'Main 2', 'End'];
@@ -297,7 +297,7 @@ const A = {
     if (a.name != null) p.name = str(a.name, 24) || p.name;
     if (a.color && /^#[0-9a-f]{6}$/i.test(a.color)) p.color = a.color;
     if (a.sleeve && sleeveOk(a.sleeve)) p.sleeve = a.sleeve; if (a.face != null) p.face = FACE(a.face) ?? p.face;
-    if (DICE.some(d => d.id === a.die)) p.die = a.die;
+    if (a.die) p.die = cleanDie(a.die, IMG) || p.die;
     if (a.mat) p.mat = a.mat.url && IMG(a.mat.url) ? { url: a.mat.url, ...(a.mat.by && { by: str(a.mat.by, 80), name: str(a.mat.name, 120) }) } : { id: str(a.mat.id, 30) };
   },
   setDeck(s, p, a) {
@@ -636,7 +636,7 @@ export function act(s, pid, a, hist) {
   if (hist) canBack(s, hist);
   return { events: ev };
 }
-function snapshot(s) { const { log: l, defs, players, ...rest } = s; return structuredClone({ ...rest, players: Object.fromEntries(Object.entries(players).map(([k, { deck, mat, sleeve, face, ...p }]) => [k, p])) }); }
+function snapshot(s) { const { log: l, defs, players, ...rest } = s; return structuredClone({ ...rest, players: Object.fromEntries(Object.entries(players).map(([k, { deck, mat, sleeve, face, die, ...p }]) => [k, p])) }); }
 const WHAT = { tap: 'tapping a card', resolve: 'resolving a spell', move: 'moving a card', peekDone: 'putting cards back', did: 'finishing an effect', note: 'a note', tax: 'commander tax' };
 const canBack = (s, hist) => { const f = h => (h ? { pid: h.pid, what: str(h.what, 120) } : null); s.back = f(hist.at(-1)); s.again = f(hist.fwd?.at(-1)); };
 // Taking a move back, or putting it back again. Either way the whole table is told.

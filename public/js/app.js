@@ -5,7 +5,7 @@ import { Online, Local } from './net.js';
 import { Game } from './hud.js';
 import { RuledGame } from './ruled.js';
 import { MATS, freshMat } from './art.js';
-import { outfit, chosen, isMine, picture, ready } from './pics.js';
+import { outfit, chosen, isMine, picture, ready, myDie } from './pics.js';
 import { decksView, collectionView } from './decks.js';
 import { builderView } from './builder.js';
 import { home, bar, backdrop, friends } from './menu.js';
@@ -57,7 +57,7 @@ const app = {
   async needName() { if (P.name?.trim()) return true; const n = await ask('What should we call you?', { input: { placeholder: 'Your name', max: 24 }, ok: 'Sit down' }); if (!n?.trim()) return false; store.savePrefs({ name: n.trim() }); lg.hello(); return true; },
   // Starts a table friends can see and join. `call`: a friend to ask over right away.
   async host(call) { audio.unlock(); this.solo = false; if (!await this.needName()) return; try { const { code } = await api.createRoom(true); await this.join(code); if (!call) return; for (let i = 0; i < 80 && this.net && !this.net.view; i++) await new Promise(r => setTimeout(r, 100)); if (!this.net?.view) return; const f = lg.L.friends.find(x => x.id === call), { on } = await lg.call(call); toast(on ? `${f?.name || 'Your friend'} has been invited.` : `${f?.name || 'Your friend'} isn’t here right now. Send them the link instead.`); } catch (e) { toast(e.message, true); } },
-  async join(code, solo) { audio.unlock(); this.solo = !!solo; if (this.net || this.sitting || !await this.needName()) return; this.sitting = true; const slow = [P.mat, P.sleeve, P.face].some(isMine) && setTimeout(() => toast('Bringing your pictures to the table…'), 700); let me; try { me = await outfit(true, () => toast('One of your pictures couldn’t be sent. Try it again from “Your look”.', true)); } finally { clearTimeout(slow); this.sitting = false; } if (!P.key) { await lg.soon(2500); if (!P.key) store.savePrefs({ key: newKey() }); } if (this.net) return; const net = new Online(code, me); this.connect(net); history.replaceState(null, '', location.pathname + '#' + code); },
+  async join(code, solo) { audio.unlock(); this.solo = !!solo; if (this.net || this.sitting || !await this.needName()) return; this.sitting = true; const slow = ([P.mat, P.sleeve, P.face].some(isMine) || myDie(P.die)?.sheet) && setTimeout(() => toast('Bringing your pictures to the table…'), 700); let me; try { me = await outfit(true, () => toast('One of your pictures couldn’t be sent. Try it again from “Your look”.', true)); } finally { clearTimeout(slow); this.sitting = false; } if (!P.key) { await lg.soon(2500); if (!P.key) store.savePrefs({ key: newKey() }); } if (this.net) return; const net = new Online(code, me); this.connect(net); history.replaceState(null, '', location.pathname + '#' + code); },
   async practice() { audio.unlock(); if (this.net) return; this.solo = true; if (!OFFLINE) { try { if ((await api.info()).rules) return this.practiceRules(); } catch { /* play in this browser instead */ } } const net = new Local(await outfit(false)); this.connect(net); const ds = await allDecks(), d = ds.find(x => x.id === P.deck) || ds.starters[0]; if (this.net !== net) return; net.act({ a: 'setDeck', deck: slim(d) }); net.act({ a: 'ready', v: true }); cast.add(net, 3, rivals()); },
   // Practice under the full rules runs on the server, against opponents the rules engine plays.
   async practiceRules() {
@@ -83,5 +83,5 @@ const route = () => { if (app.net) return; const x = decodeURIComponent(location
 feel(); setTimeout(warm, 1500); news(app); lg.watch(app); lg.hello(); addEventListener('hashchange', route); globalThis.warhearth = app;
 // When this runs as a published page, an update to the page carries a practice game across the reload.
 const hot = globalThis.claude?.hot; hot?.snapshot?.(() => (app.net && !app.net.online && app.net.s.status === 'playing' ? { game: app.net.s, v: 2 } : {}));
-await ready; for (const [k, v] of [['mat', 'gang'], ['sleeve', 'classic'], ['face', '']]) if (isMine(P[k]) && !picture(P[k])) store.savePrefs({ [k]: v });
+await ready; for (const [k, v] of [['mat', 'gang'], ['sleeve', 'classic'], ['face', '']]) if (isMine(P[k]) && !picture(P[k])) store.savePrefs({ [k]: v }); if (isMine(P.die) && !myDie(P.die)) store.savePrefs({ die: 'shadow' });
 if (hot?.ready) hot.ready(d => (d?.game && d.v === 2 ? app.resume(d.game) : route())); else if (hot?.data?.game && hot.data.v === 2) app.resume(hot.data.game); else route();

@@ -1,7 +1,9 @@
 // A playmat and a card back for each deck, and your usual ones for the rest.
 import test from 'node:test'; import assert from 'node:assert/strict';
-import * as store from '../public/js/store.js';
-import { dress, dressed, lookOf, chosen } from '../public/js/pics.js';
+import { register } from 'node:module';
+// In a browser the shared files sit next to the page's own.
+register('data:text/javascript,' + encodeURIComponent("export const resolve = (s, c, next) => next(s.startsWith('../shared/') ? new URL('../../shared/' + s.slice(10), c.parentURL).href : s, c)"));
+const store = await import('../public/js/store.js'), { dress, dressed, lookOf, chosen, keepDie, drop, solid, wire, mine, myDie, pack, unpack, outfit } = await import('../public/js/pics.js');
 
 test('a deck keeps its own playmat, and the others keep the usual one', async () => {
   store.savePrefs({ mat: 'gang', sleeve: 'classic' }); const a = await store.saveDeck({ id: 'a', name: 'Dragons', cards: [] }), b = await store.saveDeck({ id: 'b', name: 'Elves', cards: [] }); await dress(a, 'mat', 'wildhunt');
@@ -15,3 +17,13 @@ test('an official deck can have one too, without a copy of the deck', async () =
 });
 test('a picture that is gone from this device gives way to the usual one', () => { assert.equal(lookOf({ id: 'x', mat: 'my-gone' }, 'mat'), 'gang'); assert.deepEqual(lookOf({ id: 'x', mat: { url: 'https://x/y.jpg' } }, 'mat'), { url: 'https://x/y.jpg' }); assert.equal(lookOf(null, 'mat'), 'gang'); });
 test('a transfer brings the looks along, and keeps the ones chosen here', async () => { const j = await store.exportAll(); assert.equal(j.prefs.looks['of-1'].sleeve, '#1c3f73'); await store.importAll({ v: 1, decks: [], prefs: { looks: { 'of-1': { sleeve: 'gang' }, 'of-2': { mat: 'dragonslayer' } } } }); assert.equal(store.prefs.looks['of-1'].sleeve, '#1c3f73'); assert.equal(store.prefs.looks['of-2'].mat, 'dragonslayer'); });
+const PNG = 'data:image/png;base64,iVBORw0KGgo=', die = o => ({ name: 'Star', d: { p: 'smooth', a: '#1a1a55', b: '#c9a0ff', n: '#ffffff', t: '#e8c766', f: 'gloss', s: 'old', o: 2, m: 'n', k: 0, url: '' }, big: null, sides: {}, sheet: '', thumb: PNG, ...o });
+test('a die of your own is kept, changed in place, and thrown away', async () => {
+  const id = await keepDie(die()); assert.ok(id.startsWith('my-')); assert.equal(solid(id), 'own:smooth.1a1a55.c9a0ff.ffffff.e8c766.gloss.old.2'); await keepDie({ ...myDie(id), name: 'Comet' }); assert.deepEqual(mine('die').map(x => x.name), ['Comet']);
+  store.savePrefs({ die: id }); assert.equal((await outfit(false)).die, solid(id)); await drop('die', id); assert.equal(store.prefs.die, 'shadow'); assert.equal(solid(id), 'shadow'); assert.equal(await wire('die', id, true), 'shadow'); assert.equal(await wire('die', 'vault', true), 'vault');
+});
+test('its pictures go to the table with it, and it still goes when they can’t', async () => {
+  const id = await keepDie(die({ d: { ...die().d, m: 'b', k: 1 << 19 }, big: PNG, sides: { 20: PNG }, sheet: PNG })); assert.equal(await wire('die', id, false), `own:smooth.1a1a55.c9a0ff.ffffff.e8c766.gloss.old.2.b80000.${PNG}`);
+  const real = globalThis.fetch; globalThis.fetch = async () => { throw new Error('offline'); }; try { const w = await wire('die', id, true); assert.ok(w.failed); assert.equal(w.plain, 'own:smooth.1a1a55.c9a0ff.ffffff.e8c766.gloss.old.2'); } finally { globalThis.fetch = real; }
+  const box = pack([id]); assert.equal(box.die.length, 1); await drop('die', id); await unpack({ die: [...box.die, die({ id: 'my-x', d: { p: 'evil' } }), die({ id: 'my-y', thumb: 'javascript:1' }), die({ id: 'z' }), null, 7] }); assert.deepEqual(mine('die').map(x => x.id), [id]); await unpack(box); assert.equal(mine('die').length, 1, 'never twice');
+});
