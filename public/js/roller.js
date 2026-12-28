@@ -89,6 +89,8 @@ export class Roller {
     this.el.addEventListener('pointerdown', e => { if (e.target.closest('button') || !this.up) return; if (T.grab(e)) { e.preventDefault(); try { this.el.setPointerCapture(e.pointerId); } catch { /* the pointer has gone already */ } this.el.classList.add('held'); } }); this.el.addEventListener('pointermove', e => T.drag(e)); for (const k of ['pointerup', 'pointercancel']) this.el.addEventListener(k, e => { this.el?.classList.remove('held'); T.drop(e); });
     T.onweak = () => { this.hint?.classList.remove('nudge'); this.hint?.offsetWidth; this.hint?.classList.add('nudge'); }; T.onthrow = (d, v) => this.thrown(d, v); this.key = e => { if (e.target.matches?.('input,textarea,button') || !T.mine || ![' ', 'Enter'].includes(e.key)) return; e.preventDefault(); e.stopImmediatePropagation(); this.auto(); }; addEventListener('keydown', this.key, true); g.net.gate?.(true); await T.load(); return T;
   }
+  // Before it comes down, everything on it is handed to the graphics chip, so it falls without a hitch.
+  primed(T) { this.s.ready.keep('tray' + T.dice.map(d => d.mesh.material.type).sort().at(-1), T.g); return this.s.ready.prep(T.g); }
   // The tray comes down onto the table.
   async drop(T) { T.g.visible = true; this.g.board.back = null; this.g.pads(true); this.el.classList.add('on'); if (this.s.calm) return; const y = T.y; T.g.position.y = y + 16; audio.sfx('tray'); await this.s.anim(.42, x => { T.g.position.y = y + 16 * (1 - x); }, easeIn); this.s.slam(.7); this.g.fx.burst(V(0, .3, 0), { color: '#b99a78', n: 40, speed: 9, flat: true, dur: 1, grav: 0, size: .7, hdr: .28, r: 6 }); this.s.anim(.26, (_, x) => { T.g.position.y = y + Math.sin(x * Math.PI) * .28; }); }
   async end(now) {
@@ -121,7 +123,7 @@ export class Roller {
   async start(v) {
     const g = this.g, id = v.first.id, loading = (this.solo = false, this.set('first')), my = this.el; const T = await loading; if (this.el !== my) return; const ids = [v.me, ...v.order.filter(i => i !== v.me)].filter(i => v.players[i]); this.of = new Map(); this.k = v.first.k;
     for (const pid of ids) { const p = this.v.players[pid], d = await T.add({ pid, die: p.die, a: this.seatAngle(pid) }); if (this.el !== my || !d) return; d.mesh.visible = false; this.of.set(pid, d); this.tag(d, pid === v.me ? 'You' : p.name, p.color).classList.add('hid'); await new Promise(r => setTimeout(r, 16)); }
-    await g.vs; if (this.el !== my) return; if (this.v.first?.id !== id) return this.end(); this.title('Roll for the first turn', 'Everyone throws. The highest number starts.'); say('rollfirst', .2); await this.drop(T); if (this.el !== my) return; for (const d of this.of.values()) { d.mesh.visible = true; this.labs.get(d).classList.remove('hid'); d.pos.y += 5; }
+    await this.primed(T); await g.vs; if (this.el !== my) return; if (this.v.first?.id !== id) return this.end(); this.title('Roll for the first turn', 'Everyone throws. The highest number starts.'); say('rollfirst', .2); await this.drop(T); if (this.el !== my) return; for (const d of this.of.values()) { d.mesh.visible = true; this.labs.get(d).classList.remove('hid'); d.pos.y += 5; }
     this.release = (d, x) => { const n = this.v.first?.mine; d.sent = this.k; g.act({ a: 'throw', v: x }); T.cast(d, x, n).then(() => this.park(d)); }; this.up = true; this.dealt = null; g.act({ a: 'tray' }); this.follow(this.v);
   }
   follow(v) {
@@ -144,13 +146,13 @@ export class Roller {
   }
   async next() {
     const job = this.jobs.shift(); if (!job) return; const g = this.g, v = this.v, me = v.me, my = {}, e0 = job[0], list = job.flatMap(e => e.r.map((n, i) => ({ pid: e.pid, n, v: e.v[i] || toss(), by: e.by, i }))).slice(0, 6), who = [...new Set(list.map(x => x.pid))], names = who.length > 2 ? 'Everyone rolls' : who.map(i => (i === me ? 'You' : v.players[i].name)).join(' and ') + (who.length > 1 || who[0] === me ? ' roll' : ' rolls'); this.run = my; this.solo = list.length === 1;
-    const T = await this.set('card'); for (const x of list) { x.d = await T.add({ pid: x.pid, die: v.players[x.pid]?.die, a: this.seatAngle(x.pid) }); if (!x.d) return; x.d.mesh.visible = false; if (who.length > 1) this.tag(x.d, x.pid === me ? 'You' : v.players[x.pid].name, v.players[x.pid].color); } if (this.run !== my || this.mode !== 'card') return;
+    const T = await this.set('card'); for (const x of list) { x.d = await T.add({ pid: x.pid, die: v.players[x.pid]?.die, a: this.seatAngle(x.pid) }); if (!x.d) return; x.d.mesh.visible = false; if (who.length > 1) this.tag(x.d, x.pid === me ? 'You' : v.players[x.pid].name, v.players[x.pid].color); } await this.primed(T); if (this.run !== my || this.mode !== 'card') return;
     this.title(e0.by || `${names} a d20`, e0.by ? `${names} a d20.` : ''); await this.drop(T); if (this.tray !== T) return; for (const x of list) x.d.mesh.visible = true; this.up = true; const hand = byHand() && !e0.fun && !this.s.calm && list.find(x => x.pid === me), all = []; list.filter(x => x !== hand).forEach((x, i) => { all.push(this.s.wait(.15 + i * .22).then(() => T.cast(x.d, x.v, x.n))); });
     if (hand) all.push(new Promise(ok => { this.release = (d, t) => T.cast(d, t, hand.n).then(ok); this.ready(hand.d); setTimeout(() => { if (this.tray === T && hand.d.state === 'hand') this.auto(); }, 25000); })); await Promise.all(all); await this.s.wait(small() ? 1.5 : 1.3); if (this.tray === T) this.end();
   }
   // Throwing your own die, just because. The number comes back from the table while it's in the air.
   async mineNow() {
-    if (this.busy) return; this.solo = true; const g = this.g, v = this.v, T = await this.set('card'), d = await T.add({ pid: v.me, die: v.players[v.me].die, a: 0 }); if (!d || this.tray !== T) return; d.mesh.visible = false; this.title('Roll a d20'); await this.drop(T); if (this.tray !== T) return; d.mesh.visible = true; this.up = true;
+    if (this.busy) return; this.solo = true; const g = this.g, v = this.v, T = await this.set('card'), d = await T.add({ pid: v.me, die: v.players[v.me].die, a: 0 }); await this.primed(T); if (!d || this.tray !== T) return; d.mesh.visible = false; this.title('Roll a d20'); await this.drop(T); if (this.tray !== T) return; d.mesh.visible = true; this.up = true;
     await new Promise(ok => { this.release = (x, t) => { this.own = d; const p = T.cast(d, t); g.act({ a: 'roll', sides: 20, v: t }); p.then(ok); setTimeout(() => { if (!d.n) { this.own = null; ok(); } }, 6000); }; this.ready(d, btn('Never mind', 'close', () => ok(), 'sm quiet')); }); await this.s.wait(d.n ? 1.4 : 0); if (this.tray === T) this.end();
   }
   later(f) { (this.after ||= []).push(f); }

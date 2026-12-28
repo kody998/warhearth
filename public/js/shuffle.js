@@ -19,6 +19,8 @@ let base; function strips() {
 }
 // Which place each card falls into when the halves meet: mostly one from each side, now and then two or three together.
 export function weave(K, half, rnd = Math.random) { const F = []; let r = 0, l = half, f = 0, right = rnd() < .5; while (r < half || l < K) { for (let n = 1 + (rnd() < .28) + (rnd() < .08); n > 0; n--) if (right ? r < half : l < K) F[right ? r++ : l++] = f++; right = !right; } return F; }
+// What the cards look like while they're shuffled, for getting it ready early.
+export const mixLook = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: VS, fragmentShader: FS });
 const pace = () => (prefs.pace === 'fast' ? 1.35 : 1);
 
 // Shuffles one player's library in the middle of their mat. high: during the game, floating clear of whatever they have in play.

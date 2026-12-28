@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { prefs, savePrefs } from './store.js';
 import { sfx } from './audio.js';
 import { soften } from './light.js';
+import { Ready } from './ready.js';
 const NOISE = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+7.1;a*=.5;}return s;}`;
 export { NOISE };
 // One pixel that isn't a number would spread through the glow and wipe out the whole picture. iPhones make them where other chips don't, so they are caught by their bits.
@@ -19,14 +20,15 @@ const worn = m => { if (MOOD[m.name]) m.color.set(MOOD[m.name]); if (m.metalness
 // The table and hall were lit and photographed in Blender from exactly these outlines: blender/vault.py.
 const RAIL = [[0, 0], [17.35, 0], [17.62, .02], [17.7, .09], [17.92, .09], [18.02, .3], [18.2, .46], [18.45, .5], [18.6, .58], [18.9, .63], [19.1, .63], [19.4, .58], [19.55, .5], [19.8, .44], [20.05, .2], [20.12, -.3], [19.8, -1.2]], EYE = 9, HALL = [-26, 38], FLOOR = -9.6, HALF = 20.6;
 const basic = 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+let fine = 1, settled = false; // how sharp the picture is on this device, found out while you play
 export class Stage {
   constructor(host, plain) {
     this.host = host; this.plain = !!plain; this.q = plain ? 'low' : prefs.quality || (matchMedia('(pointer:coarse)').matches ? 'medium' : 'high'); this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.plain || !!prefs.noGlow, powerPreference: 'high-performance' }); r.outputColorSpace = THREE.SRGBColorSpace; host.append(r.domElement); r.domElement.className = 'gl';
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#0b0709'); this.camera = new THREE.PerspectiveCamera(38, 1, .5, 700); this.scene.add(this.camera);
-    this.reach = 17.3; this.ticks = new Set(); this.t = 0; this.shake = 0; this.kick = 0; this.stop = 0; this.pad = { top: 0, bottom: 0 }; this.padNow = { top: 0, bottom: 0 }; this.thrift = matchMedia('(pointer:coarse)').matches; this.rig = { az: 0, pol: .72, d: 30, x: 0, z: 6, fov: 46 }; this.goal = { ...this.rig }; this.moved = true; this.time = { value: 0 }; this.flameC = { value: new THREE.Color('#93490f') }; this.flameP = { value: 1 };
+    this.reach = 17.3; this.ready = new Ready(this); this.ticks = new Set(); this.t = 0; this.shake = 0; this.kick = 0; this.stop = 0; this.pad = { top: 0, bottom: 0 }; this.padNow = { top: 0, bottom: 0 }; this.thrift = matchMedia('(pointer:coarse)').matches; this.rig = { az: 0, pol: .72, d: 30, x: 0, z: 6, fov: 46 }; this.goal = { ...this.rig }; this.moved = true; this.time = { value: 0 }; this.flameC = { value: new THREE.Color('#93490f') }; this.flameP = { value: 1 };
     this.hemi = new THREE.HemisphereLight('#e8d6c4', '#2a1a20', 1.5); this.scene.add(this.hemi); const s = this.sun = new THREE.DirectionalLight('#ffd3a0', 2.4); s.position.set(-14, 40, 18); this.scene.add(s); const cool = this.cool = new THREE.DirectionalLight('#8f78ff', .9); cool.position.set(26, 14, -22); this.scene.add(cool);
-    this.room(); this.buildComposer(); this.resize(); this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host); this.on = true; this.last = performance.now(); this.slow = 0; r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gone(); }); r.domElement.addEventListener('webglcontextrestored', () => { clearTimeout(this.wait4); this.lost = false; this.buildComposer(); if (this.hallU.map.value) this.reflect(this.hallU.map.value.image); this.resize(); this.moved = true; this.seen = 0; this.onback?.(); });
+    this.room(); this.buildComposer(); this.resize(); this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(host); this.on = true; this.last = performance.now(); this.slow = this.nf = this.sf = 0; r.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gone(); }); r.domElement.addEventListener('webglcontextrestored', () => { clearTimeout(this.wait4); this.lost = false; this.buildComposer(); if (this.hallU.map.value) this.reflect(this.hallU.map.value.image); this.resize(); this.moved = true; this.seen = 0; this.onback?.(); });
     this.loop = now => { if (!this.on) return; this.raf = requestAnimationFrame(this.loop); this.frame(now); }; this.raf = requestAnimationFrame(this.loop);
   }
   async load(progress) {
@@ -77,9 +79,15 @@ c*=1.+.035*sin(uT*7.)*sin(uT*4.3);${NIGHT}${OUT}` }), -2); this.table.visible = 
   seatGlow(a, w, color, on = 1) { const u = this.look0; u.uW.value = w; u.uC.value.set(color).lerp(new THREE.Color('#ffe2ae'), .25); u.uA.value = a; this.anim(.9, x => { u.uOn.value = on * x; }); }
   // A wave of light runs through the brass from wherever something landed.
   pulse(x, z, power = 1) { const h = this.look0.uHit.value; h.set(x, z, 0, power); const id = this.pid = Math.random(); this.anim(1, k => { if (this.pid !== id) return; h.z = k * 24; h.w = power * (1 - k); }); }
-  buildComposer() { this.composer?.dispose(); this.composer = null; if (this.q === 'low' || this.plain || prefs.noGlow) return; const c = this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.q === 'high' ? 4 : 2 })); c.addPass(new RenderPass(this.scene, this.camera)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .45, 1.1); const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('void main()', `${FINE}void main()`).replace('texture2D( tDiffuse, vUv )', 'vec4(fine(tDiffuse,vUv),1.)'); c.addPass(this.bloom); c.addPass(last()); }
+  buildComposer() { this.composer?.dispose(); this.composer = null; queueMicrotask(() => this.ready.again()); if (this.q === 'low' || this.plain || prefs.noGlow) return; const c = this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.q === 'high' ? 4 : 2 })); c.addPass(new RenderPass(this.scene, this.camera)); this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .3, .45, 1.1); const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('void main()', `${FINE}void main()`).replace('texture2D( tDiffuse, vUv )', 'vec4(fine(tDiffuse,vUv),1.)'); c.addPass(this.bloom); c.addPass(last()); }
+  // A phone that falls behind while things move gets a slightly coarser picture straight away, in steps you hardly see. If that
+  // doesn't make it faster (one that's saving its battery runs at half speed whatever you do), it gets its sharp picture back.
+  pace(dt) {
+    const d = this.drew; this.drew = true; if (!d || settled || dt > .09 || ++this.nf < 1) return; this.sf += dt; if (this.nf < 45) return; const a = this.sf / this.nf, step = f => { fine = f; this.resize(); }; this.sf = 0; this.nf = -6; const t = this.tried; this.tried = null;
+    if (t && a > t.a * .9) { settled = true; step(t.f); } else if (a > .0208 && fine > .65) { this.tried = { a, f: fine }; step(fine * .82); }
+  }
   setQuality(q) { this.q = q; this.plain = false; this.buildComposer(); this.resize(); }
-  resize() { const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, cap = { high: 2, medium: 1.6, low: 1.15 }[this.q], pr = this.pr = Math.min(devicePixelRatio || 1, cap); this.w = w; this.h = h; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); if (this.composer) { this.composer.setPixelRatio(pr); this.composer.setSize(w, h); this.bloom.resolution.set(w * pr / 2, h * pr / 2); } this.camera.aspect = w / h; this.project(); this.onresize?.(); if (this.raf) this.draw(); }
+  resize() { const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, cap = { high: 2, medium: 1.6, low: 1.15 }[this.q], pr = this.pr = Math.min(devicePixelRatio || 1, cap) * fine; this.w = w; this.h = h; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); if (this.composer) { this.composer.setPixelRatio(pr); this.composer.setSize(w, h); this.bloom.resolution.set(w * pr / 2, h * pr / 2); } this.camera.aspect = w / h; this.project(); this.onresize?.(); if (this.raf) this.draw(); }
   // A phone may take the graphics away, to save memory or while you're in another app. It usually gives them back; if it doesn't, the table is built again.
   gone() { this.lost = true; clearTimeout(this.wait4); const again = () => { if (!this.lost || !this.on) return; if (document.visibilityState !== 'visible') { this.wait4 = setTimeout(again, 1000); return; } this.onlost?.(); }; this.wait4 = setTimeout(again, 2500); }
   // Is there really a picture? Looks at one line of it now and then. A blank one twice running means this device can't manage the glow, so it goes.
@@ -105,6 +113,8 @@ c*=1.+.035*sin(uT*7.)*sin(uT*4.3);${NIGHT}${OUT}` }), -2); this.table.visible = 
   slam(power = 1) { if (this.calm) return; this.stop = Math.max(this.stop, Math.min(.12, .03 + power * .055)); this.kick = Math.max(this.kick, Math.min(.05, .012 + power * .024)); this.moved = true; }
   wait(s) { return this.anim(s, () => {}); }
   frame(now) {
+    if (this.hold) { this.last = now; return; } // something covers the whole table
+    this.ready.frame();
     const dt = Math.min(.1, (now - this.last) / 1000); this.last = now; if (this.stop > 0) this.stop -= dt; else this.t += Math.min(dt, .05); this.time.value = this.t;
     const r = this.rig, g = this.goal, k = 1 - Math.exp(-dt * 5.2); let m = 0; for (const a in g) { const d = g[a] - r[a]; if (!Number.isFinite(d)) { if (Number.isFinite(g[a])) r[a] = g[a]; else g[a] = r[a]; m++; continue; } m += Math.abs(d); r[a] += d * k; } if (m > .0004 || this.shake > .001 || Math.abs(this.kick) > .0004) this.moved = true;
     const P = this.pad, N = this.padNow, pd = Math.abs(P.top - N.top) + Math.abs(P.bottom - N.bottom); if (pd > .3) { N.top += (P.top - N.top) * k; N.bottom += (P.bottom - N.bottom) * k; } if (pd > .3 || Math.abs(this.camera.fov - r.fov) > .01) this.project();
@@ -112,8 +122,8 @@ c*=1.+.035*sin(uT*7.)*sin(uT*4.3);${NIGHT}${OUT}` }), -2); this.table.visible = 
     const was = this.moved; this.moved = false;
     this.shake *= Math.exp(-dt * 6.5); this.kick *= Math.exp(-dt * 8); for (const t of [...this.ticks]) t.f(this.t); this.onframe?.(dt, was); if (m > .0004 || this.shake > .001 || Math.abs(this.kick) > .0004) this.moved = true;
     // On a phone a still table is drawn half as often, which keeps it cool and saves battery.
-    if (this.thrift && !was && !this.moved && !this.ticks.size && (this.skip = !this.skip)) return; this.draw(); if (this.table.visible && !this.lost && document.visibilityState === 'visible' && (this.peek = (this.peek ?? .6) - dt) < 0) { this.peek = this.blank || !(this.seen > 3) ? .7 : 6; this.check(); }
-    if (!prefs.quality && document.visibilityState === 'visible') { this.slow = dt > .045 ? this.slow + 1 : Math.max(0, this.slow - 2); if (this.slow > 90 && this.q !== 'low') { this.slow = 0; this.setQuality(this.q === 'high' ? 'medium' : 'low'); } }
+    if (this.thrift && !was && !this.moved && !this.ticks.size && (this.skip = !this.skip)) { this.drew = false; return; } this.draw(); if (this.table.visible && !this.lost && document.visibilityState === 'visible' && (this.peek = (this.peek ?? .6) - dt) < 0 && (!(this.seen > 3) || this.blank || this.peek < -20 || !(was || this.ticks.size))) { this.peek = this.blank || !(this.seen > 3) ? .7 : 6; this.check(); }
+    if (!prefs.quality && document.visibilityState === 'visible') { this.pace(dt); this.slow = dt > .045 ? this.slow + 1 : Math.max(0, this.slow - 2); if (this.slow > 90 && this.q !== 'low') { this.slow = 0; this.setQuality(this.q === 'high' ? 'medium' : 'low'); } }
   }
   screen(v) { const p = v.clone().project(this.camera); return { x: (p.x + 1) * this.w / 2, y: (1 - p.y) * this.h / 2, ok: p.z < 1 }; }
   dispose() { this.on = false; clearTimeout(this.wait4); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.composer?.dispose(); this.renderer.dispose(); this.renderer.domElement.remove(); }

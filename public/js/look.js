@@ -7,6 +7,8 @@ import { mine, picture, keep, drop, wire, isMine, ready, dressed, dress, lookOf 
 import { crop, open } from './crop.js';
 import { dieSheet, dieUrl } from './roller.js';
 import * as audio from './audio.js';
+// New sleeves: the deck is sleeved in front of you, on the mat it's played on.
+const sleeved = (d, was, v) => (JSON.stringify(was) === JSON.stringify(v) ? null : import('./sleeve.js').then(m => m.sleeving({ v, was, mat: lookOf(d, 'mat'), def: d?.cards?.find(c => c.commander)?.def, deck: d?.name })).catch(() => { /* it's only a show */ }));
 const phone = () => matchMedia('(pointer:coarse)').matches, latest = {};
 // Puts something on: remembers it, and shows it to the table you're sitting at.
 export async function wear(app, kind, v) {
@@ -28,16 +30,16 @@ const picker = async (app, kind, cur, set, top, o) => (kind === 'mat' ? matSheet
 const whose = (kind, own, usual, ...say) => [...say, own && btn(kind === 'die' ? 'My usual die' : `Back to my usual ${WHAT[kind]}`, 'undo', usual, 'quiet small')].filter(Boolean);
 // Choosing one for the deck in front of you, or for all of them. `after` redraws whatever shows it.
 export function pickLook(app, kind, after, o) {
-  const d = now(app), again = () => pickLook(app, kind, after, o); if (!d) return picker(app, kind, P[kind], async v => { const sent = wear(app, kind, v); after?.(); await sent; after?.(); }, '', { again, ...o });
-  let only = !!dressed(d, kind) || !!P.perDeck; const top = h('div.whose'), draw = () => top.replaceChildren(...whose(kind, dressed(d, kind), async () => { s.then(x => x.close()); const kept = dress(d, kind, null), sent = show(app, kind, P[kind]); after?.(); await kept; await sent; after?.(); }, h('div.seg', [[true, 'Just this deck'], [false, 'All my decks']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(only === k), onclick: () => { only = k; savePrefs({ perDeck: k }); draw(); } }, h('span', l)))), h('p.dim', only ? (kind === 'die' ? 'You roll it whenever you play this deck.' : `This ${WHAT[kind]} goes on the table whenever you play ${d.name || 'this deck'}.`) : `Decks with a ${WHAT[kind]} of their own keep it.`))); draw();
+  const d = now(app), again = () => pickLook(app, kind, after, o); if (!d) return picker(app, kind, P[kind], async (v, gone) => { if (kind === 'sleeve' && !gone) sleeved(null, P.sleeve, v); const sent = wear(app, kind, v); after?.(); await sent; after?.(); }, '', { again, ...o });
+  let only = !!dressed(d, kind) || !!P.perDeck; const top = h('div.whose'), draw = () => top.replaceChildren(...whose(kind, dressed(d, kind), async () => { s.then(x => x.close()); if (kind === 'sleeve') sleeved(d, lookOf(d, kind), P.sleeve); const kept = dress(d, kind, null), sent = show(app, kind, P[kind]); after?.(); await kept; await sent; after?.(); }, h('div.seg', [[true, 'Just this deck'], [false, 'All my decks']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(only === k), onclick: () => { only = k; savePrefs({ perDeck: k }); draw(); } }, h('span', l)))), h('p.dim', only ? (kind === 'die' ? 'You roll it whenever you play this deck.' : `This ${WHAT[kind]} goes on the table whenever you play ${d.name || 'this deck'}.`) : `Decks with a ${WHAT[kind]} of their own keep it.`))); draw();
   // A picture that was thrown out makes way for the usual one.
-  const set = async (v, gone) => { const own = dressed(d, kind) || d[kind] || P.looks?.[d.id]?.[kind], kept = only && !gone ? dress(d, kind, v) : own ? dress(d, kind, null) : null, sent = gone ? show(app, kind, P[kind]) : only ? show(app, kind, v) : wear(app, kind, v); draw(); after?.(); await kept; await sent; after?.(); };
+  const set = async (v, gone) => { if (kind === 'sleeve' && !gone) sleeved(d, lookOf(d, kind), v); const own = dressed(d, kind) || d[kind] || P.looks?.[d.id]?.[kind], kept = only && !gone ? dress(d, kind, v) : own ? dress(d, kind, null) : null, sent = gone ? show(app, kind, P[kind]) : only ? show(app, kind, v) : wear(app, kind, v); draw(); after?.(); await kept; await sent; after?.(); };
   const s = picker(app, kind, lookOf(d, kind), set, top, { again, ...o }); return s;
 }
 // The same from the deck builder, where it's always about that one deck.
 export function deckLook(app, d, kind, save, after) {
-  const top = h('div.whose'), put = async v => { const kept = d.starter ? dress(d, kind, v) : (v ? d[kind] = v : delete d[kind], save()); draw(); after?.(v); await kept; }, draw = () => top.replaceChildren(...whose(kind, dressed(d, kind), () => { s.then(x => x.close()); put(null); }, h('p.dim', `For ${d.name}. ${USE[kind]} whenever you play this deck.`))); draw();
-  const s = picker(app, kind, lookOf(d, kind), (v, gone) => put(gone ? null : v), top, { again: () => deckLook(app, d, kind, save, after) }); return s;
+  const top = h('div.whose'), put = async (v, gone) => { if (kind === 'sleeve' && !gone) sleeved(d, lookOf(d, kind), v || P.sleeve); const kept = d.starter ? dress(d, kind, v) : (v ? d[kind] = v : delete d[kind], save()); draw(); after?.(v); await kept; }, draw = () => top.replaceChildren(...whose(kind, dressed(d, kind), () => { s.then(x => x.close()); put(null); }, h('p.dim', `For ${d.name}. ${USE[kind]} whenever you play this deck.`))); draw();
+  const s = picker(app, kind, lookOf(d, kind), (v, gone) => put(gone ? null : v, gone), top, { again: () => deckLook(app, d, kind, save, after) }); return s;
 }
 const USUAL = { mat: 'gang', sleeve: 'classic', face: '' }, SAY = { mat: ['Your own picture', 'Your playmat'], sleeve: ['Your own picture', 'Your card back'], face: ['Your own photo', 'Your photo'] };
 // The part every picker shares: bring a picture in, fit it, keep it. `set` gets its name.
