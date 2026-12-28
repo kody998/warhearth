@@ -5,9 +5,9 @@ import { OFFLINE, api } from './api.js';
 import { L } from './league.js';
 import { decks as mine } from './store.js';
 import { gem, grade, ready } from './power.js';
-import { TIERS, WIDE, STEP, rankOf, scoreReal, scoreNpc, nth } from '../shared/ranks.js';
+import { TIERS, badgeUrl, WIDE, STEP, rankOf, scoreReal, scoreNpc, nth } from '../shared/ranks.js';
 import { BRACKETS, bandOf, room } from '../shared/power.js';
-const url = id => `assets/ranks/${id}.webp`, sign = n => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0'), pic = (src, cls) => h('img', { src, alt: '', class: cls, draggable: false }), part = (t, sub, ...k) => h('section.xp', h('h3', t), sub && h('p.xs', sub), ...k);
+const url = badgeUrl, sign = n => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0'), pic = (src, cls) => h('img', { src, alt: '', class: cls, draggable: false }), part = (t, sub, ...k) => h('section.xp', h('h3', t), sub && h('p.xs', sub), ...k);
 const pick = (label, l, now, f) => h('div.xpick', { role: 'group', 'aria-label': label }, l.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === now), disabled: k === null, onclick: () => f(k) }, t)));
 
 // ---- the climb, and what one game does from the stair you tap

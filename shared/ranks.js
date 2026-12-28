@@ -2,8 +2,10 @@
 // Points only ever come from finished games. There are two separate ladders: 'real' (games with at least two people) and 'npc' (you against computer players).
 export const TIERS = [
   { id: 'apprentice', name: 'Apprentice', color: '#aab3c0' }, { id: 'conjurer', name: 'Conjurer', color: '#4fdc93' }, { id: 'sorcerer', name: 'Sorcerer', color: '#5fe3f5' }, { id: 'warlock', name: 'Warlock', color: '#ff7681' },
-  { id: 'archmage', name: 'Archmage', color: '#83abff' }, { id: 'umbramancer', name: 'Umbramancer', color: '#ffa860' }, { id: 'shadow', name: 'Shadow Wizard', color: '#c496ff' },
+  { id: 'necromancer', name: 'Necromancer', color: '#b5e84a' }, { id: 'archmage', name: 'Archmage', color: '#83abff' }, { id: 'shadow', name: 'Shadow Wizard', color: '#c496ff' },
 ];
+// Each rank's badge. The number goes up when a badge is drawn anew, so nobody keeps seeing the old one.
+const DRAWN = { archmage: 2 }; export const badgeUrl = id => `assets/ranks/${id}${DRAWN[id] || ''}.webp`;
 export const STEP = 100, WIDE = STEP * 3, TOP = WIDE * (TIERS.length - 1), BOARDS = { real: 'Real players', npc: 'Computer' };
 const ROMAN = ['III', 'II', 'I'];
 // Where a number of points stands: its tier, its step (III, then II, then I) and how far through that step.

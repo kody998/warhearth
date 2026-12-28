@@ -53,3 +53,7 @@ test('with storage of its own the server keeps the file, and a damaged one falls
   assert.ok(!(await readFile(join(d3, 'league.json'), 'utf8')).includes(keys[5])); await writeFile(join(d3, 'league.json'), '{"play'); await L.initLeague(d3); assert.equal(L.home(g).asks.length, 1); await rm(d3, { recursive: true, force: true });
 });
 test('someone can take themselves out of the rankings for good', () => { L.forget(g); assert.equal(L.home(g).me, null); assert.equal(L.home(f).sent.length, 0); assert.equal(L.find('gus', f).length, 0); assert.throws(() => L.profile(g, f), /any more/); });
+test('the ranks go from apprentice to Shadow Wizard, with Archmage right below the top, and each has its badge', async () => {
+  assert.deepEqual(R.TIERS.map(t => t.name), ['Apprentice', 'Conjurer', 'Sorcerer', 'Warlock', 'Necromancer', 'Archmage', 'Shadow Wizard']); assert.equal(R.rankOf(1200).title, 'Necromancer III'); assert.equal(R.rankOf(1799).title, 'Archmage I');
+  for (const t of R.TIERS) assert.ok((await readFile(new URL('../public/' + R.badgeUrl(t.id), import.meta.url))).length > 5000, t.id);
+});
