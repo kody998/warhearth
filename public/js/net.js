@@ -5,11 +5,12 @@ import { botMove, botName } from '../shared/bot.js';
 import { prefs, savePrefs } from './store.js';
 import { dwell, hurry, paceOf, whose, stops, LINGER, mixing } from '../shared/pace.js';
 import { tell, letters } from '../shared/tell.js';
+import { fold, foldEvents, unfold, thaw } from '../shared/pile.js';
 const BEAT = 240000; // free hosts put a quiet server to sleep after 15 minutes, which would end the game
 export class Emitter {
   constructor() { this.defs = {}; this.view = null; this.fn = {}; this.said = {}; this.veiled = new Set(); } on(k, f) { this.fn[k] = f; return this; } emit(k, ...a) { this.fn[k]?.(...a); }
   // Every new state comes with the words for what changed. Returns them.
-  take(m) { Object.assign(this.defs, m.defs); for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = m.view; let lines = []; if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } this.emit('state', m.view, ev, lines); return lines; }
+  take(m) { Object.assign(this.defs, m.defs); for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = m.view; thaw(old, ev); let lines = []; if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } this.emit('state', m.view, ev, lines); return lines; }
   // Swaps someone's own pictures for the game's, on this screen only.
   cover(v, id) { const p = v.players[id]; if (p && !p.real) v.players[id] = { ...p, face: '', mat: p.mat?.url ? { id: 'gang' } : p.mat, sleeve: /^pic:/.test(p.sleeve) ? 'classic' : p.sleeve, real: { face: p.face, mat: p.mat, sleeve: p.sleeve } }; }
   veil(id, on) { const v = this.view, p = v?.players[id]; on ? this.veiled.add(id) : this.veiled.delete(id); if (!p) return; if (on) this.cover(v, id); else if (p.real) { const { real, ...q } = p; v.players[id] = { ...q, ...real }; } this.emit('state', v, [], []); }
@@ -39,9 +40,9 @@ export class Online extends Emitter {
   step(rush) {
     // Dice are out: everything else waits. News about the roll itself still comes through.
     if (this.gated) { clearTimeout(this.timing); this.timing = null; const q = this.line || []; while (q.length && this.view?.first) this.take(q.shift()); for (let i = q.findIndex(m => m.events.some(e => e.e === 'roll' && e.fun && e.pid === m.view.me)); i >= 0; i--) this.take(q.shift()); return; }
-    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, theirs = m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = Math.max(dwell(m.events, pace, letters(lines)), theirs && !rush && Math.max(mixing(m.events, pace, me, old?.turn.n), this.linger?.(m.events, m.view) || 0) || 0), n = q.length;
+    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, burst = old?.cards[old.stack.at(-1)]?.n > 1, /* a pile of the same trigger, resolving one after another */ theirs = !burst && m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = Math.max(dwell(m.events, pace, letters(lines)), theirs && !rush && Math.max(mixing(m.events, pace, me, old?.turn.n), this.linger?.(m.events, m.view) || 0) || 0), n = q.length, wait = burst ? Math.min(long, 140) : long;
     if (!long || rush || document.hidden) return n ? this.step(rush) : undefined; if (pace === 'step' && lines.some(l => !l.small && l.who !== me)) { this.hold = true; if (n && q.every(x => !x.events.length)) return this.step(); this.emit('queue'); return; }
-    this.timing = setTimeout(() => this.step(), Math.min(long, pace === 'step' ? 700 : 1e4) * hurry(pace, n));
+    this.timing = setTimeout(() => this.step(), Math.min(wait, pace === 'step' ? 700 : 1e4) * hurry(pace, n));
   }
   next() { if (this.view?.hold) return this.act({ a: 'next' }); if (this.hold) this.step(); }
   // Straight to the present.
@@ -54,14 +55,14 @@ export class Online extends Emitter {
 }
 export class Local extends Emitter {
   constructor(profile, saved) { super(); this.pid = 'me'; this.hist = []; this.mem = {}; this.s = saved || createState('SOLO'); if (!saved) { addPlayer(this.s, 'me', profile); act(this.s, 'me', { ...profile, a: 'profile' }); } this.due = 0; this.timer = setInterval(() => this.bots(), 200); this.n = this.s.order.length - 1; }
-  push(events = []) { const { view: v, need } = view(this.s, 'me'), defs = {}; v.hold = this.wait; for (const d of need) if (this.s.defs[d]) defs[d] = this.s.defs[d]; return this.take({ view: structuredClone(v), defs, events }); }
+  push(events = []) { const { view: v, need } = view(this.s, 'me'), defs = {}, was = this.piles, now = this.piles = fold(v, this.s.defs); now.view.hold = this.wait; for (const d of need) if (this.s.defs[d]) defs[d] = this.s.defs[d]; return this.take({ view: structuredClone(now.view), defs, events: was ? foldEvents(events, was, now) : events }); }
   // Between its opponents' moves the game leaves time to see what they did, or waits for Next.
   rest(events, old, lines) { const v = this.view, p = this.pace, mine = events.every(e => !LINGER[e.e] || whose(e, v, old) === 'me'); this.due = performance.now() + Math.max(mine ? 900 : p === 'fast' ? 1100 : 1500, dwell(events, mine ? 'fast' : p, letters(lines)), mixing(events, p, 'me', old?.turn.n), !mine && this.linger?.(events, v) || 0); }
   next() { this.wait = false; this.due = performance.now() + 250; this.push(); } skip() { this.next(); }
   act(a) {
     if (a.a === 'next') return this.next(); this.wait = false; if (a.a === 'start') a = { a: 'start', roll: true };
     if (a.a === 'addBot') { const id = 'b' + ++this.n, r = addPlayer(this.s, id, { name: botName(Object.values(this.s.players).map(p => p.name), a.name), bot: true }); if (r.error) return this.emit('error', r.error); act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; return this.push(); }
-    const r = act(this.s, 'me', a, this.hist); if (r.error) return this.emit('error', r.error, false, r.soft && a); if (a.a === 'start') this.hist.length = 0; this.after(r.events); const old = this.view; this.rest(r.events, old, this.push(r.events));
+    const r = act(this.s, 'me', unfold(a, this.piles), this.hist); if (r.error) return this.emit('error', r.error, false, r.soft && a); if (a.a === 'start') this.hist.length = 0; this.after(r.events); const old = this.view; this.rest(r.events, old, this.push(r.events));
   }
   after(ev) { for (const e of [...ev]) if (e.e === 'danger' && this.s.players[e.pid].bot && !this.s.players[e.pid].out) ev.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
   bots() { if (this.s.status !== 'playing' || this.paused || document.hidden) return; if (this.s.first) { const ev = rolling(this.s); if (ev) { this.due = performance.now() + 1500; this.after(ev); this.push(ev); } return; } if (this.gated || this.wait || performance.now() < this.due) return; for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events); const old = this.view; this.wait = this.pace === 'step' && stops(r.events, this.s); this.rest(r.events, old, this.push(r.events)); return; } }

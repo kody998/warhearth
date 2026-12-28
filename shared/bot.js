@@ -14,7 +14,7 @@ export function botMove(s, id, mem) {
   if (!p.keep) return { a: 'keep', bottom: [] };
   if (p.peek) { const lands = p.zones.battlefield.filter(i => /Land/.test(T(s.cards[i]))).length, bad = p.peek.iids.filter(i => /Land/.test(T(s.cards[i])) === lands > 5); return p.peek.mode === 'search' ? { a: 'peekDone' } : { a: 'peekDone', top: p.peek.iids.filter(i => !bad.includes(i)), bottom: p.peek.mode === 'surveil' ? [] : bad, grave: p.peek.mode === 'surveil' ? bad : [] }; }
   if (p.todo?.length) return finish(p.todo[0]);
-  if (s.stack.length) { const c = s.cards[s.stack.at(-1)]; return c.cast.by === id && !c.cast.holds.length ? { a: 'resolve', iid: c.iid, auto: true } : null; }
+  if (s.stack.length) { const c = s.cards[s.stack.at(-1)]; return c.cast.by === id && !c.cast.holds.length ? { a: 'resolve', iid: c.iid, auto: true, all: true } : null; }
   if (s.combat.length && choosing(s).includes(id)) return guard();
   if (s.turn.active !== id || s.turn.n === 0 || s.turn.ending) return null;
   if (mem.turn !== s.turn.n) Object.assign(mem, { turn: s.turn.n, land: false, fought: false, used: new Set() });

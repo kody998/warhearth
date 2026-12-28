@@ -84,10 +84,11 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - Hold a card on the table to read it. Drag to move around and pinch to zoom.
 - Tap a computer player before the game to rename it and choose its deck: any official one, any of yours, or **Surprise me** for a different official deck every game. Names and decks are remembered on your device.
 - Empty seats can be filled with computer opponents. The menu sets their speed: **Step by step** waits for you to press **Next** after each thing they do, then **Slow**, **Normal** and **Fast**. In a game with the rules on, each person has their own speed. Otherwise the host's counts for the table.
+- **Hundreds of tokens** sit in one pile with a counter, such as ×250. Attack, block, tap or sacrifice as many of them as you like. A hundred identical triggers wait as one and can resolve together. A table without enforced rules holds up to 3,000 tokens.
 - The table says what happens as it happens: who proliferates, which creature got counters, tokens, poison, extra turns, countered spells and more. An announcer calls out the main ones. Both can be turned off in the menu.
 - **What happened so far** in the menu lists everything by turn, with the cards. After a busy round, **What did I miss?** offers the same thing.
 - A card you've opened lists its Magic words. Tap one to see what it means.
-- Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them.
+- Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them. **Each deck can have its own playmat and card back**: choose **Just this deck** when you pick one, or open the deck and use **More**.
 - **Your own pictures** work for playmats, card sleeves and your player photo. Tap your name on the first screen, or **Your look** in the game menu, then crop the picture by dragging and zooming. Everyone at the table sees them. Tap a player to hide theirs on your screen.
 - The menu has separate volume for music and effects, and can play your own music instead.
 

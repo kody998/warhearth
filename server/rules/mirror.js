@@ -11,7 +11,8 @@ export class Mirror {
     for (const [k, p] of Object.entries(m.newObjects)) { const x = { $key: +k }; for (const f in p) if (p[f] !== null) x[f] = p[f]; this.o.set(+k, x); }
     let loose = m.full || Object.keys(m.newObjects).length > 0;
     for (const [k, p] of Object.entries(m.deltas)) { const x = this.o.get(+k); if (!x) continue; for (const f in p) { if (p[f] === null || typeof p[f] === 'object') loose = true; if (p[f] === null) delete x[f]; else x[f] = p[f]; } }
-    if (loose) this.prune(); this.visible = new Set(m.visible); this.mine = m.localPlayers;
+    // With thousands of cards on the table that takes a while, so then it's done now and again.
+    this.loose ||= loose; if (this.loose && (m.full || this.o.size < 900 || performance.now() - (this.pruned || 0) > 1500)) { this.prune(); this.loose = false; this.pruned = performance.now(); } this.visible = new Set(m.visible); this.mine = m.localPlayers;
   }
   // Nothing says when an object is gone, so whatever the game no longer points at is dropped.
   prune() {

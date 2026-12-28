@@ -5,7 +5,7 @@ import { Online, Local } from './net.js';
 import { Game } from './hud.js';
 import { RuledGame } from './ruled.js';
 import { MATS, freshMat } from './art.js';
-import { outfit, isMine, picture, ready } from './pics.js';
+import { outfit, chosen, isMine, picture, ready } from './pics.js';
 import { decksView, collectionView } from './decks.js';
 import { builderView } from './builder.js';
 import { home, bar, backdrop, friends } from './menu.js';
@@ -66,7 +66,7 @@ const app = {
   },
   resume(s) { const net = new Local({}, s); this.connect(net); },
   connect(net) {
-    clearTable(); backdrop(); this.net = net; this.tick++; if (net.online) net.voice = new Voice(net); document.body.className = 'v-lobby'; root.replaceChildren(h('div.busy.full', h('div.ember'), h('p', 'Finding your seat…'))); let gone = null;
+    clearTable(); backdrop(); this.net = net; this.wearing = this.shown = null; if (!net.lesson) chosen().then(d => { if (this.net === net) this.wearing ||= d; }); this.tick++; if (net.online) net.voice = new Voice(net); document.body.className = 'v-lobby'; root.replaceChildren(h('div.busy.full', h('div.ember'), h('p', 'Finding your seat…'))); let gone = null;
     net.on('error', (m, fatal, soft) => { if (this.game && soft && !fatal) return this.game.refused(m, soft); if (this.game && !fatal) audio.sfx('deny'); toast(m, true); if (fatal) this.leave(); }).on('note', (m, kind) => { if (m) toast(m, kind === 'bad'); else if (kind === 'no' && performance.now() - (this.noAt || 0) > 900) { this.noAt = performance.now(); this.game ? this.game.refused(this.game.ask?.text ? `The game is waiting for something else: ${this.game.ask.text}` : 'That can’t be done right now.') : toast('You can’t do that.'); } }).on('link', ok => { gone?.remove(); gone = null; if (ok) net.voice?.hello(); if (!ok) { gone = h('div.offline', { role: 'status' }, 'Connection lost. Reconnecting…'); document.body.append(gone); } }).on('queue', () => this.game?.queue()).on('state', (v, ev, lines) => { if (v.status === 'lobby') { audio.mood('menu'); if (this.lob && ev?.length === 0 && this.seated && v.order.length > this.seated) audio.sfx('join'); this.seated = v.order.length; if (this.game) { this.game.destroy(); this.game = null; this.lob = null; if (v.host === v.me) cast.again(net); } this.lobby(v); } else { if (!this.game) { document.querySelectorAll('.sheetwrap').forEach(s => s.remove()); document.body.className = 'v-game'; this.lob = null; this.game = new (v.rules ? RuledGame : Game)(root, net, { onleave: () => this.leave() }); } this.game.update(v, ev, lines); } }); if (net.view) net.emit('state', net.view, []); else net.push?.();
   },
   leave() { this.net?.voice?.close(); this.net?.leave(); this.net = null; this.game?.destroy(); this.game = null; this.lob = null; document.querySelector('.offline')?.remove(); history.replaceState(null, '', location.pathname); audio.mood('menu'); this.go('home'); setTimeout(() => lg.hello(), 600); },

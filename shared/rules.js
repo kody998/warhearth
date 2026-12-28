@@ -66,9 +66,12 @@ export function fits(s, src, what, c) {
 
 // ---- always-on effects ------------------------------------------------------
 // Power, toughness and keywords that other cards give this one.
+// The few cards whose text changes others, found once for each move. Every creature asks about them, and there may be thousands.
+const lords = new WeakMap(); export const recount = s => lords.delete(s.cards);
+const sources = s => { let l = lords.get(s.cards); if (!l) lords.set(s.cards, l = Object.values(s.cards).filter(q => s.defs[q.def]?.faces?.some(f => read(f).stat.length))); return l; };
 export function boosts(s, c) {
   const out = { p: 0, t: 0, kw: new Set() }; if (c.zone !== 'battlefield' || !/Creature/.test(typ(s, c)) && !c.down) return out;
-  for (const q of Object.values(s.cards)) { if (q.zone !== 'battlefield' || q.hidden || q.down || q.phased) continue; const st = read(face(s, q)).stat; if (!st.length) continue; for (const x of st) { if (x.other && q.iid === c.iid) continue; const hit = /^equipped|^enchanted/i.test(x.who) ? q.att === c.iid : x.who === '~' ? q.iid === c.iid && !!x.p : fits(s, q, x.who, c); if (hit) { out.p += x.p; out.t += x.t; x.kw.forEach(k => out.kw.add(k)); } } }
+  for (const q of sources(s)) { if (s.cards[q.iid] !== q || q.zone !== 'battlefield' || q.hidden || q.down || q.phased) continue; const st = read(face(s, q)).stat; if (!st.length) continue; for (const x of st) { if (x.other && q.iid === c.iid) continue; const hit = /^equipped|^enchanted/i.test(x.who) ? q.att === c.iid : x.who === '~' ? q.iid === c.iid && !!x.p : fits(s, q, x.who, c); if (hit) { out.p += x.p; out.t += x.t; x.kw.forEach(k => out.kw.add(k)); } } }
   return out;
 }
 export function has(s, c, k) { if (c.down) return false; k = k.toLowerCase(); if (c.kw) return c.kw.some(x => x.toLowerCase() === k); return !!(s.defs[c.def]?.kw?.some(x => x.toLowerCase() === k) || c.counters?.[k] || (c.zone === 'battlefield' && boosts(s, c).kw.has(k))); }
@@ -90,7 +93,7 @@ export function triggers(s, news) {
     if (left && w.k !== 'die' && w.k !== 'leave') continue; if (w.mine && n.c.ctrl !== src.ctrl || w.foe && n.c.ctrl === src.ctrl || w.alone && !n.alone) continue; if (!fits(s, src, w.what, n.c)) continue; push(src, t, n); break;
   } };
   for (const c of field) for (const t of read(face(s, c)).trig) if (!t.when[0].self) check(c, t, false); for (const c of gone) for (const t of read(face(s, c)).trig) check(c, t, true); for (const n of news) if (n.k === 'cast') for (const t of read(face(s, n.c)).trig) if (t.when[0].self) push(n.c, t, n);
-  return got.sort((a, b) => rank(a.by) - rank(b.by)).slice(0, 40);
+  return got.sort((a, b) => rank(a.by) - rank(b.by)).slice(0, 1000);
 }
 export const tell = (s, c, t) => t.replace(/^~/, cap(cardName(s, c))).replace(/~/g, cardName(s, c));
 

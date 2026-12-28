@@ -5,14 +5,21 @@ import { mkdir, writeFile, rm, access } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { totalmem } from 'node:os';
+import { totalmem, setPriority } from 'node:os';
 import WebSocket from 'ws';
 
 const OPEN = ['java.util', 'java.lang', 'java.lang.reflect', 'java.text', 'java.math', 'java.util.concurrent', 'java.net', 'java.nio', 'jdk.internal.misc', 'sun.nio.ch'].flatMap(p => ['--add-opens', `java.base/${p}=ALL-UNNAMED`]);
 // The memory this program may use, in MB: the container's limit where there is one, or else the whole computer's.
 export const MEMORY = Math.min(totalmem(), process.constrainedMemory?.() || Infinity) / 2 ** 20;
+// How many games with full rules fit beside each other.
+export const TABLES = Number(process.env.RULES_TABLES) || Math.min(8, Math.max(1, Math.floor((MEMORY - 600) / 900)));
 // How much of it one game's engine gets. A six-player game fits in a small free host's 512 MB, with a leaner Java.
-export const heapFor = players => Number(process.env.RULES_MEMORY) || Math.round(Math.max(260, Math.min(players > 4 ? 800 : 650, MEMORY - 450)));
+// While other tables stand empty, a game gets some of what they'd need too, since thousands of tokens take room. What's promised to the rest is never touched.
+const awake = new Set(), JAVA = 250, MOST = 1500;
+export function heapFor(players) {
+  const fixed = Number(process.env.RULES_MEMORY); if (fixed) return fixed; const base = Math.max(260, Math.min(players > 4 ? 800 : 650, MEMORY - 450)); let used = 0; for (const e of awake) used += e.memory + JAVA;
+  return Math.round(Math.max(base, Math.min(MOST, MEMORY - 600 - used - 900 * Math.max(0, TABLES - awake.size - 1) - JAVA)));
+}
 const LEAN = ['-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=48m', '-XX:MaxMetaspaceSize=140m'];
 const freePort = () => new Promise((ok, no) => { const s = createServer().once('error', no).listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const run = (file, args) => new Promise(ok => execFile(file, args, { timeout: 15000 }, (e, out, err) => ok(e ? null : out + err)));
@@ -37,6 +44,8 @@ export class Engine {
   async start(timeout = 120000) {
     for (let go = 1; ; go++) try { return await this.launch(timeout); } catch (e) { const p = this.proc; if (go === 3 || this.stopped || !this.taken()) { this.stop(); throw e; } this.proc = null; this.dead = false; this.tail = []; if (p && p.exitCode === null && p.signalCode === null) await new Promise(ok => { p.once('exit', ok); p.kill('SIGKILL'); }); }
   }
+  // The game had more on the table than its memory could hold.
+  get burst() { return this.tail.some(l => /OutOfMemoryError|GC overhead/.test(l)); }
   taken() { return this.tail.some(l => /Address already in use|BindException/.test(l)); }
   async launch(timeout) {
     const prefs = join(this.dir, { darwin: 'Library/Application Support/Forge', win32: 'Forge' }[process.platform] || '.forge', 'preferences'); this.port = await this.pick();
@@ -44,10 +53,13 @@ export class Engine {
     await writeFile(join(prefs, 'forge.preferences'), PREFS);
     await writeFile(join(prefs, 'server.preferences'), `WEB_JOIN_TOKEN=${this.token}\nUPnP=NEVER\nWEB_OPEN_BROWSER=false\nWEB_QUIT_WHEN_EMPTY=false\n`);
     const opts = { 'java.awt.headless': true, 'file.encoding': 'UTF-8', 'io.netty.tryReflectionSetAccessible': true, 'forge.web.port': this.port, 'forge.web.noBrowser': true, 'forge.web.noConsole': true, 'forge.web.keepOpen': true, 'user.home': this.dir };
-    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', ...(this.memory < 400 ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
+    // A game that outgrows its memory stops at once, instead of grinding on and slowing the others.
+    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', ...(this.memory < 400 ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
+    // If the machine ever runs short, one game's engine goes before the server that runs them all, and the server always gets its turn first.
+    awake.add(this); if (p.pid) { try { setPriority(p.pid, 5); } catch { /* not allowed here */ } if (process.platform === 'linux') writeFile(`/proc/${p.pid}/oom_score_adj`, '700').catch(() => {}); }
     const hear = b => { for (const l of String(b).split('\n')) if (l.trim()) { this.tail.push(l); if (this.tail.length > 400) this.tail.shift(); this.log(l); } };
     this.proc.stdout.on('data', hear); this.proc.stderr.on('data', hear);
-    p.on('error', e => { if (this.proc !== p) return; this.dead = true; hear(e.message); }); p.on('exit', code => { if (this.proc !== p) return; this.dead = true; rm(this.dir, { recursive: true, force: true }).catch(() => {}); this.onExit?.(code); });
+    p.on('error', e => { if (this.proc !== p) return; this.dead = true; awake.delete(this); hear(e.message); }); p.on('exit', code => { if (this.proc !== p) return; this.dead = true; awake.delete(this); rm(this.dir, { recursive: true, force: true }).catch(() => {}); this.onExit?.(code); });
     for (const end = Date.now() + timeout; Date.now() < end; await new Promise(r => setTimeout(r, 250))) {
       if (this.taken()) throw new Error('The rules engine’s port was taken.'); if (this.dead) throw new Error('The rules engine stopped while starting. ' + this.tail.slice(-3).join(' '));
       const r = await fetch(`http://127.0.0.1:${this.port}/text?token=${this.token}`, { signal: AbortSignal.timeout(2000) }).catch(() => null); if (r?.ok) { await r.arrayBuffer(); return this; }

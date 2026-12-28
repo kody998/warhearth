@@ -4,7 +4,7 @@
 // Every change goes through act(state, playerId, action). It mutates state and returns
 // { events, error }. Events are what clients animate; view() is what each client may see.
 
-import { whyNot, triggers, effects, boosts, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
+import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
 import { paceOf } from './pace.js';
 import { DICE, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
 
@@ -13,7 +13,7 @@ export const PHASES = ['Untap', 'Upkeep', 'Draw', 'Main 1', 'Combat', 'Main 2', 
 export const ZONES = ['library', 'hand', 'graveyard', 'exile', 'command', 'battlefield', 'stack'];
 const PRIVATE = new Set(['library', 'hand']);
 const LISTS = ['library', 'hand', 'graveyard', 'exile', 'command', 'battlefield'];
-const UNDO_DEPTH = 25;
+const UNDO_DEPTH = 25, MOST = 3000; // how many moves can be taken back, and how many tokens a table holds
 const COLORS = ['#8f63cf', '#2f9c88', '#d3a03f', '#c5434f', '#cf7238', '#86a83f'];
 
 const rnd = () => {
@@ -37,7 +37,10 @@ export function createState(code) {
   };
 }
 
+let since = Infinity; // the last line before the move being made now
 export function log(s, text, pid = null, kind = 'sys') {
+  // The same thing over and over within one move is one line with a count.
+  const last = s.log.at(-1); if (last && last.i > since && last.pid === pid && last.kind === kind && (last.one ?? last.text) === text) { last.one = text; last.x = (last.x || 1) + 1; last.i = ++s.logN; last.text = `${text} (${last.x}×)`; return; }
   s.log.push({ i: ++s.logN, t: Date.now(), pid, kind, text });
   if (s.log.length > 250) s.log.splice(0, s.log.length - 250);
 }
@@ -232,7 +235,9 @@ const spellText = t => String(t || '').replace(/\([^)]*\)/g, '').split('\n').map
 function carryOut(s, p, o, ev) {
   const def = s.defs[o.def], src = s.cards[o.src], text = countX(s, p.id, src, o.does, o.xv), self = src?.zone === 'battlefield' ? src.iid : null, acts = effects(text, def, s.defs, self);
   if (acts) { for (const a of acts) { const x = { ...a, src: o.src }; if (x.n === 0 || x.d === 0) continue; if (x.iids === 'creatures') x.iids = p.zones.battlefield.filter(i => /Creature/.test(typeOf(s, s.cards[i]))); if (x.iids && !x.iids.filter(Boolean).length) continue; A[x.a](s, p, x, ev); } return; }
-  if (!p.out) (p.todo ||= []).push({ id: uid(6), src: self, def: o.def, face: o.face || 0, name: o.name, text: tell(s, src || { def: o.def, face: o.face }, text) });
+  // A hundred of the same reminder is one reminder that says how many.
+  const say = !p.out && tell(s, src || { def: o.def, face: o.face }, text), twin = say && p.todo?.find(t => t.text === say && t.def === o.def && t.src === self && !t.cost && !t.legend); if (twin) { twin.n = (twin.n || 1) + 1; return; }
+  if (!p.out) (p.todo ||= []).push({ id: uid(6), src: self, def: o.def, face: o.face || 0, name: o.name, text: say });
 }
 function untapAll(s, p, ev) {
   const ids = p.zones.battlefield.filter(i => s.cards[i].tapped);
@@ -249,9 +254,9 @@ function nextTurn(s, ev) {
 // A card covers about .165 of a mat's width and .32 of its depth.
 const slotRow = type => (/Creature/.test(type) ? 0.17 : /Land/.test(type) ? 0.815 : 0.5);
 // Finds an open spot in the row this kind of card belongs to.
-export function autoSpot(s, pid, type, def) {
+export function autoSpot(s, pid, type, def, lot) {
   const y = slotRow(type), list = s.players[pid].zones.battlefield.map(i => s.cards[i]).filter(c => !c.att);
-  if (/Basic Land|Token/.test(type)) {
+  if (/Basic Land|Token/.test(type) && !lot) {
     const same = list.filter(c => c.def === def); const last = same[same.length - 1];
     if (last && same.length % 5) return { x: clamp(last.x + 0.022, 0.05, 0.8), y: clamp(last.y + 0.01, 0.06, 0.94) };
   }
@@ -356,13 +361,14 @@ const A = {
     ev.push({ e: 'mill', pid: t.id, iids, to: a.to === 'exile' ? 'exile' : 'graveyard' }); log(s, `mills ${iids.length} from ${t === p ? 'their own' : t.name + '’s'} library`, p.id);
   },
   move(s, p, a, ev) {
-    const how = VERB[a.how] ? a.how : 'move', groups = {};
-    for (const iid of [...new Set(a.iids || [])].slice(0, 300)) {
+    const how = VERB[a.how] ? a.how : 'move', groups = {}; let at = 0;
+    for (const iid of [...new Set(a.iids || [])].slice(0, MOST)) {
       const c = s.cards[iid]; if (!c || !ZONES.includes(a.to) || !mayTouch(s, p, c)) continue;
       const nm = PRIVATE.has(c.zone) && PRIVATE.has(a.to) ? null : a.down ? 'a face-down card' : nameOf(s, c);
       const was = c.zone, f = c.zone, snap = { x: c.x, y: c.y, ctrl: c.ctrl, zone: c.zone, owner: c.owner };
       const type = typeOf(s, c); let o = { ...a };
       if (a.to === 'battlefield' && a.x == null) Object.assign(o, autoSpot(s, c.zone === 'battlefield' ? (a.ctrl || c.ctrl) : (a.ctrl || (how === 'reanimate' ? p.id : c.owner)), type, c.def));
+      if (a.to === 'battlefield' && a.x != null && a.iids.length > 1) { const k = at++ % 6; o.x = Number(a.x) + k * .022; o.y = Number(a.y) + k * .01; }
       if (a.to === 'battlefield' && f !== 'battlefield' && !a.ctrl && how === 'reanimate') o.ctrl = p.id;
       const wasDown = c.down; if (how === 'sacrifice' && f === 'battlefield' || how === 'discard' && f === 'hand') news.push({ k: how === 'discard' ? 'discard' : 'sac', pid: p.id, c: { ...c } });
       const r = moveTo(s, c, a.to, o); if (a.mix && a.to === 'library') { shuffleLib(s, s.players[c.owner]); ev.push({ e: 'shuffle', pid: c.owner }); }
@@ -392,7 +398,9 @@ const A = {
   resolve(s, p, a, ev) {
     const c = s.cards[a.iid]; if (!c || c.zone !== 'stack') return;
     if (a.auto && c.cast.holds.length) return; if (s.settings.guide !== false && s.stack.at(-1) !== c.iid && !a.force) return 'The newest thing on the stack resolves first.';
-    if (c.ability) { s.stack.splice(s.stack.indexOf(c.iid), 1); delete s.cards[c.iid]; ev.push({ e: 'done', iid: c.iid, src: c.src, pid: c.cast.by, ok: true }); carryOut(s, s.players[c.cast.by], { ...c, xv: c.cast.xv }, ev); return; }
+    if (c.ability) { s.stack.splice(s.stack.indexOf(c.iid), 1); delete s.cards[c.iid]; ev.push({ e: 'done', iid: c.iid, src: c.src, pid: c.cast.by, ok: true }); carryOut(s, s.players[c.cast.by], { ...c, xv: c.cast.xv }, ev);
+      // The same trigger many times over: all of them go at once, unless someone wants to respond.
+      const t = a.all && s.cards[s.stack.at(-1)]; if (t?.ability && t.def === c.def && t.text === c.text && t.src === c.src && t.cast.by === c.cast.by && !t.cast.holds.length && !s.players[t.cast.by].peek) A.resolve(s, p, { ...a, iid: t.iid }, ev); return; }
     const xv = c.cast.xv;
     const t = typeOf(s, c), by = c.cast.by, perm = c.down || !/Instant|Sorcery/.test(t);
     if (perm) {
@@ -447,18 +455,19 @@ const A = {
   },
   token(s, p, a, ev) {
     let def = s.defs[a.defId]; if (!def && a.def) { def = { ...cleanDef(a.def), token: true }; s.defs[def.id] = def; } if (!def) return 'That token isn’t available.';
-    const n = int(a.n, 1, 50, 1), iids = [];
+    const room = MOST - Object.values(s.cards).filter(c => c.token).length, n = Math.min(room, int(a.n, 1, 1000, 1)), iids = []; if (room < 1) return `The table is full. It holds ${MOST.toLocaleString('en-US')} tokens at most.`; let spot = null;
     for (let i = 0; i < n; i++) {
       const c = { iid: uid(), def: def.id, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); s.cards[c.iid] = c;
-      const at = a.x != null && !i ? a : autoSpot(s, p.id, 'Token ' + def.faces[0].type, def.id);
+      const at = a.x != null && !i ? a : i && n > 6 ? { x: spot.x + i % 6 * .022, y: spot.y + i % 6 * .01 } : autoSpot(s, p.id, 'Token ' + def.faces[0].type, def.id, n > 6); spot ||= at;
       Object.assign(c, { x: clamp(at.x, 0.03, 0.97), y: clamp(at.y, 0.05, 0.95), z: ++s.z, tapped: !!a.tapped, sick: true }); p.zones.battlefield.push(c.iid); iids.push(c.iid); news.push({ k: 'enter', pid: p.id, c });
     }
-    ev.push({ e: 'token', iids, pid: p.id, src: a.src }); log(s, `creates ${n > 1 ? n + '× ' : ''}${def.name}${n > 1 ? '' : ' token'}`, p.id);
+    recount(s); ev.push({ e: 'token', iids, pid: p.id, src: a.src }); log(s, `creates ${n > 1 ? n.toLocaleString('en-US') + '× ' : ''}${def.name}${n > 1 ? '' : ' token'}`, p.id);
   },
   copy(s, p, a, ev) {
     const src = s.cards[a.iid]; if (!src || !visible(s, p.id, src) || !['battlefield', 'stack', 'graveyard', 'exile'].includes(src.zone)) return;
-    const c = { iid: uid(), def: src.def, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); c.face = src.face; s.cards[c.iid] = c;
-    Object.assign(c, autoSpot(s, p.id, typeOf(s, c), c.def), { z: ++s.z, sick: /Creature/.test(typeOf(s, c)) }); p.zones.battlefield.push(c.iid); news.push({ k: 'enter', pid: p.id, c }); ev.push({ e: 'token', iids: [c.iid], pid: p.id, src: src.iid }); log(s, `copies ${nameOf(s, src)}`, p.id);
+    if (a.n > 1) { const room = MOST - Object.values(s.cards).filter(c => c.token).length, n = Math.min(room, int(a.n, 1, 1000, 1)), got = []; if (n < 1) return `The table is full. It holds ${MOST.toLocaleString('en-US')} tokens at most.`; let at; for (let i = 0; i < n; i++) { const e = []; A.copy(s, p, { iid: a.iid, at: at && n > 6 ? { x: at.x + i % 6 * .022, y: at.y + i % 6 * .01 } : null, lot: n > 6 }, e); got.push(e[0].iids[0]); at ||= s.cards[got[0]]; } ev.push({ e: 'token', iids: got, pid: p.id, src: src.iid }); return; }
+    const c = { iid: uid(), def: src.def, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); c.face = src.face; s.cards[c.iid] = c; recount(s);
+    Object.assign(c, a.at || autoSpot(s, p.id, typeOf(s, c), c.def, a.lot), { z: ++s.z, sick: /Creature/.test(typeOf(s, c)) }); p.zones.battlefield.push(c.iid); news.push({ k: 'enter', pid: p.id, c }); ev.push({ e: 'token', iids: [c.iid], pid: p.id, src: src.iid }); log(s, `copies ${nameOf(s, src)}`, p.id);
   },
   attach(s, p, a, ev) {
     const c = s.cards[a.iid], t = s.cards[a.to]; if (!c || c.zone !== 'battlefield' || !mayTouch(s, p, c)) return;
@@ -506,7 +515,7 @@ const A = {
     const iid = toStack(s, p.id, { src: c.iid, def: c.def, face: c.face, name: nm, text: tell(s, c, `${k.cost}: ${k.text}`), does: k.text, x: xv || undefined }); ev.push({ e: 'trigger', iid, src: c.iid, pid: p.id, active: true }); log(s, `uses ${nm}: ${tell(s, c, k.text)}`, p.id, 'cast');
     if (k.sac) { news.push({ k: 'sac', pid: p.id, c: { ...c } }); bury(s, c, ev, null, 'sacrifice'); } if (k.also) p.todo.push({ id: uid(6), src: k.sac ? null : c.iid, def: c.def, face: c.face, name: nm, cost: true, text: `Pay the rest of the cost: ${tell(s, c, k.cost)}` });
   },
-  did(s, p, a) { p.todo = (p.todo || []).filter(t => t.id !== a.id); },
+  did(s, p, a) { const t = p.todo?.find(t => t.id === a.id); if (t?.n > 1 && !a.all) { t.n--; t.id = uid(6); return; } p.todo = (p.todo || []).filter(t => t.id !== a.id); },
   nextTurn(s, p, a, ev) { if (s.turn.active !== p.id && !s.settings.openTable && s.host !== p.id) return 'It isn’t your turn.'; log(s, 'ends the turn', s.turn.active); const t = s.turn; if (s.settings.guide === false || t.phase === 6 || t.ending || t.active !== p.id && a.force) { if (t.phase === 6 && !t.ending && t.active === p.id) s.players[t.active].todo = []; return nextTurn(s, ev); } t.go = false; enter(s, 6, ev); t.ending = true; },
   attack(s, p, a, ev) {
     const list = []; if (s.turn.phase < 4) enter(s, 4, ev);
@@ -520,6 +529,7 @@ const A = {
     for (const [t, n] of Object.entries(by)) log(s, `attacks ${s.players[t]?.name || nameOf(s, s.cards[t])} with ${n.length > 3 ? n.length + ' creatures' : n.join(', ')}`, p.id, 'combat');
   },
   block(s, p, a, ev) {
+    if (a.iids?.length > 1) { const to = a.attackers?.length ? a.attackers : [a.attacker]; a.iids.slice(0, a.attackers?.length ? to.length : MOST).forEach((iid, i) => A.block(s, p, { iid, attacker: to[i % to.length] }, ev)); return; }
     const at = s.combat.find(x => x.iid === a.attacker), c = s.cards[a.iid]; if (!at || c?.zone !== 'battlefield' || c.ctrl !== p.id) return;
     s.combat.forEach(x => { x.blocks = x.blocks.filter(b => b !== a.iid); }); at.blocks.push(a.iid); news.push({ k: 'block', pid: p.id, c }); ev.push({ e: 'block', iid: a.iid, attacker: a.attacker }); log(s, `blocks ${nameOf(s, s.cards[a.attacker])} with ${nameOf(s, c)}`, p.id, 'combat');
   },
@@ -610,19 +620,19 @@ export function act(s, pid, a, hist) {
   const ev = [], p = s.players[pid];
   if (!p) return { events: ev, error: 'You are not at this table.' };
   if (a?.a === 'undo' || a?.a === 'redo') return rewind(s, pid, hist, a.a === 'redo');
-  const fn = Object.hasOwn(A, a?.a) && A[a.a]; if (!fn) return { events: ev, error: 'Unknown action.' };
+  recount(s); const fn = Object.hasOwn(A, a?.a) && A[a.a]; if (!fn) return { events: ev, error: 'Unknown action.' };
   if (s.status === 'lobby' ? !LOBBY.has(a.a) : (LOBBY.has(a.a) && !ANY_TIME.has(a.a) && !(a.a === 'setDeck' && s.status === 'ended'))) return { events: ev, error: s.status === 'lobby' ? 'The game hasn’t started.' : 'The game is already running.' };
   if (p.out && !ANY_TIME.has(a.a)) return { events: ev, error: 'You’re out of this game, but you can still watch and chat.' };
   if (s.status === 'playing' && s.first && !['tray', 'throw', 'concede'].includes(a.a) && !ANY_TIME.has(a.a)) return { events: ev, error: 'First, everyone rolls to see who starts.' };
   if (s.status === 'playing' && s.turn.n === 0 && !['mulligan', 'keep', 'concede', 'tray', 'throw'].includes(a.a) && !ANY_TIME.has(a.a)) return { events: ev, error: 'Waiting for everyone to keep a hand.' };
   news = []; if (s.settings.guide !== false && !a.force && s.turn.n) { const why = whyNot(s, pid, a); if (why) return { events: ev, error: why, soft: true, a }; }
-  const n0 = s.logN, was = a.a === 'resolve' && s.cards[a.iid];
+  const n0 = since = s.logN, was = a.a === 'resolve' && s.cards[a.iid];
   const track = hist && s.status === 'playing' && !NO_UNDO.has(a.a);
   const before = track ? snapshot(s) : null;
   const err = fn(s, p, a, ev);
   if (err) { news = []; return { events: [], error: err }; }
   if (s.status === 'playing') flow(s, ev); news = [];
-  if (track) { const l = s.log.find(x => x.i > n0 && x.pid === pid); hist.push({ pid, a: a.a, what: was ? `${was.name || nameOf(s, was)} resolving` : l?.text || WHAT[a.a] || a.a, snap: before }); if (hist.length > UNDO_DEPTH) hist.shift(); hist.fwd = []; }
+  if (track) { const l = s.log.find(x => x.i > n0 && x.pid === pid); hist.push({ pid, a: a.a, what: was ? `${was.name || nameOf(s, was)} resolving` : l?.text || WHAT[a.a] || a.a, snap: before }); const size = Object.keys(s.cards).length; while (hist.length > UNDO_DEPTH || hist.length > 3 && hist.length * size > 3e4) hist.shift(); hist.fwd = []; }
   if (hist) canBack(s, hist);
   return { events: ev };
 }
