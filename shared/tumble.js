@@ -37,7 +37,7 @@ export class World {
   level(b) { const n = turn(b.q, [0, 1, 0]); b.q = mul(between(n, [0, n[1] > 0 ? 1 : -1, 0]), b.q); b.q = mul(about([this.between(-1, 1), 0, this.between(-1, 1)], .02), b.q); b.L = [0, 0, 0]; }
   // Up in the air it goes, turning over and over.
   flip(b, k = 1) { if (b.st === 'held' || b.st === 'home') return; this.wake(b); this.stir(b); const a = this.rnd() * 6.283, w = this.between(21, 44) * (this.rnd() < .5 ? -1 : 1); b.st = 'free'; b.t = 0; b.flipped = b.thrown = true; b.u = [this.between(-.9, .9), this.between(19, 22) * k, this.between(-.9, .9)]; b.p[1] += .05; b.L = [Math.cos(a) * w * ID, this.between(-3, 3) * IA, Math.sin(a) * w * ID]; }
-  roll(b, dir = this.rnd() * 6.283, v = this.between(9, 14)) { if (b.st === 'held' || b.st === 'home') return; this.wake(b); this.stir(b); b.st = 'free'; b.t = b.slow = 0; b.thrown = true; b.u = [Math.cos(dir) * v, this.between(10, 13), Math.sin(dir) * v]; const w = cross([0, 1, 0], b.u); b.L = w.map(x => (x * 1.1 + this.between(-9, 9)) * IS); }
+  roll(b, dir = this.rnd() * 6.283, v = this.between(9, 14)) { if (b.st === 'held' || b.st === 'home' && b.gone) return; this.wake(b); this.stir(b); b.st = 'free'; b.t = b.slow = 0; b.thrown = true; b.u = [Math.cos(dir) * v, this.between(10, 13), Math.sin(dir) * v]; const w = cross([0, 1, 0], b.u); b.L = w.map(x => (x * 1.1 + this.between(-9, 9)) * IS); }
   // Hops through the air to a place, or back into the pile it came from.
   hop(b, to, gone) { this.wake(b); b.st = 'home'; b.t = 0; b.from = [...b.p]; b.to = to; b.gone = gone; b.time = Math.min(.75, .34 + Math.hypot(to[0] - b.p[0], to[2] - b.p[2]) * .03); b.slow = 0; b.end = null; if (b.kind === 'die') { b.q0 = b.q; const q = mul(about(AXIS, 10.7 * b.time), b.q); b.end = between(turn(q, NORMALS[faceUp(q)]), [0, 1, 0]); } } // a die comes down flat on whichever side that turn brings up
   spot(r = R, near = null, me = null) { // somewhere free to lie down
@@ -102,7 +102,7 @@ export class World {
     if (low < 0) b.p[1] -= low * .4; if (touch) { const k = 1 - DT * 1.1; w = w.map(x => x * k); b.u[0] *= 1 - DT * .7; b.u[2] *= 1 - DT * .7; }
     if (b.slope && touch) { b.u[0] += b.slope[0] * 30 * DT; b.u[2] += b.slope[1] * 30 * DT; } else if (touch && dot(w, w) < 60 && dot(b.u, b.u) < 22) { const n = turn(b.q, NORMALS[faceUp(b.q)]); w = w.map(x => x * (1 - DT * 3)); add(w, cross(n, [0, 1, 0]), 120 * DT); }
     // Caught where it can't lie, in a gap that's too narrow or half on a dish: out it hops, before it has rattled there for long.
-    if (dot(b.u, b.u) < 9 && b.p[1] < S * 1.5) { b.slow = (b.slow || 0) + DT; if (b.slow > .9 && this.tired(b, 0)) return; }
+    if (dot(b.u, b.u) < 9) { b.slow = (b.slow || 0) + DT; if (b.slow > .9 && this.tired(b, 0)) return; }
     b.L = w.map(x => x * IS); this.sides(b, S * .9, .5); if (b.up ? this.tired(b) : b.t > 8 && this.tired(b, 0)) return;
     b.still = !b.up && touch >= 2 && dot(b.u, b.u) < .12 && dot(w, w) < .5 ? (b.still || 0) + 1 : 0; if (b.still < 16) return; const f = faceUp(b.q), n = turn(b.q, NORMALS[f]); if (n[1] < .99) return; b.q = mul(between(n, [0, 1, 0]), b.q); b.p[1] = S * INNER; b.u = [0, 0, 0]; b.L = [0, 0, 0]; b.asleep = true; b.over = b.slow = 0; if (b.thrown) { b.thrown = false; this.on('rolled', b, NUMBERS[f]); }
   }

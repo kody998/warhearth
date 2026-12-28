@@ -35,3 +35,7 @@ test('a die never rattles about for long in a gap it does not fit in', () => {
   const w = new World(seed(9)); w.room = [-4.4, 4.4, -8, 8]; w.blocks = [{ x0: -4.12, x1: 4.12, z0: -4, z1: 4.9, h: .5 }, { x: -3, z: -6.16, r: 1.79, h: .35 }, { x: 2.9, z: -6.1, r: 1.5, h: .9 }, { x: -3.2, z: 6, r: .9, h: .22 }]; const d = w.add({ kind: 'die', p: [1, 2, 6] }); let worst = 0, late = 0, got = 0; w.on = k => { if (k === 'rolled') got++; };
   for (let i = 0; i < 200; i++) { w.roll(d); let n = 0; while (w.step(1 / 60) && n < 1800) n++; worst = Math.max(worst, n / 60); if (n > 360) late++; } assert.ok(worst < 10, `one took ${worst} s`); assert.ok(late <= 4, `${late} took over 6 s`); assert.ok(got >= 200, 'every throw says what it rolled');
 });
+
+test('a die tapped while it hops out of a gap is thrown again', () => {
+  const w = new World(seed(4)), d = w.add({ kind: 'die', p: [0, 1, 0] }); run(w); let got = 0; w.on = k => { if (k === 'rolled') got++; }; w.hop(d, [2, .5, 1]); for (let i = 0; i < 10; i++) w.step(1 / 60); assert.equal(d.st, 'home'); w.roll(d); assert.equal(d.st, 'free'); run(w); assert.equal(got, 1); assert.ok(d.asleep);
+});
