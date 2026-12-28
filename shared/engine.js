@@ -4,6 +4,7 @@
 // Every change goes through act(state, playerId, action). It mutates state and returns
 // { events, error }. Events are what clients animate; view() is what each client may see.
 
+import { grade, brief } from './power.js';
 import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
 import { paceOf } from './pace.js';
 import { cleanDie, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
@@ -84,7 +85,7 @@ function cleanFace(f = {}) {
 export function cleanDef(d = {}) {
   const faces = (Array.isArray(d.faces) && d.faces.length ? d.faces : [d]).slice(0, 2).map(cleanFace);
   return {
-    id: S(d.id, 60) || uid(), name: S(d.name, 200) || faces[0].name, faces, cmc: Number(d.cmc) || 0, layout: S(d.layout, 30),
+    id: S(d.id, 60) || uid(), oid: S(d.oid, 40), name: S(d.name, 200) || faces[0].name, faces, cmc: Number(d.cmc) || 0, layout: S(d.layout, 30),
     ci: (Array.isArray(d.ci) ? d.ci : []).filter(c => 'WUBRG'.includes(c)).slice(0, 5),
     colors: (Array.isArray(d.colors) ? d.colors : []).filter(c => 'WUBRG'.includes(c)).slice(0, 5),
     kw: (Array.isArray(d.kw) ? d.kw : []).slice(0, 24).map(k => str(k, 40)),
@@ -659,7 +660,7 @@ export function view(s, pid) {
   const players = {};
   for (const id of s.order) {
     const { deck, zones, peek, ...p } = s.players[id];
-    players[id] = { ...p, deck: deck && { name: deck.name, size: deck.size, commanders: deck.cards.filter(c => c.commander).map(c => ({ name: c.def.name, img: c.def.faces[0].img, small: c.def.faces[0].small, ci: c.def.ci, art: c.def.art })) }, peek: id === pid ? peek : null, zones: { ...zones, library: zones.library.length, top: visTop(s, pid, zones.library[0]) } };
+    players[id] = { ...p, deck: deck && { name: deck.name, size: deck.size, power: s.status === 'lobby' ? brief(grade(deck.cards)) : undefined, commanders: deck.cards.filter(c => c.commander).map(c => ({ name: c.def.name, img: c.def.faces[0].img, small: c.def.faces[0].small, ci: c.def.ci, art: c.def.art })) }, peek: id === pid ? peek : null, zones: { ...zones, library: zones.library.length, top: visTop(s, pid, zones.library[0]) } };
     if (id === pid && s.status !== 'lobby') deck?.tokens.forEach(t => need.add(t.id));
   }
   for (const d of [...need]) s.defs[d]?.tokens?.forEach(t => s.defs[t] && need.add(t));

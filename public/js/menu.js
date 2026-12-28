@@ -10,6 +10,7 @@ import { learnSheet } from './learn.js';
 import { dieSheet, dieUrl, byHand } from './roller.js';
 import { setTable } from './toys.js';
 import { L, on, hello } from './league.js';
+import { gem } from './power.js';
 import { myRank, hereList, isLeague, leagueTabs } from './ladder.js';
 import * as audio from './audio.js';
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, coarse = () => matchMedia('(pointer:coarse)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -23,9 +24,9 @@ export function art(url) {
 const boss = d => d.cards?.find(c => c.commander) || d.cards?.[0];
 export const bossName = d => (boss(d)?.commander ? boss(d).def.name : d.cmd || '');
 // A deck, shown as its commander in a gold frame.
-export function tile(d, onclick, { on, warn, ci, url } = {}) {
+export function tile(d, onclick, { on, warn, ci, url, power } = {}) {
   const c = boss(d), a = h('i.tart'); if (url) a.append(art(url)); else if (c) faceUrl(c.def, 0).then(u => a.replaceChildren(art(u))); else a.append(art());
-  return h('button.tile', { type: 'button', class: on ? 'on' : '', 'aria-label': [d.name, bossName(d)].filter(Boolean).join(', '), 'aria-pressed': on == null ? null : String(!!on), onclick }, a, h('i.tfr'), h('b.tn', { class: d.name.length > 19 ? 'long' : '' }, d.name), ci && h('span.tc', pips(ci)), warn && h('i.tw', { title: warn }, '!'));
+  return h('button.tile', { type: 'button', class: on ? 'on' : '', 'aria-label': [d.name, bossName(d)].filter(Boolean).join(', '), 'aria-pressed': on == null ? null : String(!!on), onclick }, a, h('i.tfr'), h('b.tn', { class: d.name.length > 19 ? 'long' : '' }, d.name), ci && h('span.tc', pips(ci)), gem(power || (d.power?.n ? d.power : d)), warn && h('i.tw', { title: warn }, '!'));
 }
 export const plusTile = (label, onclick) => h('button.tile.plus', { type: 'button', onclick }, h('i.tart', icon('plus')), h('i.tfr'), h('b.tn', label));
 
@@ -75,7 +76,7 @@ export function settings(g, at = 'sound') {
   }, tabs = [['sound', 'Sound', 'sound'], ['game', 'Game', 'cards'], ['look', 'Display', 'eye'], ['about', 'About', 'star']], body = h('div.spage'), nav = h('div.stabs', { role: 'tablist' }, tabs.map(([k, l, i]) => h('button', { type: 'button', role: 'tab', dataset: { k }, onclick: () => show(k) }, icon(i), l)));
   const show = k => { [...nav.children].forEach(b => b.setAttribute('aria-selected', String(b.dataset.k === k))); body.replaceChildren(...[page[k]()].flat(9).filter(Boolean)); body.scrollTop = 0; }, s = sheet('Settings', h('div.sets', nav, body), { wide: true, cls: 'settings' }); show(at); return s;
 }
-const credits = () => h('div.credits', h('p', LEGAL), h('p', 'Card data, card pictures, mana symbols and the original card back come from Scryfall, and official deck lists from MTGJSON. Public decks come from Archidekt.'), h('h3', 'The Gang'), h('p', 'The emblem, the wizards and their playmats were drawn for this game. The vault, the strongbox and everything on the table were modelled for it in Blender.'), h('h3', 'Playmats'), h('ul', MATS.map(m => h('li', h('b', m.name), m.year ? `, ${m.by}, ${m.year}. ${m.home}` : `, ${m.by}`))), h('p.dim', 'The paintings are in the public domain or open access, except The Wild Hunt of Odin, photographed by Nasjonalmuseet and shared under CC BY 4.0. Each is cropped to the shape of a playmat.'), h('h3', 'Music and sound'), h('p', 'The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). The dungeon master who announces the game and teaches the lesson is a computer voice, designed for this game with ElevenLabs. No real person was imitated. Sound effects are mixed from CC0 recordings, including Kenney’s casino and RPG sets.'), h('h3', 'Rules'), h('p', 'Enforced games run on Forge, the open-source rules engine (GPL-3).'));
+const credits = () => h('div.credits', h('p', LEGAL), h('p', 'Card data, card pictures, mana symbols and the original card back come from Scryfall, and official deck lists from MTGJSON. Public decks come from Archidekt, and the combos behind the power grades from Commander Spellbook.'), h('h3', 'The Gang'), h('p', 'The emblem, the wizards and their playmats were drawn for this game. The vault, the strongbox and everything on the table were modelled for it in Blender.'), h('h3', 'Playmats'), h('ul', MATS.map(m => h('li', h('b', m.name), m.year ? `, ${m.by}, ${m.year}. ${m.home}` : `, ${m.by}`))), h('p.dim', 'The paintings are in the public domain or open access, except The Wild Hunt of Odin, photographed by Nasjonalmuseet and shared under CC BY 4.0. Each is cropped to the shape of a playmat.'), h('h3', 'Music and sound'), h('p', 'The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). The dungeon master who announces the game and teaches the lesson is a computer voice, designed for this game with ElevenLabs. No real person was imitated. Sound effects are mixed from CC0 recordings, including Kenney’s casino and RPG sets.'), h('h3', 'Rules'), h('p', 'Enforced games run on Forge, the open-source rules engine (GPL-3).'));
 
 // ---- the menu during a game: a few big buttons, nothing to scroll
 export function gameMenu(g, { leave = '' } = {}) {

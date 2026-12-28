@@ -10,6 +10,7 @@ import QRCode from 'qrcode';
 import { initCards, ship, resolveCards, tokensFor, search, prints, allNames, art } from './cards.js';
 import { importUrl, archidekt, discover, leaders } from './imports.js';
 import { bundled, FEATURED, initPrecons, precon, preconList } from './precons.js';
+import { initPower, changers, officialPower } from './power.js';
 import { initRooms, createRoom, getRoom, onSocket, machine, lastStart } from './rooms.js';
 import { rulesReady } from './rules/game.js';
 import { initUploads, keepPicture } from './uploads.js';
@@ -22,7 +23,7 @@ const files = new Map(), buckets = new Map();
 let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
 const box = await bundled(); ship(box?.cards);
-await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await initUploads(join(DATA, 'uploads'));
+await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA)]);
 // A transfer holds somebody's whole player, so it goes as soon as its day is over.
 const tidySync = async () => { for (const f of await readdir(join(DATA, 'sync')).catch(() => [])) if (/^[A-Z2-9]{12}\.json$/.test(f)) { const p = join(DATA, 'sync', f), s = await stat(p).catch(() => null); if (s && Date.now() - s.mtimeMs > 864e5) await unlink(p).catch(() => {}); } }; tidySync(); setInterval(tidySync, 36e5).unref();
 setInterval(() => buckets.clear(), 60000).unref();
@@ -63,10 +64,11 @@ const api = {
   'GET /api/import': async q => { const d = q.get('archidekt') && /^\d+$/.test(q.get('archidekt')) ? await archidekt(q.get('archidekt')) : await importUrl(String(q.get('url') || '').slice(0, 400)); const { cards, ...meta } = d; return buildDeck(cards, meta); },
   'GET /api/starters': async () => ({ decks: await starters() }),
   'GET /api/precon': async q => official(String(q.get('id') || '')),
-  'GET /api/precons': async () => { const l = await preconList(), defs = await resolveCards(l.flatMap(d => d.cmd)); let k = 0; return { decks: l.map(d => { const lead = d.cmd.map(() => defs[k++]).filter(Boolean); return { id: d.id, name: d.name, year: d.year, cmd: d.cmd.map(c => c.name).join(' and '), lead: lead.map(face), colors: 'WUBRG'.split('').filter(c => lead.some(x => x.ci.includes(c))) }; }) }; },
+  'GET /api/precons': async () => { const l = await preconList(), defs = await resolveCards(l.flatMap(d => d.cmd)), power = await officialPower(); let k = 0; return { decks: l.map(d => { const lead = d.cmd.map(() => defs[k++]).filter(Boolean); return { id: d.id, name: d.name, year: d.year, cmd: d.cmd.map(c => c.name).join(' and '), lead: lead.map(face), power: power(d.id), colors: 'WUBRG'.split('').filter(c => lead.some(x => x.ci.includes(c))) }; }) }; },
   'GET /api/discover': async q => discover({ commander: (q.get('commander') || '').slice(0, 120), name: (q.get('name') || '').slice(0, 80), page: Math.max(1, +q.get('page') || 1) }),
   // The commanders of up to 24 public decks, in the order asked. null where a deck couldn't be read.
-  'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x || [])); let k = 0; return { decks: l.map(x => x && x.map(() => face(defs[k++])).filter(Boolean)) }; },
+  'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x?.who || [])); let k = 0; return { decks: l.map(x => x && { lead: x.who.map(() => face(defs[k++])).filter(Boolean), power: x.power }) }; },
+  'GET /api/changers': async () => ({ names: await changers() }),
   'POST /api/rooms': async (q, req) => ({ code: createRoom((await readJson(req, 1000).catch(() => null))?.open).code }),
   'GET /api/room': async q => { const r = await getRoom(q.get('code')); if (!r) throw bad('No table has that code.', 404); return { code: r.code, status: r.s.status, seats: r.s.order.length }; },
   // ---- rankings and friends. A player shows who they are with their key, in a header. A cookie keeps a copy of it, because phones clear a site's own storage after a while.
@@ -115,4 +117,4 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4e6, perMessa
 wss.on('connection', onSocket); wss.on('error', () => {});
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000).unref();
 server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `\n  Shadow Wizard Money Gang is already running, or something else is using port ${PORT}.\n  Open http://localhost:${PORT}, or close the other window and try again.\n` : e.message); process.exit(1); });
-server.listen(PORT, () => { if (!process.env.QUIET) starters().catch(() => {});  if (!process.env.QUIET) console.log(`\n  Shadow Wizard Money Gang is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });
+server.listen(PORT, () => { if (!process.env.QUIET) { starters().catch(() => {}); setTimeout(() => { officialPower().catch(() => {}); changers(); }, 4000).unref(); } if (!process.env.QUIET) console.log(`\n  Shadow Wizard Money Gang is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });

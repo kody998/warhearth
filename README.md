@@ -47,6 +47,16 @@ Real cards load from the internet as you play, with their full official artwork 
 
 Decks live on each device. Use **Send to another device** on the Decks page to copy them across.
 
+### How strong is a deck?
+
+Every deck shows a power grade from 1 to 10 and its official Commander bracket. Tap the grade in the deck builder to see why: which cards count, what makes the deck strong, what holds it back, and what to take out for a lower bracket. Swapping a card shows what it does to the grade first. When people sit down together, the table says how evenly their decks are matched.
+
+- **The bracket** follows the Commander Format Panel's rules from December 2026: Game Changers, fast mana, two-card combos, extra turns and cards that shut off lands. The list of Game Changers is looked up once a week. Bracket 1 is a choice about theme, so the game never gives it by itself.
+- **The power** reads what every card does, checks more than 25,000 known combos, and deals the deck out 400 times to see how fast it starts. The weights were fitted to 449 public decks whose owners said which bracket they play in, plus the official decks. The bracket the game gives is the owner's own for about 7 in 10 of those decks, and within one of it for more than 9 in 10. That's agreement with what players say, not proof.
+- **Computer players** can't get the most out of strong decks. When the rules engine played graded decks against each other, the higher grade won only about half of the games, and so did the higher bracket its owner had given it. So a grade says how strong a deck is in a person's hands, not how hard a computer player will be to beat.
+
+The grading is in `shared/power.js`. `python3 server/data/combos.py` rebuilds the combo list from Commander Spellbook's open data.
+
 ## New to Magic?
 
 **Learn by playing** on the first screen is a short game against one rival, with a guide who explains each step and points to what comes next. It covers lands and mana, casting, your commander, combat, triggers, counters and the stack, takes about ten minutes, and can be started from any part. **How to play**, there and in every game's menu, also has the rules in short, a searchable list of Magic words, and the controls.
@@ -104,7 +114,7 @@ Each enforced game is a separate Forge process that the server starts and talks 
 
 ## Credits
 
-Unofficial fan-made software, not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards. Card data and pictures come from Scryfall, official deck lists from MTGJSON, and public deck search from Archidekt. The table and its props were made for this project in Blender, along with a few stand-in cards used only when there is no internet connection.
+Unofficial fan-made software, not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards. Card data and pictures come from Scryfall, official deck lists from MTGJSON, combos from Commander Spellbook (MIT licence), and public deck search from Archidekt. The table and its props were made for this project in Blender, along with a few stand-in cards used only when there is no internet connection.
 
 The emblem, the wizards, the three gang playmats and the gang sleeve were drawn for this game. The other playmats are museum paintings, cropped to shape, in the public domain or open access: The Cleveland Museum of Art, the National Gallery of Art in Washington, and The Met. The Wild Hunt of Odin by Peter Nicolai Arbo was photographed by Nasjonalmuseet and is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credits in the game list every painting and painter.
 
