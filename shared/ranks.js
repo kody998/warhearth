@@ -2,7 +2,7 @@
 // Points only ever come from finished games. There are two separate ladders: 'real' (games with at least two people) and 'npc' (you against computer players).
 export const TIERS = [
   { id: 'apprentice', name: 'Apprentice', color: '#aab3c0' }, { id: 'conjurer', name: 'Conjurer', color: '#4fdc93' }, { id: 'sorcerer', name: 'Sorcerer', color: '#5fe3f5' }, { id: 'warlock', name: 'Warlock', color: '#ff7681' },
-  { id: 'archmage', name: 'Archmage', color: '#83abff' }, { id: 'planeswalker', name: 'Planeswalker', color: '#ffbe58' }, { id: 'shadow', name: 'Shadow Wizard', color: '#c496ff' },
+  { id: 'archmage', name: 'Archmage', color: '#83abff' }, { id: 'umbramancer', name: 'Umbramancer', color: '#ffa860' }, { id: 'shadow', name: 'Shadow Wizard', color: '#c496ff' },
 ];
 export const STEP = 100, WIDE = STEP * 3, TOP = WIDE * (TIERS.length - 1), BOARDS = { real: 'Real players', npc: 'Computer' };
 const ROMAN = ['III', 'II', 'I'];

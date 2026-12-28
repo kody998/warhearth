@@ -104,7 +104,9 @@ export function grade(cards) {
   if (kept.size > 400) kept.clear(); kept.set(sig, out); return out;
 }
 export const brief = g => g && { n: g.power, b: g.bracket };
+// How many cards of each kind a bracket has room for, by the official rules.
+export const room = (k, b) => (b > 4 ? Infinity : { gc: b < 3 ? 0 : b === 3 ? 3 : 6, fast: b < 4 ? 0 : 3, two: b < 4 ? 0 : Infinity, turn: b < 4 ? 1 : Infinity, deny: 0 }[k]);
 // What would have to go for this deck to fit a lower bracket.
-export const toFit = (g, b) => g.rules.filter(r => r.b > b).map(r => { const keep = { gc: b < 3 ? 0 : b === 3 ? 3 : 6, fast: b < 4 ? 0 : 3, two: 0, turn: 1, deny: 0 }[r.k]; return { ...r, keep, out: r.list.length - keep }; }).filter(r => r.out > 0);
+export const toFit = (g, b) => g.rules.filter(r => r.b > b).map(r => { const keep = room(r.k, b); return { ...r, keep, out: r.list.length - keep }; }).filter(r => r.out > 0);
 // How fair a table is. One bracket is worth two points.
 export function match(l) { const s = l.filter(x => x.n).sort((a, b) => b.n - a.n); if (s.length < 2) return null; const gap = Math.round((s[0].n - s.at(-1).n) * 10) / 10; return { gap, top: s[0], low: s.at(-1), level: gap <= 1.5 ? 'even' : gap <= 3 ? 'near' : 'far' }; }

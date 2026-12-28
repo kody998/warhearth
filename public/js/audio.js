@@ -14,7 +14,7 @@ export function unlock() {
   if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); if (!now) play(); return; } const A = globalThis.AudioContext || globalThis.webkitAudioContext; if (!A) return; try { ctx = new A(); } catch { return; }
   const c = ctx.createDynamicsCompressor(); c.threshold.value = -12; c.ratio.value = 4; out = ctx.createGain(); out.gain.value = muted ? 0 : 1; c.connect(out).connect(ctx.destination); fx = ctx.createGain(); fx.gain.value = volume.sfx; fx.connect(c); tune = ctx.createGain(); tune.gain.value = volume.music * .7; tune.connect(out); ctx.resume().catch(() => {});
   Promise.all([fetch(DIR + 'sfx/sfx.json').then(r => r.json()), fetch(DIR + 'sfx/sfx.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))]).then(([m, b]) => { map = m; buf = b; }).catch(() => { /* the game plays without effects */ });
-  own().then(play); if (scene) hall(scene !== 'menu');
+  own().then(play); if (scene) hall(scene !== 'menu'); if (loose) bank();
 }
 document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) { now?.el.pause(); ctx.suspend?.().catch(() => {}); } else { ctx.resume().catch(() => {}); if (!muted && volume.music) now?.el.play().catch(() => {}); } });
 
@@ -40,6 +40,28 @@ const last = {}, was = {};
 export function sfx(n, { v = 1, at = 0, rate = 1 } = {}) {
   if (muted || !buf || !volume.sfx || ctx.state !== 'running') return; const l = map[n]; if (!l) return; const t = ctx.currentTime; if (n === 'click' && t - Math.max(last.press || -1, last.great || -1) < .45) return; if (t - (last[n] || -1) < .05) return; last[n] = t;
   let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === was[n]) i = (i + 1) % l.length; was[n] = i; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate * (.96 + Math.random() * .08); g.gain.value = v * (.88 + Math.random() * .12); s.connect(g).connect(fx); s.start(t + at, l[i][0], l[i][1]);
+}
+
+// ---- loose things on the menu's table: dice, coins, wood and glass. Real knocks, cut one by one from recordings and played as hard as things really hit.
+let loose = false, tbuf, tmap, tload, tskip = 0, tn = 0, rub, hallo; const tlast = {}, twas = {};
+const bank = () => (tload ||= Promise.all([fetch(DIR + 'sfx/table.json').then(r => r.json()), fetch(DIR + 'sfx/table.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))]).then(([m, b]) => {
+  const x = b.getChannelData(0), n = Math.min(x.length, b.sampleRate * .3); let i = 0; while (i < n && Math.abs(x[i]) < .35) i++; tskip = i < n ? i / b.sampleRate - m.mark : 0; tmap = m; tbuf = b; // browsers start an mp3 at slightly different places. A mark at the front says where this one did
+}).catch(() => { tload = null; }));
+// The room they are in: a short, dark echo, so a knock doesn't end in dead silence.
+const spot = () => { if (hallo) return hallo; hallo = ctx.createGain(); hallo.connect(fx); const n = Math.floor(ctx.sampleRate * .42), b = ctx.createBuffer(2, n, ctx.sampleRate), c = ctx.createConvolver(), wet = ctx.createGain(); for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let y = 0; for (let i = 0; i < n; i++) { const t = i / n; y += ((Math.random() * 2 - 1) - y) * (.62 - .5 * t); d[i] = i < ctx.sampleRate * .004 ? 0 : y * Math.exp(-t * 6.2); } } c.buffer = b; wet.gain.value = .22; hallo.connect(c).connect(wet).connect(fx); return hallo; };
+export const wantTable = () => { loose = true; if (ctx) bank(); };
+const heard = () => !muted && volume.sfx && ctx?.state === 'running' && (tbuf || (bank(), false)), side = p => { if (!p || !ctx.createStereoPanner) return null; const n = ctx.createStereoPanner(); n.pan.value = Math.max(-.7, Math.min(.7, p)); return n; };
+// v: how loud. pan: from left (-1) to right (1). lp: a soft touch has no bright edge, so what lies above this pitch is dulled. Gives back a way to stop it.
+export function knock(n, { v = 1, at = 0, rate = 1, pan = 0, lp = 0, max = 30 } = {}) {
+  if (!heard() || v < .004 || tn >= max) return; const l = tmap[n], t = ctx.currentTime + at; if (!l || Math.abs(t - (tlast[n] ?? -1)) < .009) return; tlast[n] = t; let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === twas[n]) i = (i + 1) % l.length; twas[n] = i;
+  const s = ctx.createBufferSource(), g = ctx.createGain(), p = side(pan); let o = s; s.buffer = tbuf; s.playbackRate.value = rate * (.97 + Math.random() * .06); g.gain.value = v; if (lp && lp < 15000) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; f.Q.value = .3; o = o.connect(f); } o = o.connect(g); if (p) o = o.connect(p); o.connect(spot()); tn++; s.onended = () => { tn--; }; s.start(t, l[i][0] + tskip, l[i][1]);
+  return { end: (after = 0, fade = .03) => { const e = ctx.currentTime + after; g.gain.setValueAtTime(v, e); g.gain.linearRampToValueAtTime(0, e + fade); try { s.stop(e + fade + .01); } catch { /* it is over already */ } } };
+}
+// Coins sliding over the wood, for as long as they slide. Call it every frame with how loud; nothing or 0 ends it.
+export function rubbing(v = 0, rate = 1, pan = 0) {
+  if (v < .006 || !heard()) { if (rub) { const r = rub, t = ctx.currentTime; rub = null; r.g.gain.cancelScheduledValues(t); r.g.gain.setTargetAtTime(0, t, .025); r.s.stop(t + .2); } return; }
+  const t = ctx.currentTime; if (!rub) { const [a, d] = tmap.slide[0], s = ctx.createBufferSource(), g = ctx.createGain(), p = side(.001); s.buffer = tbuf; s.loop = true; s.loopStart = a + tskip; s.loopEnd = a + tskip + d; g.gain.value = 0; let o = s.connect(g); if (p) o = o.connect(p); o.connect(fx); s.start(t, a + tskip + Math.random() * d * .9); rub = { s, g, p }; }
+  rub.g.gain.setTargetAtTime(v, t, .02); rub.s.playbackRate.setTargetAtTime(rate, t, .03); rub.p?.pan.setTargetAtTime(Math.max(-.7, Math.min(.7, pan)), t, .03);
 }
 
 // ---- the wizard who runs the table: short calls, recorded for this game. Some have several takes. The music steps back while he speaks.

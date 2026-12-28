@@ -30,10 +30,15 @@ def archmage():
     for d in (-1, 1):
         for i in range(4): t = i/3; leaf(d*.74, -.1+.16*t, 1.12-.26*t, .4-.08*t, (.2+t*.8) if d > 0 else math.pi-.2-t*.8, AU if i % 2 else AG, -.12+.03*i, d*.45)
     spikes(6, .84, 1.34, .26, AU, -.04); ringof(1.1, .74, AU, AG); disc(.76, DK); cut(star(6, .74, .5), .52, STONE['blue'], .02, .3); beads(12, .92, .055, AG, .14, T/24); cab(0, .95, .14, SA, .22); cab(0, -.95, .14, SA, .22)
-def planeswalker():
+def umbramancer():   # the sun gone dark: black stone in front, its fire breaking out all around
     for d in (-1, 1):
         for i in range(6): t = i/5; leaf(d*.72, -.24+.17*t, 1.3-.3*t, .42-.08*t, (-.05+t*1.15) if d > 0 else math.pi+.05-t*1.15, PL if i % 2 else AG, -.16+.03*i, d*.5)
-    spikes(8, .84, 1.4, .24, AG, -.03); spikes(1, .8, 1.7, .34, PH, .0); ringof(1.12, .76, PL, PH); disc(.78, DK); cut(star(8, .76, .52), .5, STONE['fire'], .02, .34); beads(16, .94, .05, PH, .14, T/32); [cab(.95*math.cos(a), .95*math.sin(a), .13, STONE['fire'], .22, 1, 1, PH) for a in (T/4, 3*T/4)]
+    spikes(8, .84, 1.4, .24, AG, -.03); spikes(1, .8, 1.7, .34, PH, .0); ringof(1.12, .8, PL, PH); disc(.82, DK); wave = lambda a, b, n, t: [((a if i % 2 == 0 else b)*math.cos(math.pi/2+t+i*math.pi/n), (a if i % 2 == 0 else b)*math.sin(math.pi/2+t+i*math.pi/n)) for i in range(2*n)]
+    tongues = [(q*math.cos(math.pi/2+i*math.pi/16+(.05 if q > .6 else 0)), q*math.sin(math.pi/2+i*math.pi/16+(.05 if q > .6 else 0))) for i in range(32) for q in [(.79 if i % 4 == 0 else .69) if i % 2 == 0 else .545]]
+    cut(tongues, .72, glow('corona', '#b32c00', '#ff6a0c', .5), .0, .1); cut(wave(.6, .52, 16, 0), .8, glow('corona2', '#ff7a10', '#ffae32', .7), .04, .1)
+    hot = glow('hot', '#ffc65a', '#ffe7ac', 1.5); n = 72; rail([(.5*math.cos(T*k/n+.75), .5*math.sin(T*k/n+.75)) for k in range(n+1)], .05, hot, .16, False, lambda t: .4+1.1*abs(2*t-1)**5)
+    night = glow('night', '#07040d', '#2c1452', .05); moon = prim('ico_sphere', night, subdivisions=5, radius=.475); moon.location = (0, 0, .16); moon.scale = (1, 1, .5); smooth(moon, 180); x, y = .5*math.cos(.75), .5*math.sin(.75); shape([[(x+(.3 if i % 4 == 0 else .2 if i % 2 == 0 else .05)*math.cos(.75+i*T/16), y+(.3 if i % 4 == 0 else .2 if i % 2 == 0 else .05)*math.sin(.75+i*T/16)) for i in range(16)]], .03, hot, .01, .44)
+    beads(16, .96, .05, PH, .14, T/32); [cab(.96*math.cos(a), .96*math.sin(a), .13, STONE['violet'], .22, 1, 1, PH) for a in (T/4, 3*T/4)]
 def shadow():
     for d in (-1, 1):
         for i in range(7): t = i/6; leaf(d*.7, -.4+.19*t, 1.42-.36*t, .44-.08*t, (-.3+t*1.3) if d > 0 else math.pi+.3-t*1.3, (VH, AG)[i % 2], -.2+.03*i, d*.5)
@@ -44,7 +49,7 @@ def shadow():
     for d in (-1, 1): o = cut([(d*.12, -.36), (d*.3, -.26), (d*.48, -.32), (d*.32, -.44)], .5, STONE['fire'], .1, .06)
     cut(poly(4, .2, T/4), .5, STONE['violet'], .1, .12).location.y = -.66
     c = [(-.6, 0), (-.74, .52), (-.34, .28), (0, .74), (.34, .28), (.74, .52), (.6, 0), (0, .1)]; shape([[(x*.8, 1.12+y*.8) for x, y in c]], .2, AG, .05, .16); [bead(x*.8, 1.12+y*.8+.05, .075, AG, .3) for x, y in ((-.74, .52), (0, .74), (.74, .52))]; cab(0, 1.36, .11, STONE['violet'], .36); beads(16, .96, .05, AG, .14, T/32)
-SIZE = {'apprentice': (0, 1.12), 'conjurer': (0, 1.26), 'sorcerer': (0, 1.44), 'warlock': (0, 1.6), 'archmage': (.02, 1.86), 'planeswalker': (.16, 2.02), 'shadow': (.24, 2.1)}
+SIZE = {'apprentice': (0, 1.12), 'conjurer': (0, 1.26), 'sorcerer': (0, 1.44), 'warlock': (0, 1.6), 'archmage': (.02, 1.86), 'umbramancer': (.16, 2.02), 'shadow': (.24, 2.1)}
 for n in WANT:
     setup(); metals(); globals()[n](); y, r = SIZE[n]
     for o in bpy.context.scene.objects:

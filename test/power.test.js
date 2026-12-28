@@ -35,3 +35,8 @@ test('tables compare decks, and a new list of Game Changers counts at once', () 
 test('the lobby shows everyone each deck’s grade, worked out by the server', () => {
   const s = createState('ABCDE'); addPlayer(s, 'a', { name: 'Ana' }); addPlayer(s, 'b', { name: 'Bo' }); act(s, 'a', { a: 'setDeck', deck: { name: 'Dragons', cards: deck('ReignOfDragons_FDC'), power: { n: 1, b: 1 } } }); const p = view(s, 'b').view.players.a.deck.power; assert.ok(p.n > 2 && p.b >= 2);
 });
+
+test('what the scale says a bracket allows is what the grade goes by', async () => {
+  const { room, toFit } = await import('../shared/power.js'); const g = { rules: [['gc', 4], ['fast', 4], ['two', 4], ['turn', 4], ['deny', 5]].map(([k, b]) => ({ k, b, list: Array(9).fill({}) })) };
+  for (const b of [2, 3]) for (const r of toFit(g, b)) assert.equal(r.keep, room(r.k, b)); assert.deepEqual(['gc', 'fast', 'two', 'turn', 'deny'].map(k => room(k, 2)), [0, 0, 0, 1, 0]); assert.equal(room('gc', 3), 3); assert.equal(room('gc', 4), 6); assert.equal(room('fast', 4), 3); assert.equal(room('deny', 4), 0); assert.equal(room('deny', 5), Infinity);
+});

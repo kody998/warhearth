@@ -6,6 +6,7 @@ import { api, OFFLINE } from './api.js';
 import { cardImg, paintCard, shrink } from './art.js';
 import { parseDecklist } from '../shared/decklist.js';
 import { starters } from './official.js';
+import { explain } from './explain.js';
 import { openScanner } from './scan.js';
 import { tile, plusTile } from './menu.js';
 import { pack, unpack } from './pics.js';
@@ -28,7 +29,7 @@ const moveDecks = app => { const s = sheet('Move decks between devices', [h('p.d
 export async function decksView(app) {
   const mine = await store.decks(), shelf = h('div'), open = d => tile(d, () => app.go('deck', d.id), { ci: identity(d), warn: problems(d)[0] }); busy(shelf, 'Loading the official decks…');
   starters().then(o => shelf.replaceChildren(o.note || OFFLINE ? h('p.dim', o.note || 'This preview paints its own pictures. The full game shows the official ones.') : '', h('div.tiles', o.decks.map(open), OFFLINE ? null : plusTile('See every official deck', () => finder(app, '', 'official')))));
-  return h('div.page.decks', h('div.phead', h('h1', 'Your decks'), !OFFLINE && ibtn('Move decks between devices', 'shuffle', () => moveDecks(app), 'round')), h('div.tiles', plusTile('Add a deck', () => addDeck(app, true)), mine.map(open)), h('h2', 'Official decks'), shelf);
+  return h('div.page.decks', h('div.phead', h('h1', 'Your decks'), h('div.row.dhead', btn([h('span.lg', 'How power works'), h('span.sm', 'Power')], 'trophy', () => explain('deck'), 'quiet'), !OFFLINE && ibtn('Move decks between devices', 'shuffle', () => moveDecks(app), 'round'))), h('div.tiles', plusTile('Add a deck', () => addDeck(app, true)), mine.map(open)), h('h2', 'Official decks'), shelf);
 }
 async function fresh(app) { const n = await ask('Name your deck', { input: { placeholder: 'My next deck' }, ok: 'Create' }); if (n == null) return; const d = await store.saveDeck({ id: store.newId(), name: n.trim() || 'New deck', cards: [], tokens: [] }); app.go('deck', d.id); }
 async function keepImport(app, j, name, s) {
