@@ -2,7 +2,8 @@
 import { h, icon, btn, ibtn, sheet, ask, toast } from './ui.js';
 import { prefs as P, savePrefs } from './store.js';
 import { OFFLINE } from './api.js';
-import { MATS, SLEEVES, GANG, matUrl, matCredit, sleeveName, backImg, portrait } from './art.js';
+import { MATS, COLORS, GANG, matUrl, matCredit, sleeveName, shadeCanvas, backImg, portrait } from './art.js';
+import { SHADES, CARDART, shade, shadesOf } from '../shared/shades.js';
 import { mine, picture, keep, drop, wire, isMine, ready, dressed, dress, lookOf } from './pics.js';
 import { crop, open } from './crop.js';
 import { dieSheet, dieUrl } from './roller.js';
@@ -58,10 +59,16 @@ export async function matSheet(app, { now = P.mat, set, top = '' } = {}) {
   const s = b.over(sheet('Your playmat', [top, h('div.row.wrap.pbar', b.el, OFFLINE ? '' : btn('Any Magic card’s art', 'cards', async () => { s.close(); const a = await app.pickArt('Choose a card’s art for your mat'); if (a) set(a); })), now?.url ? h('p.dim', matCredit(now)) : '', grid], { wide: true })); return s;
 }
 // Choosing a card back: the original, a sleeve, any card's art, or your own. For one deck, or for whatever you're about to play.
+const PLAIN = ['wildhunt', 'dragonslayer', 'stormdragon', 'avenger', 'hell', 'tiger', 'vesuvius', 'falcons', 'hunters', 'oxbow'];
 export async function backSheet(app, now, set, top = '') {
-  await ready; const go = c => { s.close(); set(c); }, b = bring('sleeve', go), grid = h('div.sleeves'), tile = c => h('button', { type: 'button', class: now === c ? 'on' : '', 'aria-label': c === 'classic' ? 'No sleeves, original card back' : `Sleeve: ${sleeveName(c)}`, title: sleeveName(c), 'aria-pressed': String(now === c), onclick: () => go(c) }, backImg(c, ''));
-  const draw = () => grid.replaceChildren(...mine('sleeve').map(x => own('sleeve', x, tile(x.id), id => { if (now === id) { now = USUAL.sleeve; set(now, true); } draw(); })), ...[...SLEEVES, ...(now?.startsWith('art:') ? [now] : [])].map(tile)); draw();
-  const s = b.over(sheet('Your card back', [top, h('div.row.wrap.pbar', b.el, OFFLINE ? '' : btn('Any Magic card’s art', 'cards', async () => { s.close(); const a = await app.pickArt('Choose a card’s art for your sleeves'); if (a && a.url.length < 220) set('art:' + a.url); })), h('p.dim', 'The original Magic card back, or sleeves over it.'), grid], { wide: true })); return s;
+  await ready; const go = c => { s.close(); set(c); }, b = bring('sleeve', go), first = h('div.sleeves'), body = h('div.slbody'), on = c => ({ type: 'button', class: now === c ? 'on' : '', 'aria-pressed': String(now === c), onclick: () => go(c) });
+  const tile = (c, n, by, pic = backImg(c, '')) => h('button.sl', { ...on(c), 'aria-label': c === 'classic' ? 'No sleeves, original card back' : `Sleeve: ${n}` }, h('i.slp', pic), h('span', n), by && h('small', by)), grid = (...l) => h('div.slgrid', l), lazy = u => h('img.art', { src: u, alt: '', loading: 'lazy', decoding: 'async' });
+  const solid = t => { const e = tile(t.id, t.name, '', /^(?:clear|smoke)$/.test(t.color) ? backImg(t.id, '') : shadeCanvas(t, 150)); if (t.inside) e.firstChild.append(h('i.slin', { style: { background: t.inside } })); return e; };
+  const draw = () => first.replaceChildren(tile('classic', 'Original'), ...mine('sleeve').map(x => own('sleeve', x, tile(x.id, 'Yours'), id => { if (now === id) { now = USUAL.sleeve; set(now, true); } draw(); })), now?.startsWith('art:') && !CARDART.some(([, l]) => l.some(c => 'art:' + c[2] === now)) ? tile(now, 'Card art') : ''); draw();
+  const kinds = { ds: ['Dragon Shield', () => [...Object.entries(SHADES).map(([k, [n]]) => h('section', h('h3', n), grid(shadesOf(k).map(solid)))), h('p.dim', 'Have one of their art sleeves? Add a photo of it with “Your own picture”. These are drawn to match Dragon Shield’s colors. Dragon Shield belongs to Arcane Tinmen, who didn’t make or approve this game.')]], art: OFFLINE ? null : ['Magic cards', () => CARDART.map(([n, l]) => h('section', h('h3', n), grid(l.map(([n, by, u]) => tile('art:' + u, n.replace(' Guildgate', ''), by, lazy(u))))))], mat: ['Paintings', () => [grid(PLAIN.map(id => { const m = MATS.find(x => x.id === id); return tile('mat:' + id, m.name, m.by, lazy(matUrl(m, true))); }))]], gang: ['The Gang', () => [grid(COLORS.map(c => tile(c, c === 'gang' ? 'The Gang' : sleeveName(c).split(', ')[1].replace(/^./, x => x.toUpperCase()))))]] };
+  const tabs = h('div.wishes.sltabs', Object.entries(kinds).filter(([, v]) => v).map(([k, [n]]) => h('button.wish', { type: 'button', 'data-k': k, onclick: () => open(k) }, n))), open = k => { for (const t of tabs.children) t.setAttribute('aria-pressed', String(t.dataset.k === k)); body.replaceChildren(...kinds[k][1]()); };
+  open(shade(now) ? 'ds' : now?.startsWith('mat:') ? 'mat' : /^(?:#|gang)/.test(now || '') ? 'gang' : now?.startsWith('art:') && kinds.art && CARDART.some(([, l]) => l.some(c => 'art:' + c[2] === now)) ? 'art' : 'ds');
+  const s = b.over(sheet('Your card back', [top, h('div.row.wrap.pbar', b.el, OFFLINE ? '' : btn('Any Magic card’s art', 'cards', async () => { s.close(); const a = await app.pickArt('Choose a card’s art for your sleeves'); if (a && a.url.length < 220) set('art:' + a.url); })), first, tabs, body], { wide: true, cls: 'slpick' })); s.el.querySelector('.slbody .on')?.scrollIntoView({ block: 'center' }); return s;
 }
 // Your portrait: your commander, one of the wizards, or your own photo.
 export async function faceSheet(app, { now = P.face || '', set } = {}) {

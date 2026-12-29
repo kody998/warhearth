@@ -4,6 +4,7 @@
 // Every change goes through act(state, playerId, action). It mutates state and returns
 // { events, error }. Events are what clients animate; view() is what each client may see.
 
+import { shade } from './shades.js';
 import { grade, brief } from './power.js';
 import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
 import { paceOf } from './pace.js';
@@ -75,8 +76,8 @@ export function removePlayer(s, id) {
 // ---- decks ----------------------------------------------------------------
 const S = (v, n) => (v == null ? undefined : str(v, n));
 const IMG = u => (typeof u === 'string' && (/^https:\/\/cards\.scryfall\.io\//.test(u) || /^\/uploads\/[a-z0-9]+\.(jpg|png|webp)$/.test(u) || /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]{1,700000}$/.test(u)) ? u : undefined);
-// No sleeve (the original card back), a color, one of our paintings, a card's art, or 'pic:' and a player's own picture.
-const SLEEVE = /^(classic|gang|#[0-9a-f]{6}|mat:[a-z]{2,20}|art:https:\/\/cards\.scryfall\.io\/art_crop\/[\w./?-]{1,200})$/i, sleeveOk = v => typeof v === 'string' && (v.startsWith('pic:') ? !!IMG(v.slice(4)) : SLEEVE.test(v));
+// No sleeve (the original card back), a color, one of the shades in shades.js ('ds:'), one of our paintings, a card's art, or 'pic:' and a player's own picture.
+const SLEEVE = /^(classic|gang|#[0-9a-f]{6}|mat:[a-z]{2,20}|art:https:\/\/cards\.scryfall\.io\/art_crop\/[\w./?-]{1,200})$/i, sleeveOk = v => typeof v === 'string' && (v.startsWith('pic:') ? !!IMG(v.slice(4)) : v.startsWith('ds:') ? !!shade(v) : SLEEVE.test(v));
 // A player's portrait: nothing (their commander), one of the wizards, or a picture.
 const FACE = v => (v === '' || /^wiz:[a-z]{2,10}$/.test(v) || IMG(v) ? v : undefined);
 function cleanFace(f = {}) {

@@ -27,4 +27,6 @@ export const MATS = [
   { id: 'thereturn', name: 'The Return', by: 'Thomas Cole', year: '1837', home: 'National Gallery of Art, Washington' },
   { id: 'youth', name: 'The Voyage of Life: Youth', by: 'Thomas Cole', year: '1842', home: 'National Gallery of Art, Washington' },
   { id: 'oldage', name: 'The Voyage of Life: Old Age', by: 'Thomas Cole', year: '1842', home: 'National Gallery of Art, Washington' },
+  { id: 'hunters', name: 'The Hunters in the Snow', by: 'Pieter Bruegel the Elder', year: '1565', home: 'Kunsthistorisches Museum, Vienna' },
+  { id: 'oxbow', name: 'The Oxbow', by: 'Thomas Cole', year: '1836', home: 'The Metropolitan Museum of Art, New York' },
 ];

@@ -14,7 +14,7 @@ import { gem } from './power.js';
 import { myRank, hereList, isLeague, leagueTabs } from './ladder.js';
 import * as audio from './audio.js';
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, coarse = () => matchMedia('(pointer:coarse)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
-const M = 'assets/menu/', LEGAL = 'Unofficial fan-made software. Not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards.';
+const M = 'assets/menu/', LEGAL = 'Unofficial fan-made software. Not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards. Dragon Shield belongs to Arcane Tinmen, who aren’t part of this game either.';
 
 // ---- pictures of commanders
 // The illustration alone where Scryfall has one, otherwise that part of the whole card.
