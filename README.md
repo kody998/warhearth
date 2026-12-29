@@ -49,7 +49,7 @@ Decks live on each device. Use **Send to another device** on the Decks page to c
 
 ### What a deck costs
 
-Every deck shows what its cards cost: your own decks, official ones, and the ones you find online. Tap it for the list. Choose the cheapest versions or the ones shown, only the cards you don't own yet, with or without basic lands, and leave out any card you like. **Buy on TCGplayer** opens a cart with exactly those cards, or copy the list for another shop. Press **Optimize** in TCGplayer's cart before paying, because every seller there charges their own shipping.
+Open any deck, yours, an official one or one you find online, and tap **Buy this deck** to see what the whole deck costs, card by card. Prices stay out of the way until then, unless you sort the official decks by **Cheapest first**. Choose the cheapest versions or the ones shown, only the cards you don't own yet, with or without basic lands, and leave out any card you like. **Buy on TCGplayer** opens a cart with exactly those cards, or copy the list for another shop. Press **Optimize** in TCGplayer's cart before paying, because every seller there charges their own shipping.
 
 Prices are TCGplayer's, taken once a day from Scryfall's open data (`server/prices.js`), without shipping or tax. They aren't shown when they are more than five days old. Buying happens on TCGplayer's own site. TCGplayer has not approved or endorsed this game.
 
