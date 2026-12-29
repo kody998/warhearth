@@ -10,5 +10,6 @@ const post = (p, b) => call(p, { method: 'POST', headers: { 'Content-Type': 'app
 export const api = {
   info: () => call('info'), names: () => call('names').then(j => j.names), search: (text, page, order) => call('search?' + q({ q: text, page, order })), prints: oid => call('prints?' + q({ oid })).then(j => j.prints),
   resolve: (lines, name) => post('resolve', { lines, name }), defs: lines => post('resolve', { lines, tokens: false }).then(j => j.defs), importUrl: url => call('import?' + q({ url })), importDeck: id => call('import?' + q({ archidekt: id })), starters: () => call('starters').then(j => j.decks), precons: () => call('precons').then(j => j.decks), precon: id => call('precon?' + q({ id })).then(d => { markOfficial(d.cards); return d; }), company: names => call('company?' + q({ names: names.join('|') })), changers: () => call('changers').then(j => j.names), art: t => call('art?' + q({ q: t })).then(j => j.art), discover: o => call('discover?' + q(o)), leaders: ids => call('leaders?' + q({ ids: ids.join(',') })).then(j => j.decks),
+  prices: cards => post('prices', { cards }),
   createRoom: open => post('rooms', { open: !!open }), room: code => call('room?' + q({ code })), upload: blob => call('upload', { method: 'POST', body: blob }).then(j => j.url), syncPut: d => post('sync', d), syncGet: code => call('sync?' + q({ code })),
 };

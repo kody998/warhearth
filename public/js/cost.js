@@ -1,0 +1,48 @@
+// What a deck costs, and a way to buy it. Prices come from TCGplayer by way of Scryfall, once a day. The buying happens on TCGplayer's own site.
+import { h, icon, btn, sheet, toast, debounce } from './ui.js';
+import { cardImg } from './art.js';
+import { api, OFFLINE } from './api.js';
+import { cartLink, cardLink, sealedLink } from '../shared/shop.js';
+import { isBasic } from '../shared/roles.js';
+import * as audio from './audio.js';
+const had = new Map(), KEEP = 6 * 36e5, key = d => d.id + '|' + (d.oid || ''); let from = 0, at = 0, aff = '', asking = Promise.resolve();
+export const usd = c => (c < 1000 ? '$' + (c / 100).toFixed(2) : '$' + Math.round(c / 100).toLocaleString('en-US'));
+// Finds out what these cards cost, if it isn't known yet. false when there are no prices to show.
+export function learn(defs) {
+  if (OFFLINE) return Promise.resolve(false);
+  return (asking = asking.catch(() => {}).then(async () => { if (Date.now() - from > KEEP) { had.clear(); from = Date.now(); } const l = [...new Map(defs.filter(d => d && !d.custom && !had.has(key(d))).map(d => [key(d), d])).values()]; for (let i = 0; i < l.length; i += 1200) { const part = l.slice(i, i + 1200), r = await api.prices(part.map(d => [d.id, d.oid || ''])); aff = r.aff; at = r.at; if (!r.at) { from = 0; return false; } part.forEach((d, k) => had.set(key(d), r.p[k])); } return at > 0; }));
+}
+// One card: [cents, product] for the cheapest printing, or for exactly this one. null when nobody sells it.
+export const priceOf = (def, exact) => { const p = had.get(key(def)); return !p ? null : exact ? (p[3] ? [p[2], p[3]] : null) : [p[0], p[1]]; };
+export const sum = (cards, exact) => cards.filter(c => !isBasic(c.def)).reduce((n, c) => n + (priceOf(c.def, exact)?.[0] || 0) * c.q, 0);
+const mine = (c, coll) => Math.min(c.q, coll?.[c.def.oid || c.def.id]?.q || 0), count = l => l.reduce((n, c) => n + c.q, 0), many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const DAY = t => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }), out = (label, href, cls = '', ic = 'cart') => h('a.btn', { class: cls, href, target: '_blank', rel: 'noopener' }, icon(ic), h('span', label));
+// Whoever clicks a paid link has to be told, right where they click it.
+const paid = () => aff && h('p.caff', 'Affiliate link: this game may earn a share of what you buy. You pay the same.');
+
+// The line in a deck that says what it costs. `deck` and `coll` are asked for each time, because both can change.
+export function costLine(deck, coll = () => ({})) {
+  const el = h('button.pcost', { type: 'button', hidden: true, onclick: () => costSheet(deck(), coll()) }), draw = () => { const d = deck(), all = sum(d.cards), own = d.cards.filter(c => !isBasic(c.def) && mine(c, coll())), left = own.length ? sum(d.cards.map(c => ({ ...c, q: c.q - mine(c, coll()) }))) : all; el.hidden = !all; if (!all) return; el.replaceChildren(icon('cart'), h('span', h('small', 'What the cards cost'), h('b', 'About ' + usd(all)), own.length ? h('em', left ? `You own ${many(count(own), 'of them').replace('of thems', 'of them')}. The rest: about ${usd(left)}` : 'You own every card') : null), h('span.pmore', 'Prices and buying', icon('down'))); };
+  const load = debounce(() => learn(deck().cards.map(c => c.def)).then(ok => { if (ok) draw(); }).catch(() => { /* the deck works without them */ }), 60); return { el, draw() { if (at) draw(); load(); } };
+}
+// One card's price with a way to buy it, for the page about that card.
+export function cardCost(def) { const el = h('p.ccost', { hidden: true }); if (!OFFLINE && !def.custom) learn([def]).then(ok => { const p = ok && priceOf(def); if (!p) return; el.hidden = false; el.append(`From ${usd(p[0])} `, h('a', { href: cardLink(p[1], aff), target: '_blank', rel: 'noopener' }, 'Buy on TCGplayer'), aff ? h('small', ' Affiliate link') : ''); }).catch(() => {}); return el; }
+
+// Every card with its price, dearest first. Tap one to leave it out.
+export function costSheet(d, coll = {}) {
+  const has = d.cards.some(c => !isBasic(c.def) && mine(c, coll)), lands = count(d.cards.filter(c => isBasic(c.def))), off = new Set(); let need = has, exact = false, basics = false;
+  const big = h('div.cbig'), opts = h('div.copts'), list = h('div.clist'), foot = h('div.bgo.cgo'), seg = (l, now, f) => h('div.seg', l.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === now), onclick: () => { audio.sfx('tap2', { v: .5 }); f(k); draw(); } }, t)));
+  const rows = () => d.cards.filter(c => basics || !isBasic(c.def)).map(c => ({ c, def: c.def, q: need && !isBasic(c.def) ? c.q - mine(c, coll) : c.q, p: priceOf(c.def, exact) })).filter(r => r.q > 0).sort((a, b) => (b.p?.[0] || 0) * b.q - (a.p?.[0] || 0) * a.q || a.def.name.localeCompare(b.def.name));
+  const tally = () => {
+    const l = rows(), buy = l.filter(r => r.p && !off.has(key(r.def))), cents = buy.reduce((n, r) => n + r.p[0] * r.q, 0), n = count(buy), none = l.filter(r => !r.p), link = cartLink(buy.map(r => [r.q, r.p[1]]), aff);
+    big.replaceChildren(h('b', n ? 'About ' + usd(cents) : 'Nothing to buy'), h('span', n ? `${many(n, 'card')}${need ? ' you don’t own yet' : ''}${basics || !lands ? '' : ', without the basic lands'}` : l.length ? 'Tap a card below to put it back.' : 'You own every card in this deck.'));
+    foot.hidden = !l.length; foot.replaceChildren(h('p.ctip', h('b', 'Before you pay, press Optimize in the TCGplayer cart.'), ' It finds the fewest sellers, because each one charges shipping.'), h('div.row', btn('Copy the list', 'copy', () => copy(buy), 'quiet'), link ? out(`Buy ${many(n, 'card')} on TCGplayer`, link, 'go') : ''), paid() || ''); return none;
+  };
+  const copy = l => { const t = l.map(r => `${r.q} ${r.def.name}`).join('\n'); navigator.clipboard.writeText(t).then(() => toast(`Copied ${many(count(l), 'card')}. Any card shop’s deck search will take it.`), () => sheet('Card list', h('textarea', { rows: 14, readOnly: true, value: t, 'aria-label': 'Card list' }))); };
+  const row = r => { const k = key(r.def), b = h('button.crow', { type: 'button', 'aria-pressed': String(!!r.p && !off.has(k)), disabled: !r.p, onclick: () => { off.has(k) ? off.delete(k) : off.add(k); b.setAttribute('aria-pressed', String(!off.has(k))); audio.sfx('tap2', { v: .4 }); tally(); } }, h('i.ctick', icon('check')), cardImg(r.def, 0, { small: true, cls: 'cth' }), h('span', r.q > 1 ? `${r.q} ` : '', r.def.name.split(' // ')[0]), h('b', r.p ? usd(r.p[0] * r.q) : 'No price')); return b; };
+  const draw = () => {
+    const none = tally(); opts.replaceChildren(...[has && seg([[true, 'Cards I need'], [false, 'Whole deck']], need, k => { need = k; }), seg([[false, 'Cheapest versions'], [true, 'The versions shown']], exact, k => { exact = k; }), lands && h('label.cbas', h('input', { type: 'checkbox', checked: basics, onchange: e => { basics = e.target.checked; draw(); } }), `Include the ${many(lands, 'basic land')}`)].filter(Boolean));
+    list.replaceChildren(...rows().map(row)); if (none.length) list.append(h('p.dim', `${none.length === 1 ? `${none[0].def.name} has` : `${none.length} cards have`} no price today, so ${none.length === 1 ? 'it isn’t' : 'they aren’t'} in the total.`));
+  };
+  const s = sheet('What this deck costs', h('div.cost', big, d.starter || d.year ? h('p.cseal', 'You can also get this one as a finished deck, in one box. ', h('a', { href: sealedLink(d.name, aff), target: '_blank', rel: 'noopener' }, 'Look for it sealed')) : '', opts, list, h('p.dim.fine', `Prices are what cards have been selling for on TCGplayer as of ${DAY(at)}, before shipping and tax. Each seller sets their own. TCGplayer has nothing to do with this game.`), foot), { wide: true, cls: 'costs' }); draw(); return s;
+}

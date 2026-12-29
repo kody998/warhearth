@@ -56,6 +56,7 @@ export function touch(id, { name, face } = {}) {
   let p = L.players[id]; const now = Date.now(); if (!p || p.gone) { if (!str(name, 24)) return null; p = L.players[id] = { id, name: str(name, 24), face: FACE(face), pic: '', at: now, seen: now, rev: (p?.rev || 0) + 1, real: blank(), npc: blank(), friends: {}, vs: {}, log: [] }; save(); return p; }
   const n = str(name, 24) || p.name, f = face == null ? p.face : FACE(face); if (n !== p.name || f !== p.face) { p.name = n; p.face = f; p.rev++; save(); } if (now - p.seen > 36e5) { p.seen = now; dirty = true; timer ||= setTimeout(flush, 800); } return p;
 }
+export const nameOf = id => at(id)?.name || null;
 export const here = id => { seen.set(id, Date.now()); if (seen.size > 5000) for (const [k, t] of seen) if (Date.now() - t > HERE) seen.delete(k); };
 export const ranks = id => { const p = at(id); return p ? { real: p.real.n ? p.real.p : null, npc: p.npc.n ? p.npc.p : null } : null; };
 const short = b => ({ p: b.p, n: b.n, w: b.w, run: b.run, best: b.best }), tie = (a, b) => (a && b && a.friends[b.id] === 'yes' ? 'yes' : (a && a.friends[b.id] === 'out' && 'out') || (a && a.friends[b.id] === 'in' && 'in') || null);

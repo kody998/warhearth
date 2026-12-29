@@ -1,6 +1,7 @@
 // Online deck sources. Only known deck sites are contacted, always by deck id, never by arbitrary URL.
 import { parseDecklist } from '../shared/decklist.js';
 import { grade, brief } from '../shared/power.js';
+import { total } from './prices.js';
 const HEAD = { 'User-Agent': 'warhearth-tabletop/1.0', Accept: 'application/json' };
 const get = async (u, as = 'json') => { const r = await fetch(u, { headers: HEAD, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Object.assign(new Error(String(r.status)), { status: r.status }); return r[as](); };
 const paste = site => `${site} doesn’t let other apps read its decks. Open the deck there, choose Export or Copy as text, and paste it in the box below.`;
@@ -38,5 +39,5 @@ export async function discover({ commander, name, page = 1 }) {
 const led = new Map(); let busy = 0; const line = [], turn = () => (busy < 4 ? (busy++, Promise.resolve()) : new Promise(r => line.push(r))), done = () => (line.length ? line.shift()() : busy--);
 export function leaders(ids) {
   return Promise.all(ids.map(id => { const had = led.get(id); if (had && Date.now() - had.at < 864e5) return had.who; if (led.size > 4000) led.clear();
-    const who = turn().then(() => archidekt(id, true)).then(d => ({ who: d.cards.filter(c => c.commander).slice(0, 2).map(({ id, name }) => ({ id, name })), power: brief(grade(d.cards)) })).finally(done); led.set(id, { at: Date.now(), who }); return who.catch(() => { led.delete(id); return null; }); }));
+    const who = turn().then(() => archidekt(id, true)).then(d => ({ who: d.cards.filter(c => c.commander).slice(0, 2).map(({ id, name }) => ({ id, name })), power: brief(grade(d.cards)), usd: total(d.cards) })).finally(done); led.set(id, { at: Date.now(), who }); return who.catch(() => { led.delete(id); return null; }); }));
 }

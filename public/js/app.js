@@ -12,6 +12,7 @@ import { home, bar, backdrop, friends } from './menu.js';
 import * as lg from './league.js';
 import { leaguePage, isLeague, news, addLink, callList } from './ladder.js';
 import { Lobby } from './lobby.js';
+import { communityPage } from './look.js';
 import { clearTable } from './toys.js';
 import { Voice } from './voice.js';
 import { starters } from './official.js';
@@ -52,7 +53,7 @@ const app = {
   net: null, game: null, tick: 0, at: '', decks: allDecks, cast, pickArt: t => pickArt(t), friends() { friends(this); },
   async go(name, arg) {
     if (this.net) return; clearTable(); const my = ++this.tick, hash = '#' + (name === 'home' ? '' : name === 'deck' ? 'deck-' + arg : name); if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + (hash === '#' ? '' : hash)); backdrop();
-    const v = await ({ home: () => home(this), decks: () => decksView(this), deck: () => builderView(this, arg), cards: () => collectionView(this), ...(isLeague(name) && { [name]: () => leaguePage(this, name) }) }[name] || (() => home(this)))(); if (my !== this.tick) return; this.at = name; document.body.className = 'v-' + name + (isLeague(name) ? ' v-league' : ''); if (name !== 'home') v.classList.add('enter'); root.replaceChildren(name === 'home' ? '' : bar(this, name === 'deck' ? 'decks' : name, name === 'deck' ? () => this.go('decks') : null), v); scrollTo(0, 0);
+    const v = await ({ home: () => home(this), decks: () => decksView(this), deck: () => builderView(this, arg), cards: () => collectionView(this), gallery: () => communityPage(this), ...(isLeague(name) && { [name]: () => leaguePage(this, name) }) }[name] || (() => home(this)))(); if (my !== this.tick) return; this.at = name; document.body.className = 'v-' + name + (isLeague(name) ? ' v-league' : ''); if (name !== 'home') v.classList.add('enter'); root.replaceChildren(name === 'home' ? '' : bar(this, name === 'deck' ? 'decks' : name, name === 'deck' ? () => this.go('decks') : null), v); scrollTo(0, 0);
   },
   async needName() { if (P.name?.trim()) return true; const n = await ask('What should we call you?', { input: { placeholder: 'Your name', max: 24 }, ok: 'Sit down' }); if (!n?.trim()) return false; store.savePrefs({ name: n.trim() }); lg.hello(); return true; },
   // Starts a table friends can see and join. `call`: a friend to ask over right away.
@@ -79,7 +80,7 @@ function pickArt(title) {
     const s = sheet(title, [h('form.srch', { onsubmit: e => { e.preventDefault(); q.blur(); run(); } }, q, h('button.btn.go', { type: 'submit' }, icon('search'), 'Search')), res], { wide: true, onclose: () => done(got) }); run(); });
 }
 addEventListener('pointerdown', () => audio.unlock()); addEventListener('keydown', () => audio.unlock(), { once: true }); audio.mood('menu');
-const route = () => { if (app.net) return; const x = decodeURIComponent(location.hash.slice(1)); if (/^[A-Z2-9]{5}$/.test(x) && !OFFLINE) return app.join(x).then(() => { if (!app.net) app.go('home'); }); if (/^add-[A-Z2-9]{6}$/i.test(x)) return addLink(app, x.slice(4).toUpperCase()); if (x.startsWith('deck-')) return app.go('deck', x.slice(5)); app.go(['decks', 'cards'].includes(x) || isLeague(x) ? x : 'home'); };
+const route = () => { if (app.net) return; const x = decodeURIComponent(location.hash.slice(1)); if (/^[A-Z2-9]{5}$/.test(x) && !OFFLINE) return app.join(x).then(() => { if (!app.net) app.go('home'); }); if (/^add-[A-Z2-9]{6}$/i.test(x)) return addLink(app, x.slice(4).toUpperCase()); if (x.startsWith('deck-')) return app.go('deck', x.slice(5)); app.go(['decks', 'cards', 'gallery'].includes(x) || isLeague(x) ? x : 'home'); };
 feel(); setTimeout(warm, 1500); news(app); lg.watch(app); lg.hello(); addEventListener('hashchange', route); globalThis.warhearth = app;
 // When this runs as a published page, an update to the page carries a practice game across the reload.
 const hot = globalThis.claude?.hot; hot?.snapshot?.(() => (app.net && !app.net.online && app.net.s.status === 'playing' ? { game: app.net.s, v: 2 } : {}));

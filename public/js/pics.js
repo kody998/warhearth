@@ -1,6 +1,6 @@
 // Your own pictures: playmats, card backs, photos and dice. They live on this device. A copy goes to the table you sit down at, so the others can see it.
 import { get, set, newId, prefs as P, savePrefs, saveDeck } from './store.js';
-import { api } from './api.js';
+import { api, OFFLINE } from './api.js';
 import { readDie, writeDie } from '../shared/dice.js';
 export const KINDS = { mat: { list: 'mats', w: 1600, h: 933, most: 520 }, sleeve: { list: 'sleeves', w: 549, h: 765, most: 260 }, face: { list: 'faces', w: 384, h: 384, most: 110 } }, MOST = 24;
 const all = new Map(), sent = new Map(), have = { mat: [], sleeve: [], face: [], die: [] }, LIST = k => KINDS[k]?.list || 'dice';
@@ -21,9 +21,12 @@ export async function drop(kind, id) { have[kind] = have[kind].filter(x => x.id 
 async function share(id, online, data) {
   await ready; data ||= all.get(id); if (!data || !online) return data; const s = sent.get(id); if (s && Date.now() - s.at < 12e4) return s.url; const url = (async () => { const bin = atob(data.slice(data.indexOf(',') + 1)), b = new Uint8Array(bin.length); for (let i = 0; i < b.length; i++) b[i] = bin.charCodeAt(i); return api.upload(new Blob([b])); })(); sent.set(id, { url, at: Date.now() }); url.catch(() => sent.delete(id)); return url;
 }
+// A picture from the community can be taken back by whoever shared it. Then the usual one goes on the table instead.
+const there = new Set(); async function alive(u) { if (OFFLINE || !u?.startsWith('/uploads/') || there.has(u)) return true; try { const r = await fetch(u, { method: 'HEAD', cache: 'no-store' }); if (r.status === 404) return false; if (r.ok) there.add(u); } catch { /* can't tell, so it stays */ } return true; }
 // What a choice looks like to the table. A picture that isn't here (or can't be sent) falls back to the usual one.
 export async function wire(kind, v, online) {
   if (kind === 'die') { await ready; const x = myDie(v); if (!x?.sheet) return x ? solid(v) : isMine(v) || !v ? 'shadow' : v; try { return writeDie(x.d, await share(v, online, x.sheet)); } catch (e) { return { failed: e, plain: writeDie(x.d, '') }; } }
+  if (!isMine(v) && !await alive(kind === 'mat' ? v?.url : typeof v === 'string' && v.startsWith('pic:') ? v.slice(4) : '')) { if (JSON.stringify(P[kind]) === JSON.stringify(v)) savePrefs({ [kind]: kind === 'mat' ? 'gang' : 'classic' }); return PLAIN[kind]; }
   if (!isMine(v)) return kind === 'mat' ? (v?.url ? v : { id: v || 'gang' }) : kind === 'sleeve' ? v || 'classic' : v || ''; let u; try { u = await share(v, online); } catch (e) { return { failed: e }; }
   return u ? (kind === 'mat' ? { url: u } : kind === 'sleeve' ? 'pic:' + u : u) : kind === 'mat' ? { id: 'gang' } : kind === 'sleeve' ? 'classic' : '';
 }

@@ -3,7 +3,10 @@
 import { createHash } from 'node:crypto';
 import { writeFile, readdir, stat, unlink, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
-const SIDE = 4096, KEEP = 30 * 864e5, FULL = Number(process.env.UPLOADS_MB || 500) * 1e6, EACH = 60, WINDOW = 10 * 60e3; const sent = new Map(); let dir, adding = 0;
+const SIDE = 4096, KEEP = 30 * 864e5, FULL = Number(process.env.UPLOADS_MB || 500) * 1e6, EACH = 60, WINDOW = 10 * 60e3; const sent = new Map(); let dir, adding = 0, held = () => false;
+// Pictures in the community gallery stay for as long as they're in it.
+export const hold = f => { held = f; };
+export const discard = n => unlink(join(dir, n)).catch(() => {});
 // What kind of picture it really is, and how large, read from the file itself.
 export function sniff(b) {
   if (b.length < 30) return null; const s = (a, n) => b.toString('latin1', a, a + n);
@@ -19,7 +22,7 @@ export async function keepPicture(b, who, now = Date.now()) {
 }
 // Pictures nobody has brought to a table for a month go, and the oldest go first if there are too many.
 export async function sweep(now = Date.now()) {
-  const l = []; for (const n of await readdir(dir)) try { const s = await stat(join(dir, n)); l.push({ n, at: s.mtimeMs, size: s.size }); } catch { /* just removed */ } l.sort((a, b) => a.at - b.at); let all = l.reduce((n, x) => n + x.size, 0), gone = 0;
+  const l = []; for (const n of await readdir(dir)) if (!held(n)) try { const s = await stat(join(dir, n)); l.push({ n, at: s.mtimeMs, size: s.size }); } catch { /* just removed */ } l.sort((a, b) => a.at - b.at); let all = l.reduce((n, x) => n + x.size, 0), gone = 0;
   for (const x of l) { if (now - x.at < KEEP && all <= FULL) break; await unlink(join(dir, x.n)).catch(() => {}); all -= x.size; gone++; } return gone;
 }
 export async function initUploads(d) { dir = d; await sweep().catch(() => {}); setInterval(() => sweep().catch(() => {}), 6 * 36e5).unref(); }

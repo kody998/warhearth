@@ -47,6 +47,12 @@ Real cards load from the internet as you play, with their full official artwork 
 
 Decks live on each device. Use **Send to another device** on the Decks page to copy them across.
 
+### What a deck costs
+
+Every deck shows what its cards cost: your own decks, official ones, and the ones you find online. Tap it for the list. Choose the cheapest versions or the ones shown, only the cards you don't own yet, with or without basic lands, and leave out any card you like. **Buy on TCGplayer** opens a cart with exactly those cards, or copy the list for another shop. Press **Optimize** in TCGplayer's cart before paying, because every seller there charges their own shipping.
+
+Prices are TCGplayer's, taken once a day from Scryfall's open data (`server/prices.js`), without shipping or tax. They aren't shown when they are more than five days old. Buying happens on TCGplayer's own site. TCGplayer has not approved or endorsed this game.
+
 ### How strong is a deck?
 
 Every deck shows a power grade from 1 to 10 and its official Commander bracket. Tap the grade in the deck builder to see why: which cards count, what makes the deck strong, what holds it back, and what to take out for a lower bracket. Swapping a card shows what it does to the grade first. When people sit down together, the table says how evenly their decks are matched.
@@ -113,11 +119,24 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - A card you've opened lists its Magic words. Tap one to see what it means.
 - Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them. **Each deck can have its own playmat, card back and dice**: choose **Just this deck** when you pick one, or open the deck and use **More**.
 - **Your own pictures** work for playmats, card sleeves and your player photo. Tap your name on the first screen, or **Your look** in the game menu, then crop the picture by dragging and zooming. Everyone at the table sees them. Tap a player to hide theirs on your screen.
+- **Gallery.** Share a playmat or card back you made, and use the ones other players shared, sorted by newest or most used. New pictures wait until the person who runs the game approves them. Anyone can report one, and three reports hide it until it has been looked at. You can take yours back at any time.
 - **New sleeves go on in front of you.** Change your card back and the deck is sleeved on your own playmat, card by card, then held up. A tap skips it. Going back to the original peels them off again.
 - **Made to run smoothly on phones.** Effects and pictures are made ready before they're needed, and if a phone falls behind, the table gets slightly coarser instead of slower. Choose the graphics yourself under **Look** in the game menu.
 - The menu has separate volume for music and effects, and can play your own music instead.
 
 The host can turn off **Enforce the rules** in the lobby for a free-form table, where players move cards themselves, as with real cards. A referee still checks timing and mana and lists triggers, but you can overrule it. Use that for custom cards, and for the few cards the engine doesn't know, which are mostly joke cards. Every card in all 179 official decks is covered.
+
+## If you run the game
+
+**Owner's desk**, at the bottom of **Settings**, then **About**, opens with the owner's code. It shows shared pictures waiting for approval and pictures people reported, and it holds the TCGplayer affiliate link. While a link is saved there, every buy link in the game goes through it and says **Affiliate link** beside the button.
+
+The code itself isn't in this repository, only a fingerprint of the one used on the original server. For your own server, choose a long random code of letters and numbers and set `OWNER_CODE_HASH` to its fingerprint:
+
+```
+node -e "console.log(require('crypto').createHash('sha256').update('owner:' + 'YOURCODE').digest('hex'))"
+```
+
+Write the code in capitals without spaces or dashes in that command. Two more settings are optional: `TCGPLAYER_AFFILIATE` (an affiliate link to start with) and `GALLERY_MB` (how much disk the gallery may use, 1,500 by default).
 
 ## For developers
 

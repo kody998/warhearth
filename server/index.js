@@ -11,11 +11,14 @@ import { initCards, ship, resolveCards, tokensFor, search, prints, allNames, art
 import { importUrl, archidekt, discover, leaders } from './imports.js';
 import { bundled, FEATURED, initPrecons, precon, preconList, sold } from './precons.js';
 import { initCompany, company } from './company.js';
-import { initPower, changers, officialPower } from './power.js';
+import { initPower, changers, officialPower, officialCost } from './power.js';
+import { initPrices, keepFresh, pricedAt, prices } from './prices.js';
 import { initRooms, createRoom, getRoom, onSocket, machine, lastStart } from './rooms.js';
 import { rulesReady } from './rules/game.js';
 import { initUploads, keepPicture } from './uploads.js';
 import * as league from './league.js';
+import * as gallery from './gallery.js';
+import * as owner from './owner.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PORT = Number(process.env.PORT) || 3000, DATA = process.env.DATA_DIR || join(ROOT, 'data');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.gz': 'application/gzip', '.txt': 'text/plain; charset=utf-8' };
@@ -24,7 +27,7 @@ const files = new Map(), buckets = new Map();
 let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
 const box = await bundled(); ship(box?.cards);
-await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold)]);
+await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initPrices(DATA), owner.initOwner(DATA), gallery.initGallery(DATA, { nameOf: league.nameOf, showNow: () => owner.settings().open })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold)]);
 // A transfer holds somebody's whole player, so it goes as soon as its day is over.
 const tidySync = async () => { for (const f of await readdir(join(DATA, 'sync')).catch(() => [])) if (/^[A-Z2-9]{12}\.json$/.test(f)) { const p = join(DATA, 'sync', f), s = await stat(p).catch(() => null); if (s && Date.now() - s.mtimeMs > 864e5) await unlink(p).catch(() => {}); } }; tidySync(); setInterval(tidySync, 36e5).unref();
 setInterval(() => buckets.clear(), 60000).unref();
@@ -36,7 +39,7 @@ const readJson = async (req, max = 3e6) => { try { return JSON.parse(await body(
 const face = d => d && { id: d.id, name: d.name, faces: d.faces.slice(0, 1).map(({ name, type, img, small, big }) => ({ name, type, img, small, big })) };
 const ipOf = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
 const bad = (m, code = 400) => Object.assign(new Error(m), { code });
-const keyOf = req => league.cleanKey(req.headers['x-player']), idIf = req => { const k = keyOf(req); return k ? league.idOf(k) : null; }, who = req => { const id = idIf(req); if (!id) throw bad('Choose a name first.', 401); return id; };
+const keyOf = req => league.cleanKey(req.headers['x-player']), idIf = req => { const k = keyOf(req); return k ? league.idOf(k) : null; }, who = req => { const id = idIf(req); if (!id) throw bad('Choose a name first.', 401); return id; }, boss = req => { const id = idIf(req); if (!owner.isOwner(id)) throw bad('Only the owner can do that.', 403); return id; };
 
 export function lanUrl() { for (const l of Object.values(networkInterfaces())) for (const a of l) if (a.family === 'IPv4' && !a.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(a.address)) return `http://${a.address}:${PORT}`; return `http://localhost:${PORT}`; }
 export const setPublicUrl = u => { publicUrl = u; };
@@ -65,10 +68,12 @@ const api = {
   'GET /api/import': async q => { const d = q.get('archidekt') && /^\d+$/.test(q.get('archidekt')) ? await archidekt(q.get('archidekt')) : await importUrl(String(q.get('url') || '').slice(0, 400)); const { cards, ...meta } = d; return buildDeck(cards, meta); },
   'GET /api/starters': async () => ({ decks: await starters() }),
   'GET /api/precon': async q => official(String(q.get('id') || '')),
-  'GET /api/precons': async () => { const l = await preconList(), defs = await resolveCards(l.flatMap(d => d.cmd)), power = await officialPower(); let k = 0; return { decks: l.map(d => { const lead = d.cmd.map(() => defs[k++]).filter(Boolean); return { id: d.id, name: d.name, year: d.year, cmd: d.cmd.map(c => c.name).join(' and '), lead: lead.map(face), power: power(d.id), colors: 'WUBRG'.split('').filter(c => lead.some(x => x.ci.includes(c))) }; }) }; },
+  'GET /api/precons': async () => { const l = await preconList(), defs = await resolveCards(l.flatMap(d => d.cmd)), power = await officialPower(); let k = 0; return { decks: l.map(d => { const lead = d.cmd.map(() => defs[k++]).filter(Boolean); return { id: d.id, name: d.name, year: d.year, cmd: d.cmd.map(c => c.name).join(' and '), lead: lead.map(face), power: power(d.id), usd: officialCost(d.id), colors: 'WUBRG'.split('').filter(c => lead.some(x => x.ci.includes(c))) }; }) }; },
   'GET /api/discover': async q => discover({ commander: (q.get('commander') || '').slice(0, 120), name: (q.get('name') || '').slice(0, 80), page: Math.max(1, +q.get('page') || 1) }),
   // The commanders of up to 24 public decks, in the order asked. null where a deck couldn't be read.
-  'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x?.who || [])); let k = 0; return { decks: l.map(x => x && { lead: x.who.map(() => face(defs[k++])).filter(Boolean), power: x.power }) }; },
+  'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x?.who || [])); let k = 0; return { decks: l.map(x => x && { lead: x.who.map(() => face(defs[k++])).filter(Boolean), power: x.power, usd: x.usd }) }; },
+  // What cards cost: [[printing, card], …] in, and out come [cents, product] pairs for the cheapest printing and for that exact one.
+  'POST /api/prices': async (q, req) => { const j = await readJson(req), id = x => (/^[0-9a-f-]{36}$/.test(x) ? x : ''), at = pricedAt(); return { at, aff: owner.shopLink(), p: at ? prices((Array.isArray(j.cards) ? j.cards : []).slice(0, 1500).map(c => [id(c?.[0]), id(c?.[1])])) : [] }; },
   // What other people's decks with this commander play: how many decks were counted, and in how many of them each card turned up.
   'GET /api/company': async q => (await company(String(q.get('names') || '').slice(0, 200).split('|'))) || { n: 0, cards: {} },
   'GET /api/changers': async () => ({ names: await changers() }),
@@ -78,17 +83,22 @@ const api = {
   'POST /api/me': async (q, req, res) => {
     const j = await readJson(req, 4000), own = keyOf(req), key = own || league.cleanKey(/(?:^|;\s*)wizard=([A-Z0-9]+)/.exec(req.headers.cookie || '')?.[1]); if (!key) return { me: null, ...league.stamp() };
     const id = league.idOf(key); if (j.had && j.had !== league.stamp().ledger && league.mayRestore()) return { want: true, ...league.stamp() };
-    if (j.name || league.ranks(id)) league.touch(id, { name: j.name, face: j.face }); league.here(id); res.setHeader('Set-Cookie', `wizard=${key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`); return { ...(!own && { key }), ...league.stamp(), ...league.home(id) };
+    if (j.name || league.ranks(id)) league.touch(id, { name: j.name, face: j.face }); league.here(id); res.setHeader('Set-Cookie', `wizard=${key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`); return { ...(!own && { key }), ...league.stamp(), ...league.home(id), ...(owner.isOwner(id) && { boss: gallery.waiting() }) };
   },
   'GET /api/player': async (q, req) => league.profile(String(q.get('id') || ''), idIf(req)),
   'GET /api/board': async (q, req) => league.board(q.get('b'), q.get('who'), idIf(req), q.get('by')),
   'GET /api/find': async (q, req) => ({ players: league.find(q.get('q'), who(req)) }),
   'POST /api/friend': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (!['add', 'yes', 'no', 'drop'].includes(j.what)) throw bad('Bad request.'); const tie = league.befriend(id, String(j.id || ''), j.what); return { tie, ...league.stamp(), ...league.home(id) }; },
   'POST /api/call': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (j.off) { league.uncall(id, String(j.id)); return { ok: true }; } return { on: league.call(id, String(j.id || '')) }; },
-  'POST /api/forget': async (q, req, res) => { league.forget(who(req)); res.setHeader('Set-Cookie', 'wizard=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'); return { ok: true }; },
+  'POST /api/forget': async (q, req, res) => { const id = who(req); await gallery.forget(id); await owner.leave(id); league.forget(id); res.setHeader('Set-Cookie', 'wizard=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'); return { ok: true }; },
   'GET /api/keep': async (q, req) => league.sealed(who(req)),
   'POST /api/restore': async (q, req) => { who(req); return { back: league.restore((await readJson(req, 12e6)).data) }; },
   'POST /api/upload': async (q, req) => ({ url: await keepPicture(await body(req, 4e6), ipOf(req)) }),
+  // ---- the community's pictures, and what only the owner can do
+  'GET /api/gallery': async (q, req) => gallery.browse({ kind: q.get('kind'), sort: q.get('sort'), page: +q.get('page') || 1, me: idIf(req) }),
+  'POST /api/gallery': async (q, req) => { const j = await readJson(req, 4000), id = who(req); return j.what === 'use' ? gallery.use(j.id, id) : j.what === 'tell' ? gallery.tell(j.id, id, j.why) : j.what === 'back' ? gallery.takeBack(j.id, id) : gallery.share(id, ipOf(req), j); },
+  'GET /api/owner': async (q, req) => { boss(req); return { ...owner.settings(), ...gallery.desk() }; },
+  'POST /api/owner': async (q, req) => { const j = await readJson(req, 4000); if (j.code) { await owner.claim(who(req), j.code); return { ...owner.settings(), ...gallery.desk() }; } boss(req); if (j.id) await gallery.judge(j.id, j.what); else await owner.change(j); return { ...owner.settings(), ...gallery.desk() }; },
   // Carries decks and collection from one of your devices to another. The code is the only key, so it is long and random.
   'POST /api/sync': async (q, req) => { const b = await body(req, 12e6); JSON.parse(b); const code = Array.from(randomBytes(12), x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join(''); await writeFile(join(DATA, 'sync', code + '.json'), b); return { code: code.replace(/(.{4})(?=.)/g, '$1-') }; },
   'GET /api/sync': async q => { const c = (q.get('code') || '').toUpperCase().replace(/[^A-Z2-9]/g, ''); if (c.length !== 12) throw bad('That transfer code should have 12 characters.'); const f = join(DATA, 'sync', c + '.json'); try { if (Date.now() - (await stat(f)).mtimeMs > 864e5) throw 0; return JSON.parse(await readFile(f, 'utf8')); } catch { throw bad('That transfer code has expired or doesn’t exist.', 404); } },
@@ -120,4 +130,4 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4e6, perMessa
 wss.on('connection', onSocket); wss.on('error', () => {});
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000).unref();
 server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `\n  Shadow Wizard Money Gang is already running, or something else is using port ${PORT}.\n  Open http://localhost:${PORT}, or close the other window and try again.\n` : e.message); process.exit(1); });
-server.listen(PORT, () => { if (!process.env.QUIET) { starters().catch(() => {}); setTimeout(() => { officialPower().catch(() => {}); changers(); }, 4000).unref(); } if (!process.env.QUIET) console.log(`\n  Shadow Wizard Money Gang is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });
+server.listen(PORT, () => { if (!process.env.QUIET) { starters().catch(() => {}); setTimeout(() => { officialPower().catch(() => {}); changers(); }, 4000).unref(); setTimeout(keepFresh, 15000).unref(); } if (!process.env.QUIET) console.log(`\n  Shadow Wizard Money Gang is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });
