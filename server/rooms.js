@@ -21,10 +21,12 @@ const AWAY = Number(process.env.RULES_AWAY_MS) || 18e4; let running = 0;
 export let lastStart = null; const mb = n => Math.round(n / 2 ** 20);
 const note = (g, t, e) => { lastStart = { ok: !e, seconds: (Date.now() - t) / 1000, engine: g.up, heap: g.engine?.memory, steps: g.table?.steps, error: e?.message }; };
 export const machine = () => ({ limit: Math.round(MEMORY), total: mb(totalmem()), free: mb(freemem()), node: mb(process.memoryUsage().rss), cpus: availableParallelism(), tables: TABLES, running, played: [...rooms.values()].filter(r => r.rules && r.socks.size).length }); // running: games open. played: the ones somebody is sitting at right now.
+// Closes games everybody has walked away from. It goes by when the last person left, not by the last move, because a game can carry on for a while without them.
+export function tidy(now = Date.now()) { for (const [k, r] of rooms) { if (r.socks.size) continue; if (r.rules && now - r.left > 27 * 6e4) { if (r.alone()) r.settle(r.rules, true); r.end('Everyone left, so the game was closed.'); } if (now - r.at > 6 * 36e5) { clearInterval(r.timer); rooms.delete(k); } } }
 export async function initRooms(dataDir) {
   dir = join(dataDir, 'rooms'); await mkdir(dir, { recursive: true });
   for (const f of await readdir(dir)) if (Date.now() - (await stat(join(dir, f))).mtimeMs > 3 * 864e5) await unlink(join(dir, f)).catch(() => {});
-  setInterval(() => { for (const [k, r] of rooms) { if (r.socks.size) continue; if (r.rules && Date.now() - r.at > 9e5 * 3) { if (r.alone()) r.settle(r.rules, true); r.end('Everyone left, so the game was closed.'); } if (Date.now() - r.at > 6 * 36e5) { clearInterval(r.timer); rooms.delete(k); } } }, 3e5).unref();
+  setInterval(tidy, 3e5).unref();
 }
 // What's wrong with a deck, in words a player can act on.
 export function friendly(p) {
