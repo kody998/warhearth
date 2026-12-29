@@ -23,6 +23,7 @@ async function load(id) {
 }
 // Upgrades Unleashed was printed with a second Mossfire Valley where a basic land should be, which Commander doesn't allow. The spare is a Mountain here.
 const legal = (id, d) => { if (id !== 'UpgradesUnleashed_NEC') return d; const two = d.cards.find(c => c.name === 'Mossfire Valley' && c.q === 2), land = d.cards.find(c => c.name === 'Mountain'); return two && land ? { ...d, cards: d.cards.map(c => (c === two ? { ...c, q: 1 } : c === land ? { ...c, q: c.q + 1 } : c)) } : d; };
+export const sold = () => Object.values(db.decks);
 export async function precon(id) { if (!/^\w{3,90}$/.test(id)) throw new Error('Unknown deck.'); const had = !!db.decks[id], d = await load(id); if (!had) save(); return legal(id, d); }
 // Every released one, newest first. Reprints of a whole deck and foil editions are left out.
 export function preconList() {

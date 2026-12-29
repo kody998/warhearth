@@ -1,0 +1,26 @@
+// Which card to take out, which to put in, and why.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { outs, ins, plan, absent, wishes, setPopular, rankOf } from '../shared/advice.js';
+import { isBasic, isLand, fits } from '../shared/roles.js';
+import { setCombos } from '../shared/power.js';
+import { tally } from '../server/company.js';
+const read = f => readFileSync(new URL(f, import.meta.url)), J = JSON.parse(gunzipSync(read('../server/data/official.json.gz'))), known = Object.values(JSON.parse(gunzipSync(read('../server/data/company.json.gz'))));
+const deck = k => J.decks[k].cards.map(([id, q, x]) => ({ q, def: J.cards[id], commander: !!x })), find = n => Object.values(J.cards).find(d => d.name === n), gisa = deck('WretchedRanks_FDC'), co = JSON.parse(gunzipSync(read('../server/data/company.json.gz')))['ghoulcaller gisa'];
+const C = (name, type, text = '', cmc = 2, more = {}) => ({ id: name, oid: name.padEnd(8, '_'), name, cmc, ci: [], faces: [{ name, type, text, cost: `{${cmc}}` }], ...more }), of = (l, n) => l.find(x => (x.c?.def || x.def).name === n);
+setPopular(JSON.parse(read('../shared/popular.json'))); setCombos(JSON.parse(read('../shared/combos.json')));
+test('the numbers that come with the game are there', () => { assert.equal(known.length, 6); assert.ok(co.n > 5); assert.ok(rankOf(find('Sol Ring')) < 5); });
+test('every official deck gets a first pick with a reason, never its commander', () => { let n = 0; for (const k in J.decks) { const d = deck(k), l = outs(d, null); assert.ok(!l.some(x => x.c.commander), k); assert.ok(l.length > 40, k); assert.ok(l[0].why.length, `${k}: ${l[0].c.def.name}`); assert.ok(l.every((x, i) => !i || l[i - 1].s >= x.s), k); assert.ok(!/undefined|NaN|\$\{|null/.test(l.flatMap(x => [...x.why, ...x.hold, ...x.tags]).join()), k); n++; } assert.ok(n > 50); });
+test('knowing other people’s decks, it takes out what they leave out and warns about what they all play', () => { const l = outs(gisa, find('Plague Belcher') || C('New', 'Creature — Zombie'), { co }), first = co.cards[l[0].c.def.oid.slice(0, 8)]?.[0] || 0; assert.ok(first <= co.n * .15, `${l[0].c.def.name} is in ${first} decks`); assert.match(l[0].why.join(), /other Ghoulcaller Gisa decks play it/); const ring = of(l, 'Sol Ring'); assert.ok(ring.hold.length); assert.ok(l.indexOf(ring) > l.length * .6); });
+test('cards you added yourself are left alone', () => { const a = outs(gisa, null, { co })[0].c.def, b = outs(gisa, null, { co, added: new Set([a.oid]) }); assert.notEqual(b[0].c.def.name, a.name); });
+test('a land makes room by taking out a land, and each basic is one line', () => { const l = outs(gisa, C('New Land', 'Land', '{T}: Add {B}.', 0), { co }); assert.ok(isLand(l[0].c.def), l[0].c.def.name); assert.equal(l.filter(x => isBasic(x.c.def)).length, new Set(gisa.filter(c => isBasic(c.def)).map(c => c.def.name)).size); });
+test('what goes in for a card: in your colors, not there yet, and with a reason', () => { const out = gisa.find(c => c.def.name === 'Sol Ring'), l = ins(gisa, out, ['Arcane Signet', 'Thought Vessel', 'Mind Stone', 'Diabolic Intent'].map(find).filter(Boolean), { co }); assert.ok(l.length); const have = new Set(gisa.map(c => c.def.oid)); assert.ok(l.every(x => !have.has(x.def.oid))); assert.ok(l.every(x => x.why.length || x.hold.length || x.tags.length)); });
+test('cards others play and this deck doesn’t, the most played first', () => { const l = absent(gisa, co), have = new Set(gisa.map(c => c.def.oid.slice(0, 8))); assert.ok(l.length > 20); assert.ok(l.every(([, n], i) => !i || l[i - 1][1] >= n)); for (const k of have) assert.ok(!l.some(([id]) => id === co.cards[k]?.[1] && !co.cards[k]), k); });
+test('a commander nobody has numbers for still gets ideas', () => { const w = wishes(gisa); assert.ok(w.length); assert.ok(w.some(o => o.sub === 'Zombie' || /zombie/i.test(JSON.stringify(o))), JSON.stringify(w)); assert.equal(plan(gisa).tribe, 'Zombie'); assert.ok(plan(gisa, { n: 2, cards: {} }).co == null, 'two decks say nothing'); });
+test('an empty or tiny deck doesn’t break it', () => { assert.deepEqual(outs([], null), []); assert.deepEqual(outs([{ q: 1, def: gisa.find(c => c.commander).def, commander: true }], find('Sol Ring')), []); assert.ok(Array.isArray(wishes([]))); });
+test('counting decks: one for each person, nothing for unchanged official ones, basics or other commanders', () => {
+  const card = (name, commander) => ({ name, id: 'p' + name, commander, def: C(name, /^(?:Swamp)$/.test(name) ? 'Basic Land — Swamp' : 'Creature') }), D = (by, ...n) => ({ by, cards: [card('Boss', true), ...n.map(x => card(x)), card('Swamp')] }), sold = [{ cards: ['Boss', 'A', 'B', 'C', 'D', 'E', 'Swamp'].map(name => ({ name })) }];
+  const t = tally([D('ann', 'A', 'X', 'Y'), D('ann', 'A', 'X', 'Z'), D('bo', 'A', 'X'), D('cy', 'A', 'B', 'C', 'D', 'E'), { by: 'di', cards: [card('Other', true), card('A')] }], ['Boss'], sold), n = k => t.cards[k.padEnd(8, '_')]?.[0]; assert.equal(t.n, 2); assert.equal(n('A'), 2); assert.equal(n('X'), 2); assert.equal(n('Z'), undefined); assert.equal(n('Swamp'), undefined);
+});

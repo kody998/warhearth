@@ -9,7 +9,8 @@ import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { initCards, ship, resolveCards, tokensFor, search, prints, allNames, art } from './cards.js';
 import { importUrl, archidekt, discover, leaders } from './imports.js';
-import { bundled, FEATURED, initPrecons, precon, preconList } from './precons.js';
+import { bundled, FEATURED, initPrecons, precon, preconList, sold } from './precons.js';
+import { initCompany, company } from './company.js';
 import { initPower, changers, officialPower } from './power.js';
 import { initRooms, createRoom, getRoom, onSocket, machine, lastStart } from './rooms.js';
 import { rulesReady } from './rules/game.js';
@@ -23,7 +24,7 @@ const files = new Map(), buckets = new Map();
 let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
 const box = await bundled(); ship(box?.cards);
-await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA)]);
+await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold)]);
 // A transfer holds somebody's whole player, so it goes as soon as its day is over.
 const tidySync = async () => { for (const f of await readdir(join(DATA, 'sync')).catch(() => [])) if (/^[A-Z2-9]{12}\.json$/.test(f)) { const p = join(DATA, 'sync', f), s = await stat(p).catch(() => null); if (s && Date.now() - s.mtimeMs > 864e5) await unlink(p).catch(() => {}); } }; tidySync(); setInterval(tidySync, 36e5).unref();
 setInterval(() => buckets.clear(), 60000).unref();
@@ -68,6 +69,8 @@ const api = {
   'GET /api/discover': async q => discover({ commander: (q.get('commander') || '').slice(0, 120), name: (q.get('name') || '').slice(0, 80), page: Math.max(1, +q.get('page') || 1) }),
   // The commanders of up to 24 public decks, in the order asked. null where a deck couldn't be read.
   'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x?.who || [])); let k = 0; return { decks: l.map(x => x && { lead: x.who.map(() => face(defs[k++])).filter(Boolean), power: x.power }) }; },
+  // What other people's decks with this commander play: how many decks were counted, and in how many of them each card turned up.
+  'GET /api/company': async q => (await company(String(q.get('names') || '').slice(0, 200).split('|'))) || { n: 0, cards: {} },
   'GET /api/changers': async () => ({ names: await changers() }),
   'POST /api/rooms': async (q, req) => ({ code: createRoom((await readJson(req, 1000).catch(() => null))?.open).code }),
   'GET /api/room': async q => { const r = await getRoom(q.get('code')); if (!r) throw bad('No table has that code.', 404); return { code: r.code, status: r.s.status, seats: r.s.order.length }; },

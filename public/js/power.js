@@ -2,11 +2,12 @@
 import { h, icon, btn, sheet } from './ui.js';
 import { OFFLINE, api } from './api.js';
 import { art } from './menu.js';
+import { setPopular } from '../shared/advice.js';
 import { grade, brief, bandOf, toFit, match, setCombos, setGameChangers, gameChangers, markOfficial, BRACKETS } from '../shared/power.js';
 export { grade, markOfficial, bandOf };
-// The combo list is only fetched once something needs a grade.
+// The combo list, and how often each card is played, are only fetched once something needs a grade.
 let up = null, is = false; export const loaded = () => is;
-export const ready = () => (up ||= (async () => { const [c, n] = await Promise.all([fetch(OFFLINE ? 'shared/combos.json' : '/shared/combos.json').then(r => r.json()).catch(() => null), OFFLINE ? null : api.changers().catch(() => null)]); if (c) setCombos(c); if (n) setGameChangers(n); is = true; })());
+export const ready = () => (up ||= (async () => { const list = f => fetch(`${OFFLINE ? '' : '/'}shared/${f}.json`).then(r => r.json()).catch(() => null), [c, n, k] = await Promise.all([list('combos'), OFFLINE ? null : api.changers().catch(() => null), list('popular')]); if (k) setPopular(k); if (c) setCombos(c); if (n) setGameChangers(n); is = true; })());
 const say = n => (n >= 10 ? '10' : n.toFixed(1)), many = (n, w) => `${n} ${n === 1 ? w : w + 's'}`, list = (l, n = 3) => { const w = [...new Set(l.map(c => c.name.split(' // ')[0]))], x = w.length > n ? [...w.slice(0, n), `${w.length - n} more`] : w; return x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x.at(-1)}`; };
 const TITLE = p => `Power ${say(p.n)} out of 10. Bracket ${p.b}, ${BRACKETS[p.b][0]}.`;
 // ---- the gem. `p` is { n, b }, or a deck, whose grade is worked out in a quiet moment.
@@ -43,4 +44,4 @@ export function why(d, g, ro) {
     h('div.row.mid', btn('See the whole scale', 'trophy', () => import('./explain.js').then(m => m.explain('deck')), 'quiet')), h('details', h('summary', 'How grading works'), h('p', 'The bracket follows the official Commander Brackets from December 2026: how many Game Changers a deck has, and whether it has two-card combos, extra turns or ways to shut off lands. Bracket 1 is for theme decks made just for fun, which only you can decide.'), h('p', `The power number looks at everything else: every card is read, checked against ${gameChangers().length} Game Changers and more than 25,000 known combos, and the deck is dealt out 400 times to see how fast it starts.`), h('p', 'It was tuned on about 450 public decks whose owners said which bracket they play in. It came within one bracket of them more than 9 times out of 10. It can’t see how well you play, or a clever plan it has never met, so treat it as a good guess.'), h('p', 'It’s about decks in people’s hands. Computer players don’t know how to use the strongest decks, so a higher grade doesn’t make them harder to beat.'), h('p.dim', 'Combos come from Commander Spellbook.'))), { cls: 'power' });
 }
 // What one swap does to the grade.
-export function shift(cards, out, def) { if (!is) return null; const a = grade(cards); if (!a) return null; const l = cards.map(c => (c === out ? (c.q > 1 ? { ...c, q: c.q - 1 } : null) : c)).filter(Boolean); l.push({ q: 1, def, commander: out.commander }); const b = grade(l); return b && { from: a, to: b, text: Math.abs(b.power - a.power) < .05 && a.bracket === b.bracket ? `Power stays at ${say(a.power)}` : `Power ${say(a.power)} → ${say(b.power)}${a.bracket !== b.bracket ? `, bracket ${a.bracket} → ${b.bracket}` : ''}` }; }
+export function shift(cards, out, def) { if (!is) return null; const a = grade(cards); if (!a) return null; const l = cards.map(c => (c === out ? (c.q > 1 ? { ...c, q: c.q - 1 } : null) : c)).filter(Boolean); if (def) l.push({ q: 1, def, commander: out.commander }); const b = grade(l); return b && { from: a, to: b, text: Math.abs(b.power - a.power) < .05 && a.bracket === b.bracket ? `Power stays at ${say(a.power)}` : `Power ${say(a.power)} → ${say(b.power)}${a.bracket !== b.bracket ? `, bracket ${a.bracket} → ${b.bracket}` : ''}` }; }

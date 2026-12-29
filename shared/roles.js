@@ -22,25 +22,26 @@ const seen = new WeakMap();
 export function rolesOf(d) { if (!d) return []; if (seen.has(d)) return seen.get(d); const t = txt(d), r = isLand(d) ? ['land'] : Object.keys(ROLES).filter(k => ROLES[k][2]?.test(t)); if (r.includes('wipe') && r.includes('removal') && !/target/i.test(t)) r.splice(r.indexOf('removal'), 1); seen.set(d, r); return r; }
 export const countRole = (cards, r) => cards.reduce((n, c) => n + (rolesOf(c.def).includes(r) ? c.q : 0), 0);
 export const NEEDS = Object.keys(ROLES).filter(r => ROLES[r][3]).map(r => [r, ROLES[r][3]]);
+// More than one of a creature type: Elves, Allies, Eldrazi.
+const SAME = /^(?:Merfolk|Treefolk|Kithkin|Eldrazi|Samurai|Ninja|Naga|Moonfolk|Kor|Kavu|Viashino|Vedalken|Aetherborn|Fish|Squid|Sheep|Elk|Moose|Myr)$/, ODD = { Elf: 'Elves', Dwarf: 'Dwarves', Wolf: 'Wolves', Werewolf: 'Werewolves', Mouse: 'Mice', Ox: 'Oxen', Praetor: 'Praetors' };
+export const herd = t => ODD[t] || (SAME.test(t) ? t : /(?:s|x|ch|sh)$/.test(t) ? t + 'es' : /[^aeiou]y$/.test(t) ? t.slice(0, -1) + 'ies' : t + 's');
 // The creature type a deck is built around, if there is one.
 export function tribe(cards) { const n = {}; for (const c of cards) { const t = typ(c.def); if (/Creature/.test(t)) for (const s of new Set(t.split('—').slice(1).join(' ').split(/[\s/]+/).filter(Boolean))) n[s] = (n[s] || 0) + c.q; } const all = cards.reduce((s, c) => s + (/Creature/.test(typ(c.def)) ? c.q : 0), 0), [t, k] = Object.entries(n).sort((a, b) => b[1] - a[1])[0] || []; return k >= 9 && k >= all * .45 && t !== 'Human' ? t : null; }
 
-// What to look for: {role, type, sub, min, max, ci, text, usd, lead}. The same wish as words for the online search, and as a test for cards already here.
+// What to look for: {role, type, sub, min, max, ci, text, usd, lead, raw (search words as they are), is (a test)}. The same wish as words for the online search, and as a test for cards already here.
 export function toQuery(o) {
-  const p = [], t = (o.text || '').trim(); if (t) p.push(/[:<>=]/.test(t) ? `(${t})` : `(name:"${t.replace(/"/g, '')}" or oracle:"${t.replace(/"/g, '')}")`); if (o.lead) p.push('is:commander'); if (o.role && ROLES[o.role]) p.push(ROLES[o.role][1]); if (o.type) p.push('t:' + o.type.toLowerCase()); if (o.sub) p.push('t:' + o.sub.toLowerCase());
+  const p = [], t = (o.text || '').trim(); if (t) p.push(/[:<>=]/.test(t) ? `(${t})` : `(name:"${t.replace(/"/g, '')}" or oracle:"${t.replace(/"/g, '')}")`); if (o.raw) p.push(o.raw); if (o.lead) p.push('is:commander'); if (o.role && ROLES[o.role]) p.push(ROLES[o.role][1]); if (o.type) p.push('t:' + o.type.toLowerCase()); if (o.sub) p.push('t:' + o.sub.toLowerCase());
   if (o.min != null) p.push('mv>=' + o.min); if (o.max != null) p.push('mv<=' + o.max); if (o.usd) p.push('usd<' + o.usd); if (o.ci) p.push('id<=' + (o.ci.join('') || 'c')); if (o.over) p.push('id>=' + (o.over.join('') || 'c')); p.push('legal:commander'); return p.join(' ');
 }
 export function fits(d, o) {
-  const t = (o.text || '').trim().toLowerCase(), T = typ(d); if (t && !(d.name + ' ' + txt(d) + ' ' + T).toLowerCase().includes(t)) return false; if (o.lead && !canLead(d)) return false; if (o.role && !rolesOf(d).includes(o.role)) return false; if (o.type && !T.includes(o.type)) return false; if (o.sub && !T.includes(o.sub)) return false;
+  const t = (o.text || '').trim().toLowerCase(), T = typ(d); if (t && !(d.name + ' ' + txt(d) + ' ' + T).toLowerCase().includes(t)) return false; if (o.is && !o.is(d) || o.lead && !canLead(d)) return false; if (o.role && !rolesOf(d).includes(o.role)) return false; if (o.type && !T.includes(o.type)) return false; if (o.sub && !T.includes(o.sub)) return false;
   if (o.min != null && d.cmc < o.min || o.max != null && d.cmc > o.max || o.usd && !(d.usd < o.usd)) return false; if (o.ci && d.ci?.some(c => !o.ci.includes(c))) return false; if (o.over && o.over.some(c => !d.ci?.includes(c))) return false; return !d.legal || ['legal', 'restricted'].includes(d.legal);
 }
 // The questions worth asking when this card leaves the deck, best first.
 export function ideas(c, d, ci) {
   const def = c.def, n = Math.round(def.cmc || 0), out = [], put = (label, o) => out.push([label, { ci, ...o }]); if (c.commander) return [['Same colors', { lead: true, ci: def.ci, over: def.ci }], ['Any commander', { lead: true }]];
-  const R = rolesOf(def).slice(0, 3), t = tribe(d.cards), k = kind(def); for (const r of R) put(roleName(r), { role: r }); if (t && k === 'Creature') put(t + 's', { sub: t }); if (k !== 'Land') { if (k !== 'Other') put(`${k === 'Sorcery' ? 'Sorceries' : k + 's'}, same cost`, { type: k, min: n, max: n }); if (n > 1) put('Cheaper to cast', { ...(R[0] ? { role: R[0] } : { type: k }), max: n - 1 }); } put('Under $1', { ...(R[0] ? { role: R[0] } : { type: k }), usd: 1 }); return out;
+  const R = rolesOf(def).slice(0, 3), t = tribe(d.cards), k = kind(def); for (const r of R) put(roleName(r), { role: r }); if (t && k === 'Creature') put(herd(t), { sub: t }); if (k !== 'Land') { if (k !== 'Other') put(`${k === 'Sorcery' ? 'Sorceries' : k + 's'}, same cost`, { type: k, min: n, max: n }); if (n > 1) put('Cheaper to cast', { ...(R[0] ? { role: R[0] } : { type: k }), max: n - 1 }); } put('Under $1', { ...(R[0] ? { role: R[0] } : { type: k }), usd: 1 }); return out;
 }
-// How well one card could stand in for another. Used to say what to take out when a new card comes in.
-export function likeness(a, b) { if (isLand(a) !== isLand(b)) return -9; const A = rolesOf(a), B = rolesOf(b), both = A.filter(r => B.includes(r)).length; return both * 3 - (A.length + B.length - 2 * both) * .4 + (kind(a) === kind(b) ? 1.5 : 0) - Math.abs((a.cmc || 0) - (b.cmc || 0)) * .45; }
 // What's different from the deck it started as. Another printing of the same card isn't a change.
 export function changes(base, cards) { const n = {}; for (const c of cards) n[c.def.name] = (n[c.def.name] || 0) + c.q; for (const b of base || []) n[b.name] = (n[b.name] || 0) - b.q; const L = Object.entries(n).filter(([, q]) => q).sort((a, b) => a[0].localeCompare(b[0])); return { in: L.filter(([, q]) => q > 0), out: L.filter(([, q]) => q < 0).map(([k, q]) => [k, -q]) }; }
 // Basic lands to fill a deck up, shared out by the mana its cards ask for.

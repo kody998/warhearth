@@ -26,6 +26,8 @@ export async function archidekt(id, text) {
   for (const c of d.cards || []) { const cat = c.categories || []; if (c.deletedAt || skip.has(cat[0]) || /^(maybe|side)board$/i.test(cat[0] || '')) continue; cards.push({ q: c.quantity, name: c.card.oracleCard.name, id: c.card.uid, commander: cat.some(x => lead.has(x)) || undefined, def: text && worded(c.card) }); }
   return { name: d.name, by: d.owner?.username, source: `https://archidekt.com/decks/${id}`, cards };
 }
+// Public decks for a commander, just their numbers.
+export const search = async ({ commander, order, size }) => ((await get('https://archidekt.com/api/decks/v3/?' + new URLSearchParams({ deckFormat: '3', commanderName: commander, orderBy: order, pageSize: String(size), page: '1' }))).results || []).filter(d => !d.theorycrafted).map(d => ({ id: d.id, size: d.size }));
 export async function discover({ commander, name, page = 1 }) {
   const q = new URLSearchParams({ deckFormat: '3', orderBy: '-viewCount', pageSize: '24', page: String(page) });
   if (commander) q.set('commanderName', commander); if (name) q.set('name', name);

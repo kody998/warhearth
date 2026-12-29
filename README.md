@@ -51,6 +51,17 @@ Decks live on each device. Use **Send to another device** on the Decks page to c
 
 Every deck shows a power grade from 1 to 10 and its official Commander bracket. Tap the grade in the deck builder to see why: which cards count, what makes the deck strong, what holds it back, and what to take out for a lower bracket. Swapping a card shows what it does to the grade first. When people sit down together, the table says how evenly their decks are matched.
 
+### How the swap advice works
+
+`shared/advice.js` ranks the cards in a deck from easiest to spare to hardest, using:
+
+- **What others play.** The server counts the cards in up to 24 public Archidekt decks with the same commander, one per person, leaving out official decks nobody changed (`server/company.js`). It keeps the count for 45 days. The six featured commanders come with theirs.
+- **How popular a card is in all of Commander**, from the rank in Scryfall’s open data (`shared/popular.json`, made by `server/data/popular.py`).
+- **What the deck is about** (its creature type and themes), and which jobs are crowded or thin: lands, mana, card draw, removal, board wipes.
+- **Cards to leave alone:** combo pieces, Game Changers and cards you added yourself.
+
+Checked against 193 people who changed one of 21 official decks, without looking at the deck being checked: the first card it says to take out was really taken out 93% of the time, against 40% for a card picked at random. For commanders few people play it goes by the last three alone, and the first pick is right 81% of the time.
+
 - **The bracket** follows the Commander Format Panel's rules from December 2026: Game Changers, fast mana, two-card combos, extra turns and cards that shut off lands. The list of Game Changers is looked up once a week. Bracket 1 is a choice about theme, so the game never gives it by itself.
 - **The power** reads what every card does, checks more than 25,000 known combos, and deals the deck out 400 times to see how fast it starts. The weights were fitted to 449 public decks whose owners said which bracket they play in, plus the official decks. The bracket the game gives is the owner's own for about 7 in 10 of those decks, and within one of it for more than 9 in 10. That's agreement with what players say, not proof.
 - **Computer players** can't get the most out of strong decks. When the rules engine played graded decks against each other, the higher grade won only about half of the games, and so did the higher bracket its owner had given it. So a grade says how strong a deck is in a person's hands, not how hard a computer player will be to beat.
@@ -76,7 +87,7 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - If a play isn't allowed, the game says why.
 - Before the first turn every deck is split, riffled, bridged and cut in front of its player. Tap to hurry it along. Whenever a card makes someone shuffle, the same thing happens over their mat, and the table waits for it.
 - Everyone throws a twenty-sided die for the first turn, and the highest starts. Drag yours to shake it, flick to throw, or press **Roll it for me**. Cards that roll a d20 bring the tray back, and **Throw your d20** in the menu rolls one any time.
-- Change any deck: **Customize** an official one, tap the arrows beside a card to swap it, and get suggestions that do the same job. Undo, “what you’ve changed”, and basic lands to fill up are built in.
+- Change any deck, official ones too: add a card and the game shows which card to take out, or tap the arrows on a card and it shows what to put in. The best pick is already chosen, with the reasons, and one button swaps them. An official deck stays as it is; the change is saved as your own copy. Undo, “what you’ve changed”, and basic lands to fill up are built in.
 - **Voice chat** at any online table: tap the microphone to join, tap again to mute, hold it for each person’s volume. It works with a phone’s own mic and speaker or with a headset, over the same connection as the game, so there’s nothing to install or set up. Whoever is talking glows, and the music steps back. Only people at the table can hear, and nothing is recorded (`server/voice.js`, `public/js/voice.js`).
 - A main menu you can play with while you wait: flip, stack and throw the gold coins, roll the dice, blow out the candles, ask the crystal ball, draw a card, tap the gang.
 - Forty dice to choose from, from Obsidian and Old Bone to Cathedral Glass and Void Rift, each with a tray to try it in: **Die** before the game, or **Settings**.
