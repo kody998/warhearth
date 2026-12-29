@@ -5,6 +5,7 @@ import { setCombos, setGameChangers, gameChangers, grade, brief, markOfficial } 
 import { search, resolveCards } from './cards.js';
 import { preconList, precon } from './precons.js';
 import { total } from './prices.js';
+import { typesOf } from '../shared/types.js';
 const WEEK = 7 * 864e5; let file, at = 0, asking = null;
 export async function initPower(dir) {
   setCombos(JSON.parse(await readFile(new URL('../shared/combos.json', import.meta.url), 'utf8')));
@@ -16,8 +17,10 @@ export async function changers() {
   return gameChangers();
 }
 // Every official deck's grade, worked out once. A breath between decks lets everything else on the server carry on.
-const graded = new Map(), lists = new Map(); let run = null;
-const all = async list => { for (const { id } of list) { if (graded.has(id)) continue; try { const { cards } = await precon(id), defs = await resolveCards(cards), l = cards.map((c, i) => ({ ...c, def: defs[i] })).filter(c => c.def); markOfficial(l); lists.set(id, l.map(({ q, def }) => ({ q, def: { id: def.id, oid: def.oid, faces: [{ type: def.faces[0].type }] } }))); graded.set(id, brief(grade(l))); } catch { graded.set(id, null); } await new Promise(r => setImmediate(r)); } };
+const graded = new Map(), lists = new Map(), kinds = new Map(); let run = null;
+const all = async list => { for (const { id } of list) { if (graded.has(id)) continue; try { const { cards } = await precon(id), defs = await resolveCards(cards), l = cards.map((c, i) => ({ ...c, def: defs[i] })).filter(c => c.def); markOfficial(l); lists.set(id, l.map(({ q, def }) => ({ q, def: { id: def.id, oid: def.oid, faces: [{ type: def.faces[0].type }] } }))); graded.set(id, brief(grade(l))); if (!kinds.has(id)) kinds.set(id, typesOf(l)); } catch { graded.set(id, null); } await new Promise(r => setImmediate(r)); } };
 export async function officialPower() { const list = await preconList(); while (run) await run; if (list.some(d => !graded.has(d.id))) await (run = all(list).finally(() => { run = null; })); return id => graded.get(id) || undefined; }
 // What an official deck's cards cost today, bought one by one.
 export const officialCost = id => (lists.has(id) ? total(lists.get(id)) : undefined);
+// What kinds of deck it is, worked out from its cards.
+export const officialTypes = id => kinds.get(id) || [];

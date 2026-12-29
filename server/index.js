@@ -8,10 +8,10 @@ import { networkInterfaces } from 'node:os';
 import { WebSocketServer } from 'ws';
 import QRCode from 'qrcode';
 import { initCards, ship, resolveCards, tokensFor, search, prints, allNames, art } from './cards.js';
-import { importUrl, archidekt, discover, leaders } from './imports.js';
+import { importUrl, archidekt, discover, leaders, initLeaders, resting } from './imports.js';
 import { bundled, FEATURED, initPrecons, precon, preconList, sold } from './precons.js';
 import { initCompany, company } from './company.js';
-import { initPower, changers, officialPower, officialCost } from './power.js';
+import { initPower, changers, officialPower, officialCost, officialTypes } from './power.js';
 import { initPrices, keepFresh, pricedAt, prices } from './prices.js';
 import { initRooms, createRoom, getRoom, onSocket, machine, lastStart } from './rooms.js';
 import { rulesReady } from './rules/game.js';
@@ -27,7 +27,7 @@ const files = new Map(), buckets = new Map();
 let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
 const box = await bundled(); ship(box?.cards);
-await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initPrices(DATA), owner.initOwner(DATA), gallery.initGallery(DATA, { nameOf: league.nameOf, showNow: () => owner.settings().open })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold)]);
+await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initPrices(DATA), owner.initOwner(DATA), gallery.initGallery(DATA, { nameOf: league.nameOf, showNow: () => owner.settings().open })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold), initLeaders(DATA)]);
 // A transfer holds somebody's whole player, so it goes as soon as its day is over.
 const tidySync = async () => { for (const f of await readdir(join(DATA, 'sync')).catch(() => [])) if (/^[A-Z2-9]{12}\.json$/.test(f)) { const p = join(DATA, 'sync', f), s = await stat(p).catch(() => null); if (s && Date.now() - s.mtimeMs > 864e5) await unlink(p).catch(() => {}); } }; tidySync(); setInterval(tidySync, 36e5).unref();
 setInterval(() => buckets.clear(), 60000).unref();
@@ -68,10 +68,10 @@ const api = {
   'GET /api/import': async q => { const d = q.get('archidekt') && /^\d+$/.test(q.get('archidekt')) ? await archidekt(q.get('archidekt')) : await importUrl(String(q.get('url') || '').slice(0, 400)); const { cards, ...meta } = d; return buildDeck(cards, meta); },
   'GET /api/starters': async () => ({ decks: await starters() }),
   'GET /api/precon': async q => official(String(q.get('id') || '')),
-  'GET /api/precons': async () => { const l = await preconList(), defs = await resolveCards(l.flatMap(d => d.cmd)), power = await officialPower(); let k = 0; return { decks: l.map(d => { const lead = d.cmd.map(() => defs[k++]).filter(Boolean); return { id: d.id, name: d.name, year: d.year, cmd: d.cmd.map(c => c.name).join(' and '), lead: lead.map(face), power: power(d.id), usd: officialCost(d.id), colors: 'WUBRG'.split('').filter(c => lead.some(x => x.ci.includes(c))) }; }) }; },
-  'GET /api/discover': async q => discover({ commander: (q.get('commander') || '').slice(0, 120), name: (q.get('name') || '').slice(0, 80), page: Math.max(1, +q.get('page') || 1) }),
+  'GET /api/precons': async () => { const l = await preconList(), defs = await resolveCards(l.flatMap(d => d.cmd)), power = await officialPower(); let k = 0; return { decks: l.map(d => { const lead = d.cmd.map(() => defs[k++]).filter(Boolean); return { id: d.id, name: d.name, year: d.year, cmd: d.cmd.map(c => c.name).join(' and '), lead: lead.map(face), power: power(d.id), usd: officialCost(d.id), types: officialTypes(d.id), colors: 'WUBRG'.split('').filter(c => lead.some(x => x.ci.includes(c))) }; }) }; },
+  'GET /api/discover': async q => discover({ commander: (q.get('commander') || '').slice(0, 120), name: (q.get('name') || '').slice(0, 80), type: q.get('type'), bracket: q.get('bracket'), page: Math.max(1, +q.get('page') || 1) }),
   // The commanders of up to 24 public decks, in the order asked. null where a deck couldn't be read.
-  'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x?.who || [])); let k = 0; return { decks: l.map(x => x && { lead: x.who.map(() => face(defs[k++])).filter(Boolean), power: x.power, usd: x.usd }) }; },
+  'GET /api/leaders': async q => { const ids = String(q.get('ids') || '').split(',').filter(x => /^\d{1,12}$/.test(x)).slice(0, 24), l = await leaders(ids), defs = await resolveCards(l.flatMap(x => x?.who || [])); let k = 0; return { decks: l.map(x => x && { lead: x.who.map(() => face(defs[k++])).filter(Boolean), power: x.power }), busy: resting() }; },
   // What cards cost: [[printing, card], …] in, and out come [cents, product] pairs for the cheapest printing and for that exact one.
   'POST /api/prices': async (q, req) => { const j = await readJson(req), id = x => (/^[0-9a-f-]{36}$/.test(x) ? x : ''), at = pricedAt(); return { at, aff: owner.shopLink(), p: at ? prices((Array.isArray(j.cards) ? j.cards : []).slice(0, 1500).map(c => [id(c?.[0]), id(c?.[1])])) : [] }; },
   // What other people's decks with this commander play: how many decks were counted, and in how many of them each card turned up.

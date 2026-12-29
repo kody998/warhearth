@@ -40,6 +40,7 @@ Real cards load from the internet as you play, with their full official artwork 
 
 - **Official decks** has every preconstructed Commander deck Wizards has released, about 180 of them, card for card. Six are on your deck page from the start.
 - **Find a deck online** searches public Commander decks on Archidekt by commander or name. Every result shows its commander’s card; rest the mouse on it, or press and hold on a phone, to see it large.
+- **Filter by type and power.** Pick a type, such as Tokens, Combo or Dragons, and one or more power levels. Online decks carry the types their owners gave them. Official decks get theirs from their cards (`shared/types.js`). Archidekt doesn't know this game's power grades, so the server grades decks as you search, a few dozen at a time, and remembers each grade for ten days or until the deck changes.
 - **Paste or import** takes an Archidekt or Deckstats link, or a pasted list or exported file from Moxfield, MTGGoldfish, MTG Arena, MTGO, ManaBox and others. Moxfield and MTGGoldfish don't allow apps to read their links, so export from there and paste.
 - **Every card** in the deck builder searches all of Scryfall.
 - **Scan cards** reads the card's name with your camera and asks before adding it.
