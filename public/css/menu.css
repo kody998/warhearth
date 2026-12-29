@@ -381,3 +381,4 @@ i.cnt{position:absolute;right:-3px;top:-3px;min-width:21px;height:21px;padding:0
 @media(max-width:600px){.gal .phead{gap:10px;flex-wrap:wrap}.gal>.dim{margin-bottom:12px}.gal .bigseg{margin-bottom:14px}.dgrid2{grid-template-columns:minmax(0,1fr)}.mtabs.three button{padding-inline:12px}}
 .hr{flex:none}.hbar .mename{min-width:0;flex:0 1 auto}@media(min-aspect-ratio:1/1){.hbar .legal{right:250px}}@media(max-aspect-ratio:4/5) and (max-width:600px){.home .hbar{gap:8px}.home .hr{gap:3px}.home .hr .ibtn{width:44px;height:44px;min-width:0;min-height:0}.home .mename{padding-right:13px}}
 .pdel.ibtn{z-index:3}.slpick .sleeves .pdel.ibtn{width:34px;height:34px;top:-11px;right:-11px}.slpick .sleeves .pshr.ibtn{right:auto;left:-11px}.slpick .pdel .ic{width:17px;height:17px}.slpick .sleeves{gap:20px 26px}@media(max-width:700px){.slpick .sleeves{grid-template-columns:repeat(4,1fr);gap:20px 24px}}
+.ask form>p+input{margin-top:14px}
