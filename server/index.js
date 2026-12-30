@@ -13,7 +13,12 @@ import { bundled, FEATURED, initPrecons, precon, preconList, sold } from './prec
 import { initCompany, company } from './company.js';
 import { initPower, changers, officialPower, officialCost, officialTypes } from './power.js';
 import { initPrices, keepFresh, pricedAt, prices } from './prices.js';
-import { initRooms, createRoom, getRoom, onSocket, machine, lastStart } from './rooms.js';
+import { initRooms, createRoom, getRoom, onSocket, machine, lastStart, roomFor, meetAt } from './rooms.js';
+import { Matcher, seeker } from './match.js';
+import { unknownCards } from './rules/table.js';
+import { grade, bandOf } from '../shared/power.js';
+import { problems } from '../shared/legal.js';
+import { WANTS } from '../shared/seasons.js';
 import { rulesReady } from './rules/game.js';
 import { initUploads, keepPicture } from './uploads.js';
 import * as league from './league.js';
@@ -83,12 +88,12 @@ const api = {
   'POST /api/me': async (q, req, res) => {
     const j = await readJson(req, 4000), own = keyOf(req), key = own || league.cleanKey(/(?:^|;\s*)wizard=([A-Z0-9]+)/.exec(req.headers.cookie || '')?.[1]); if (!key) return { me: null, ...league.stamp() };
     const id = league.idOf(key); if (j.had && j.had !== league.stamp().ledger && league.mayRestore()) return { want: true, ...league.stamp() };
-    if (j.name || league.ranks(id)) league.touch(id, { name: j.name, face: j.face }); league.here(id); res.setHeader('Set-Cookie', `wizard=${key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`); return { ...(!own && { key }), ...league.stamp(), ...league.home(id), ...(owner.isOwner(id) && { boss: gallery.waiting() }) };
+    if (j.name || league.ranks(id)) league.touch(id, { name: j.name, face: j.face }); league.here(id); res.setHeader('Set-Cookie', `wizard=${key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`); return { ...(!own && { key }), ...league.stamp(), ...league.home(id), looking: matcher.counts(), ...(owner.isOwner(id) && { boss: gallery.waiting() }) };
   },
   'GET /api/player': async (q, req) => league.profile(String(q.get('id') || ''), idIf(req)),
   'GET /api/board': async (q, req) => league.board(q.get('b'), q.get('who'), idIf(req), q.get('by')),
   'GET /api/find': async (q, req) => ({ players: league.find(q.get('q'), who(req)) }),
-  'POST /api/friend': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (!['add', 'yes', 'no', 'drop'].includes(j.what)) throw bad('Bad request.'); const tie = league.befriend(id, String(j.id || ''), j.what); return { tie, ...league.stamp(), ...league.home(id) }; },
+  'POST /api/friend': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (!['add', 'yes', 'no', 'drop', 'block', 'unblock'].includes(j.what)) throw bad('Bad request.'); const tie = league.befriend(id, String(j.id || ''), j.what); return { tie, ...league.stamp(), ...league.home(id) }; },
   'GET /api/invite': async (q, req) => league.invitation(String(q.get('c') || ''), String(q.get('t') || ''), idIf(req)),
   'POST /api/invite': async (q, req) => { const j = await readJson(req, 1000), id = who(req), r = league.accept(id, String(j.c || ''), String(j.t || '')); return { ...r, ...league.stamp(), ...league.home(id) }; },
   'POST /api/call': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (j.off) { league.uncall(id, String(j.id)); return { ok: true }; } return { on: league.call(id, String(j.id || '')) }; },
@@ -129,7 +134,15 @@ async function handle(req, res) {
 }
 export const server = http.createServer((q, r) => handle(q, r).catch(e => { console.error(e); if (!r.headersSent) r.writeHead(500); r.end(); }));
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4e6, perMessageDeflate: { threshold: 2048 } });
-wss.on('connection', onSocket); wss.on('error', () => {});
+// ---- finding a match. The deck is looked up and graded here, so what decides the league is the server's own word.
+const matcher = new Matcher({ seat: meetAt, free: roomFor }); setInterval(() => matcher.tick(), 1000).unref();
+const seek = seeker(matcher, async m => {
+  const key = league.cleanKey(m.key), id = key && league.idOf(key), p = id && league.touch(id, { name: m.name, face: m.face }); if (!p) throw bad('Choose a name first.'); const l = Array.isArray(m.deck?.cards) ? m.deck.cards.slice(0, 200).map(c => ({ q: Math.min(99, Math.max(1, Math.trunc(c.q) || 1)), name: String(c.def?.name || '').slice(0, 200), id: String(c.def?.id || '').slice(0, 60), commander: !!c.commander })) : []; if (!l.length) throw bad('Pick a deck first.');
+  const defs = await resolveCards(l).catch(() => { throw bad('The card database didn’t answer. Try again in a moment.'); }), lost = l.filter((_, i) => !defs[i]), cards = l.map((c, i) => ({ q: c.q, commander: c.commander, def: defs[i] })).filter(c => c.def); if (lost.length) throw bad(`“${lost[0].name}” isn’t an official Magic card, so this deck can’t be used in a match.`);
+  const no = problems({ cards }).filter(x => !/may not be able/.test(x)); if (no.length) throw bad(`This deck can’t be used in a match yet. ${no[0]}.`); const odd = await unknownCards({ cards }); if (odd.length) throw bad(`The rules engine doesn’t have “${odd[0]}” yet. Swap it to use this deck in a match.`);
+  const g = grade(cards), band = bandOf(g.power); return { id, name: p.name, points: league.pointsIn(id, band), band, power: g.power, deck: { name: String(m.deck.name || 'Deck').slice(0, 80), cards, tokens: Array.isArray(m.deck.tokens) ? m.deck.tokens.slice(0, 60) : [] }, want: WANTS[m.want] ? m.want : 'any', near: !!m.near, blocked: league.blockedBy(id) };
+});
+wss.on('connection', (ws, req) => (/[?&]look\b/.test(req.url) ? seek(ws) : onSocket(ws))); wss.on('error', () => {});
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000).unref();
 server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `\n  Shadow Wizard Money Gang is already running, or something else is using port ${PORT}.\n  Open http://localhost:${PORT}, or close the other window and try again.\n` : e.message); process.exit(1); });
 server.listen(PORT, () => { if (!process.env.QUIET) { starters().catch(() => {}); setTimeout(() => { officialPower().catch(() => {}); changers(); }, 4000).unref(); setTimeout(keepFresh, 15000).unref(); } if (!process.env.QUIET) console.log(`\n  Shadow Wizard Money Gang is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });

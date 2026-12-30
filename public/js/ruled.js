@@ -14,7 +14,12 @@ export const tidy = t => String(t || '').replace(/^(?:Cleanup|Upkeep|Draw|Main|C
 const LABEL = { OK: 'Done', Auto: 'Pay', Yes: 'Yes', No: 'No' }, STEPS = [['UPKEEP', 'Upkeep'], ['DRAW', 'Draw'], ['MAIN1', 'First main'], ['COMBAT_BEGIN', 'Combat begins'], ['COMBAT_DECLARE_ATTACKERS', 'Attackers'], ['COMBAT_DECLARE_BLOCKERS', 'Blockers'], ['COMBAT_END', 'Combat ends'], ['MAIN2', 'Second main'], ['END_OF_TURN', 'End step']];
 
 export class RuledGame extends Game {
-  constructor(...a) { super(...a); this.root.classList.add('ruled'); }
+  constructor(...a) { super(...a); this.root.classList.add('ruled'); this.net.on('rope', (r, v) => this.rope(r, v)); }
+  // In a match, whoever thinks for too long sees a rope burn down. Everyone else sees whose it is.
+  rope(r, v) {
+    clearInterval(this.burn); this.ropeEl?.remove(); this.ropeEl = null; if (!r || !this.root.isConnected) return; const mine = r.pid === v.me, n = h('b'), end = r.until, all = 30e3, e = this.ropeEl = h('div.rope', { class: mine ? 'mine' : '', role: 'status', style: { '--pc': v.players[r.pid]?.color } }, h('span', mine ? 'Your choice. The rope is burning' : `Waiting for ${v.players[r.pid]?.name}`, n), h('i', h('i', { style: { animationDuration: all + 'ms', animationDelay: `-${Math.max(0, all - (end - performance.now()))}ms` } })));
+    let was = 99; const tick = () => { const s = Math.max(0, Math.ceil((end - performance.now()) / 1000)); n.textContent = String(s); if (mine && s < was && s < 11 && s) audio.sfx('tap2', { v: .7 }); was = s; }; tick(); this.burn = setInterval(tick, 250); this.root.append(e); if (mine) { audio.sfx('toll', { v: .5 }); navigator.vibrate?.(80); }
+  }
   get ask() { return this.view.ask || {}; }
   get canBack() { return this.ask.kind === 'priority' && /^Undo/.test(this.ask.cancel?.label || ''); }
   act(a) { if (a.a === 'undo') return this.canBack ? this.r({ do: 'undo' }) : this.refused('There’s nothing to take back right now. Once a card is drawn or revealed, or someone else has acted, a move stays as it is.'); super.act(a); }
@@ -232,7 +237,7 @@ export class RuledGame extends Game {
     else if (a.kind === 'starter') el.append(h('h2', 'You won the roll'), h('div.row.mid', go('Go first', 'check', { do: 'ok' }), go('Go second', null, { do: 'cancel' }, 'big')));
     else if (a.opening === 'keep') el.append(h('h2', 'Your opening hand'), hand(), h('div.row.mid', go('Keep', 'check', { do: 'ok' }), a.cancel?.enabled && go(this.mulled ? 'Mulligan again' : small() ? 'Mulligan (free)' : 'Mulligan (first is free)', 'shuffle', { do: 'cancel' }, 'big')), h('p.dim', (a.text.split('\n')[0] || '').replace(/^.+?, you are/, 'You’re')));
     else if (a.opening === 'bottom' || a.kind === 'pick') { const n = a.min || +(/\d+/.exec(a.text)?.[0] || 1); el.append(h('h2', `Put ${plural(n, 'card')} on the bottom`), hand(true), h('div.row.mid', go('Done', 'check', { do: 'ok' }, 'go big', !a.ok?.enabled))); }
-    else el.append(h('h2', 'Getting ready'), hand(), h('p', /^Waiting/.test(a.text || '') ? a.text.replace('...', '…') : 'Waiting for the others…')); old ? old.replaceWith(el) : this.root.append(el);
+    else el.append(h('h2', 'Getting ready'), hand() || '', h('p', /^Waiting/.test(a.text || '') ? a.text.replace('...', '…') : 'Waiting for the others…')); old ? old.replaceWith(el) : this.root.append(el);
   }
 
   // ---- stack and card details

@@ -14,9 +14,11 @@ import { VoiceTable } from './voice.js';
 import { fold, foldEvents, unfold } from '../shared/pile.js';
 import { cleanKey, idOf, touch, ranks, record, setWhere } from './league.js';
 import { counts } from '../shared/ranks.js';
-const rooms = new Map(), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let dir;
+import { grade, bandOf } from '../shared/power.js';
+import { SAYINGS } from '../shared/seasons.js';
+const rooms = new Map(), called = new Map(), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let dir;
 // Each rules game is a program of its own, so the memory at hand sets how many can run side by side.
-const AWAY = Number(process.env.RULES_AWAY_MS) || 18e4; let running = 0;
+const AWAY = Number(process.env.RULES_AWAY_MS) || 18e4, SIT = Number(process.env.MATCH_SIT_MS) || 25e3; let running = 0;
 // How the latest enforced game's start went, step by step, so a slow or failing host can be understood from outside. No names in it.
 export let lastStart = null; const mb = n => Math.round(n / 2 ** 20);
 const note = (g, t, e) => { lastStart = { ok: !e, seconds: (Date.now() - t) / 1000, engine: g.up, heap: g.engine?.memory, steps: g.table?.steps, error: e?.message }; };
@@ -54,7 +56,7 @@ class Room {
   tell(pid, message, kind) { for (const [ws, id] of this.socks) if (id === pid && ws.readyState === 1) ws.send(JSON.stringify({ t: 'note', message, kind })); }
   // Hands the table to the rules engine.
   async rule(pid) {
-    const s = this.s, fail = m => { s.starting = false; s.problems = [].concat(m); this.send(); };
+    const s = this.s, fail = m => { s.starting = false; delete s.match; s.problems = [].concat(m); this.send(); };
     if (s.host !== pid) return 'Only the host can start the game.'; if (s.starting) return; if (s.order.length < 2) return 'Commander needs at least two players. Add a practice opponent, or invite someone.'; if (s.order.some(i => !s.players[i].deck)) return 'Everyone needs a deck first.'; // A game everyone has walked away from gives up its place when somebody else wants to play.
     const left = running >= TABLES && [...rooms.values()].filter(r => r !== this && r.rules && !r.socks.size && Date.now() - r.left > AWAY).sort((a, b) => a.left - b.left)[0];
     if (running >= TABLES && !left) return 'This server is already running as many enforced games as it can. Try again when one finishes, or turn off “Enforce the rules”.'; if (left) left.end('Everyone had left, so this game made room for another table.');
@@ -62,19 +64,30 @@ class Room {
     running++; const g = this.rules = new RulesGame(this, { find: resolveCards, search }), done = () => { if (!g.counted) { g.counted = true; running--; } }, close = g.close.bind(g); g.close = () => { close(); done(); }; const t0 = Date.now();
     try { await g.start(); note(g, t0); if (this.rules !== g) return; s.starting = false; s.status = 'playing'; this.send(); } catch (e) { note(g, t0, e); g.close(); if (this.rules === g) this.rules = null; if (!e.decks) console.error('rules:', e.message, e.notes || '', g.engine?.tail.slice(-25).join('\n') || ''); fail(e.decks ? e.decks.map(d => `${d.name}: ${friendly(d.problem)}`) : 'The rules engine couldn’t start. Try again, or turn off “Enforce the rules”.'); }
   }
-  end(reason) { const g = this.rules; this.rules = null; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
+  end(reason) { const g = this.rules; this.rules = null; delete this.s.match; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
   // Who sat down here: their id in the rankings, and what they've earned so far. Others see the id, never the key.
   seat(pid, key) { const p = this.s.players[pid], id = cleanKey(key) && idOf(cleanKey(key)); if (!p || !id || !touch(id, { name: p.name, face: p.face })) return; this.who[pid] = id; p.uid = id; p.rank = ranks(id); }
   // A game is over, or its last person walked out of it. Works out who came where and has it written down.
   settle(g, walked) {
     if (!g?.began || g.settled) return; g.settled = true; const s = this.s, order = g.order.filter(i => s.players[i]), people = order.filter(i => !s.players[i].bot), board = people.length > 1 ? 'real' : 'npc', ids = people.map(i => this.who[i]), down = g.down.map(l => [...l]); if (!people.length) return;
     if (walked) for (const i of [...g.gave, ...people]) if (!down.flat().includes(i)) down.push([i]); const won = walked ? null : g.winner, out = down.flat(), groups = [[won], order.filter(i => i !== won && !out.includes(i)), ...down.reverse().map(l => l.filter(i => i !== won))].filter(l => l[0]), place = {}; let n = 1; for (const l of groups) { for (const i of l) place[i] = n; n += l.length; }
-    const why = s.settings.ranked === false ? 'off' : ids.some(i => !i) ? 'guest' : new Set(ids).size < ids.length ? 'same' : !counts(g.turnN || 0, order.length, g.gave.length) ? 'short' : null; if (why) { s.result = { board, place, why }; return; }
-    s.result = { board, place, players: record({ board, winner: won, turn: g.turnN || 0, mins: Math.max(1, Math.round((Date.now() - s.startedAt) / 6e4)), seats: order.map(i => { const p = s.players[i], c = p.deck?.cards.find(x => x.commander)?.def; return { pid: i, id: this.who[i], name: p.name, bot: p.bot, place: place[i], cmd: c?.name, pic: c?.faces[0].img }; }) }) }; for (const i of people) s.players[i].rank = ranks(this.who[i]);
+    const why = board === 'npc' && Date.now() - called.get(ids[0]) < 12e4 ? 'match' : s.settings.ranked === false ? 'off' : ids.some(i => !i) ? 'guest' : new Set(ids).size < ids.length ? 'same' : !s.match && !counts(g.turnN || 0, order.length, g.gave.length) ? 'short' : null; if (why) { s.result = { board, place, why }; return; }
+    s.result = { board, place, players: record({ board, league: this.league(order), winner: won, turn: g.turnN || 0, mins: Math.max(1, Math.round((Date.now() - s.startedAt) / 6e4)), seats: order.map(i => { const p = s.players[i], c = p.deck?.cards.find(x => x.commander)?.def; return { pid: i, id: this.who[i], name: p.name, bot: p.bot, place: place[i], cmd: c?.name, pic: c?.faces[0].img }; }) }) }; for (const i of people) s.players[i].rank = ranks(this.who[i], s.match?.band);
   }
+  // The league a table plays in: everybody's deck has to be from the same one, with nobody but people at it.
+  league(order = this.s.order) { const l = order.map(i => this.s.players[i]), b = new Set(l.map(p => p.deck && bandOf(grade(p.deck.cards).power))); return l.length > 1 && !l.some(p => p.bot || !p.deck) && b.size === 1 ? [...b][0] : null; }
+  // Strangers who were matched. Their seats and decks are settled, so nobody can change the table under them.
+  meet(group) { const s = this.s; s.match = { band: new Set(group.map(e => e.band)).size === 1 ? group[0].band : null, n: group.length }; Object.assign(s.settings, { rules: rulesOn(), ranked: true }); this.due2 = { who: new Map(group.map(e => [e.id, e])), until: Date.now() + SIT }; return this.code; }
+  came(pid, key) {
+    const m = this.due2, id = cleanKey(key) && idOf(cleanKey(key)), e = m?.who.get(id); if (!e) return; act(this.s, pid, { a: 'setDeck', deck: e.deck }); this.s.players[pid].ready = true; this.s.players[pid].rank = ranks(id, this.s.match.band); if (new Set(Object.values(this.who)).size >= m.who.size) this.off();
+  }
+  // Everyone sat down, or the wait for the last one is over.
+  off() { if (!this.due2) return; this.due2 = null; if (this.s.order.length > 1) { const go = () => { if (this.s.status === 'lobby' && !this.s.starting && this.s.order.length > 1) this.act(this.s.host, { a: 'start', met: true }); else if (this.s.order.length < 2) this.again(); }; setTimeout(go, 2500).unref(); } else this.again(); }
+  again() { for (const ws of this.socks.keys()) if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'again' })); }
   act(pid, a) {
+    if (this.s.match) { if (a?.a === 'chat' && !SAYINGS.includes(a.text)) return 'In a match you can use the phrases in the log.'; if (this.s.status === 'lobby' && !['chat', 'profile', 'ready'].includes(a?.a) && !a?.met) return 'The game set this table up, so it stays as it is.'; if (this.s.status !== 'lobby' && (a?.a === 'eliminate' || a?.a === 'toLobby' && this.s.status !== 'ended')) return 'Nobody can call off a match. You can leave it, which counts as a loss.'; }
     if (a?.a === 'addBot') { if (this.s.host !== pid || this.s.status !== 'lobby') return 'Only the host can add practice opponents.'; const id = 'b' + uid(6), used = Object.values(this.s.players).map(p => p.name), r = addPlayer(this.s, id, { name: botName(used, a.name), bot: true }); if (r.error) return r.error; act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; this.send(); return; }
-    if (a?.a === 'start' && this.s.settings.rules !== false && rulesOn() && this.s.status === 'lobby') { this.rule(pid).then(e => e && this.tell(pid, e, 'bad')); return; }
+    if (a?.a === 'start' && this.s.settings.rules !== false && rulesOn() && this.s.status === 'lobby') { this.rule(pid).then(e => { if (!e) return; this.tell(pid, e, 'bad'); if (this.s.match) { delete this.s.match; this.s.problems = [e]; this.send(); } }); return; }
     if (a?.a === 'next') { if (this.wait) { this.wait = false; this.due = Date.now() + 250; this.send(); } return; } if (a?.a === 'settings' && this.rules && this.s.host === pid) { act(this.s, pid, { a: 'settings', pace: a.pace }); return; }
     if (this.s.starting && a?.a !== 'chat') return 'The game is starting.'; if (this.rules && this.s.status !== 'lobby') { if (a?.a === 'toLobby') { if (this.s.host !== pid) return 'Only the host can do that.'; if (!this.rules.over && this.alone()) this.settle(this.rules, true); this.s.status = 'ended'; act(this.s, pid, a); return this.end(); } if (a?.a === 'profile') { act(this.s, pid, a); this.known(pid); this.rules.refresh(); return; } return this.rules.act(pid, a || {}); }
     a = unfold(a, this.piles.get(pid)); if (a?.a === 'start') a = { a: 'start', roll: true }; if (['setDeck', 'editBot', 'settings', 'kick'].includes(a?.a)) this.s.problems = []; const r = act(this.s, pid, a, this.hist); if (r.error) return r.soft ? r : r.error; if (a.a === 'profile') this.known(pid); if (a.a === 'start') this.s.result = null;
@@ -87,6 +100,7 @@ class Room {
   known(pid) { const p = this.s.players[pid]; if (this.who[pid]) touch(this.who[pid], { name: p.name, face: p.face }); }
   after(events) { for (const e of [...events]) if (e.e === 'danger' && this.s.players[e.pid]?.bot && !this.s.players[e.pid].out) events.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
   bots() { // practice opponents only move while someone is watching
+    if (this.due2 && Date.now() > this.due2.until) this.off();
     if (this.s.first && this.s.status === 'playing' && this.socks.size) { if (this.rules) return this.rules.rolling(); const ev = rolling(this.s); if (ev) { this.due = Date.now() + 1500; this.after(ev); this.send(ev); } return; }
     if (this.rules || !this.socks.size || this.s.status !== 'playing' || this.wait || Date.now() < this.due) return;
     for (const id of this.s.order) { if (!this.s.players[id].bot) continue; const m = botMove(this.s, id, (this.mem[id] ||= {})); if (!m) continue; let r = act(this.s, id, m, this.hist); if (r.error) r = act(this.s, id, { a: 'nextTurn', force: true }, this.hist); this.after(r.events);
@@ -95,10 +109,13 @@ class Room {
 }
 export function createRoom(open) { let code; do code = Array.from({ length: 5 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); while (rooms.has(code)); const r = new Room(code, createState(code), {}, {}, !!open); rooms.set(code, r); return r; }
 // The table somebody is sitting at right now.
-setWhere(id => { for (const r of rooms.values()) for (const pid of new Set(r.socks.values())) if (r.who[pid] === id && r.s.players[pid]) return { code: r.code, status: r.s.status, n: r.s.order.length, open: r.open && r.s.status === 'lobby' && r.s.order.length < 6 }; return null; });
+setWhere(id => { for (const r of rooms.values()) for (const pid of new Set(r.socks.values())) if (r.who[pid] === id && r.s.players[pid]) return { code: r.code, status: r.s.status, n: r.s.order.length, open: r.open && !r.s.match && r.s.status === 'lobby' && r.s.order.length < 6 }; return null; });
+// A table for people who were matched. Null when the server has no room for another game.
+export const roomFor = extra => running + extra < TABLES || [...rooms.values()].some(r => r.rules && !r.socks.size && Date.now() - r.left > AWAY);
+export function meetAt(group) { for (const e of group) called.set(e.id, Date.now()); for (const [k, t] of called) if (Date.now() - t > 6e5) called.delete(k); return createRoom(false).meet(group); }
 export async function getRoom(code) {
   code = String(code || '').toUpperCase(); if (!/^[A-Z2-9]{5}$/.test(code)) return null; if (rooms.has(code)) return rooms.get(code);
-  try { const j = JSON.parse(await readFile(join(dir, code + '.json'), 'utf8')); if (rooms.has(code)) return rooms.get(code); for (const p of Object.values(j.s.players)) p.connected = p.bot; if (j.rules || j.s.starting) { j.s.starting = false; if (j.s.status !== 'lobby') { j.s.status = 'ended'; act(j.s, j.s.host, { a: 'toLobby' }); j.s.problems = ['The game server restarted, so that game couldn’t be finished. Everyone’s decks are still here.']; } } const r = new Room(code, j.s, j.tokens, j.who, j.open); rooms.set(code, r); return r; } catch { return null; }
+  try { const j = JSON.parse(await readFile(join(dir, code + '.json'), 'utf8')); if (rooms.has(code)) return rooms.get(code); for (const p of Object.values(j.s.players)) p.connected = p.bot; delete j.s.match; if (j.rules || j.s.starting) { j.s.starting = false; if (j.s.status !== 'lobby') { j.s.status = 'ended'; act(j.s, j.s.host, { a: 'toLobby' }); j.s.problems = ['The game server restarted, so that game couldn’t be finished. Everyone’s decks are still here.']; } } const r = new Room(code, j.s, j.tokens, j.who, j.open); rooms.set(code, r); return r; } catch { return null; }
 }
 export async function onSocket(ws) {
   ws.known = new Set(); ws.alive = true; let room = null, pid = null, budget = 60; const refill = setInterval(() => { budget = Math.min(60, budget + 12); }, 1000);
@@ -110,11 +127,11 @@ export async function onSocket(ws) {
       const r = await getRoom(m.code); if (!r) return err('No table has that code. Check it with whoever invited you.', true);
       const token = typeof m.token === 'string' && /^[a-z0-9]{16,40}$/.test(m.token) ? m.token : uid(24); let id = r.tokens[token];
       if (id && r.s.players[id]) { r.s.players[id].connected = true; if (m.profile && r.s.status === 'lobby') act(r.s, id, { ...m.profile, a: 'profile' }); log(r.s, 'is back', id); }
-      else { id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...m.profile, a: 'profile' }); }
-      if (r.s.status === 'lobby' || !r.who[id]) r.seat(id, m.key); if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); if (r.voice.on.size) r.voice.tell(ws); return r.send();
+      else { if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(m.key && cleanKey(m.key) && idOf(cleanKey(m.key)))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...m.profile, a: 'profile' }); }
+      if (r.s.status === 'lobby' || !r.who[id]) r.seat(id, m.key); if (r.due2) r.came(id, m.key); if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); if (r.voice.on.size) r.voice.tell(ws); return r.send();
     }
     if (m.t === 'act' && room) { const e = room.act(pid, m.act); if (e?.soft) ws.send(JSON.stringify({ t: 'error', message: e.error, soft: true, act: e.a })); else if (e) err(e); }
-    if (m.t === 'voice' && room) room.voice.set(ws, pid, m);
+    if (m.t === 'voice' && room && !room.s.match) room.voice.set(ws, pid, m);
     if (m.t === 'leave' && room) { room.voice.drop(ws); if (room.rules && room.s.status === 'playing') room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); (room.quit ||= new Set()).add(pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); if (!room.socks.size) room.left = room.gone() ? 0 : Date.now(); if (!room.socks.size && room.rules && room.gone()) { room.settle(room.rules, true); room.end(); } else room.send(); room = null; }
   });
   ws.on('close', () => { clearInterval(refill); if (!room) return; room.voice.drop(ws); room.socks.delete(ws); if (!room.socks.size) room.left = Date.now(); if (![...room.socks.values()].includes(pid) && room.s.players[pid]) { room.s.players[pid].connected = false; room.send(); } });

@@ -19,6 +19,7 @@ export const rulesOn = () => !!where;
 const live = new Set(); export const closeAll = () => { for (const g of live) g.close(); };
 for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => { closeAll(); setTimeout(() => process.exit(0), 150); }); process.once('exit', closeAll);
 
+const LIMIT = { think: 75, again: 20, rope: 30, gone: 60, ...JSON.parse(process.env.MATCH_LIMITS || '{}') };
 export class RulesGame {
   // room: { s, push(pid, view, need, events), end(reason) }. lookup reaches the card database.
   constructor(room, lookup) { Object.assign(this, { room, lookup, tags: new Map(), keys: new Map(), over: false, winner: null, closed: false, down: [], gave: [], turnN: 0 }); }
@@ -31,10 +32,23 @@ export class RulesGame {
       this.pids = Object.fromEntries(this.table.players.map(p => [p.name, p.id])); await this.table.start();
     } catch (e) { this.close(); throw e; }
     this.began = true; s.startedAt = Date.now(); for (const seat of this.table.seats.values()) { Object.assign(seat, { log: seat.log || [], castFrom: seat.castFrom || {}, auto: seat.auto ?? true }); this.setAuto(seat); } this.order = this.table.host.mirror.list(this.table.host.mirror.game.Players).map(p => this.pids[p.LobbyPlayerName]); s.order = [...this.order]; if (s.order.length > 1) { holdRolls(s); this.held = Date.now(); } this.refresh();
+    if (s.match) { this.ticks = setInterval(() => this.clock(), 1000); this.ticks.unref(); }
     // A very big board can keep the engine thinking for a while. People hear about it instead of wondering.
     this.watch = setInterval(() => { if (this.over || this.told || !(this.asked > this.heard) || Date.now() - this.asked < 9000) return; this.told = true; for (const i of this.order) this.room.tell?.(i, 'There’s a lot on the table, so the rules need a moment. Hang on.'); }, 3000); this.watch.unref();
   }
-  close() { if (this.closed) return; this.closed = true; live.delete(this); clearInterval(this.watch); clearTimeout(this.casting); for (const x of this.table?.seats.values() || []) clearTimeout(x.passing), clearTimeout(x.later); if (this.table) this.table.close(); else this.engine?.stop(); }
+  // In a match nobody is kept waiting for good. After a while without a move a rope burns, and then the game goes on without that choice.
+  // The third time, or once someone has been gone for too long, they lose. LIMIT is in seconds: to think, the rope itself, and for a lost connection.
+  clock(now = Date.now()) {
+    if (!this.room.s.match || this.over || this.closed || !this.began || this.room.s.first) return; let rope = null;
+    for (const seat of this.table.seats.values()) {
+      const id = seat.p.id, p = this.room.s.players[id], a = seat.view?.ask, owes = a && !seat.view.players[id]?.out && !this.gave.includes(id) && (a.request || !a.busy && a.kind && a.kind !== 'wait'); if (!owes) { seat.asked = null; continue; }
+      const key = a.request ? 'q' + a.request.id : a.n; if (seat.asked?.key !== key) seat.asked = { key, at: now }; const t = (now - Math.max(seat.asked.at, seat.did || 0)) / 1000, gone = !p?.connected, think = gone ? LIMIT.gone : seat.slips ? LIMIT.again : LIMIT.think; if (t < think) continue;
+      const until = Math.max(seat.asked.at, seat.did || 0) + (think + LIMIT.rope) * 1000; if (now < until) { if (!rope || until < rope.until) rope = { pid: id, until }; continue; }
+      seat.slips = (seat.slips || 0) + 1; seat.asked = null; if (gone || seat.slips > 2 || a.request || !['priority', 'attack', 'block', 'opening', 'starter'].includes(a.kind) || !a.ok?.enabled) { this.gives(id); seat.link.send('concede'); for (const i of this.order) this.room.tell?.(i, i === id ? 'You took too long, so you’re out of this match.' : `${this.room.s.players[id].name} ${gone ? 'lost their connection' : 'took too long'} and is out of the match.`); } else { this.send(seat, 'ok'); this.room.tell?.(id, `Time ran out, so the game went on. ${seat.slips > 1 ? 'Next time you’re out of the match.' : 'Keep an eye on the clock.'}`); }
+    }
+    if (rope?.pid !== this.rope?.pid || rope?.until !== this.rope?.until) { this.rope = rope; this.refresh(); }
+  }
+  close() { if (this.closed) return; this.closed = true; live.delete(this); clearInterval(this.watch); clearInterval(this.ticks); clearTimeout(this.casting); for (const x of this.table?.seats.values() || []) clearTimeout(x.passing), clearTimeout(x.later); if (this.table) this.table.close(); else this.engine?.stop(); }
   // Cards get names of their own, so nobody can work out a hidden card from the engine's numbering.
   tag(k) { let t = this.tags.get(k); if (!t) { t = 'c' + rid(); this.tags.set(k, t); this.keys.set(t, k); } return t; }
   stackTag(M, r) { const k = r.ref ?? r, it = M.at(k); return it && !it.Ability && it.SourceCard && M.at(it.SourceCard) ? this.tag(it.SourceCard.ref) : 's' + k; }
@@ -145,7 +159,7 @@ export class RulesGame {
   // One player's choice. Only their own seat hears it, and the engine checks that it is allowed.
   act(pid, a) {
     const seat = this.table?.seats.get(pid); if (!seat) return 'You’re watching this game.'; if (a.a === 'chat') { const t = String(a.text || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 240); if (t) this.say(pid, t); return; } if (a.a === 'roll') { const e = { e: 'roll', pid, sides: 20, r: [1 + Math.floor(Math.random() * 20)], v: [tidy(a.v) || toss()], fun: true }; for (const x of this.table.seats.values()) { this.line(x, { pid, kind: 'roll', text: `rolls a d20: ${e.r[0]}` }); this.flush(x, [e]); } return; }
-    if (this.over) return; if (this.room.s.first) { if (a.a === 'tray') atTray(this.room.s, pid); else if (a.a === 'throw') { const ev = [], no = throwDie(this.room.s, pid, a.v, ev); if (no) return no; this.share(ev); } if (a.a !== 'concede') return; } const L = seat.link, key = i => (typeof i === 'string' ? this.keys.get(i) : null), M = seat.mirror;
+    if (this.over) return; seat.did = Date.now(); if (a.a === 'r' && !['hold', 'stops'].includes(a.do)) seat.slips = 0; if (this.room.s.first) { if (a.a === 'tray') atTray(this.room.s, pid); else if (a.a === 'throw') { const ev = [], no = throwDie(this.room.s, pid, a.v, ev); if (no) return no; this.share(ev); } if (a.a !== 'concede') return; } const L = seat.link, key = i => (typeof i === 'string' ? this.keys.get(i) : null), M = seat.mirror;
     if (a.a === 'concede') { this.gives(pid); L.send('concede'); return; }
     if (a.a === 'auto') { seat.auto = !!a.v; this.flush(seat); return; }
     if (a.a === 'eliminate') { const p = this.room.s.players[a.pid], other = this.table.seats.get(a.pid); if (pid !== this.room.s.host || !other || p.connected) return 'You can only do that for someone who has lost their connection.'; this.gives(a.pid); other.link.send('concede'); return; }

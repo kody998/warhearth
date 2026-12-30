@@ -7,6 +7,7 @@ import { decks as mine } from './store.js';
 import { gem, grade, ready } from './power.js';
 import { TIERS, badgeUrl, WIDE, STEP, rankOf, scoreReal, scoreNpc, nth } from '../shared/ranks.js';
 import { BRACKETS, bandOf, room } from '../shared/power.js';
+import { LEAGUES, carry } from '../shared/seasons.js';
 const url = badgeUrl, sign = n => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0'), pic = (src, cls) => h('img', { src, alt: '', class: cls, draggable: false }), part = (t, sub, ...k) => h('section.xp', h('h3', t), sub && h('p.xs', sub), ...k);
 const pick = (label, l, now, f) => h('div.xpick', { role: 'group', 'aria-label': label }, l.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === now), disabled: k === null, onclick: () => f(k) }, t)));
 
@@ -49,7 +50,14 @@ const power = () => [scale(),
   part('What each bracket allows', null, h('div.xtab', { role: 'table' }, h('div', { role: 'row' }, h('span'), [2, 3, 4, 5].map(b => h('b', { role: 'columnheader', dataset: { b } }, String(b), h('small', BRACKETS[b][0])))), KINDS.map(([k, t]) => h('div', { role: 'row' }, h('span', { role: 'rowheader' }, t), [2, 3, 4, 5].map(b => fits(k, b)).map(v => h('em', { role: 'cell', class: v === 'no' || v === 'none' ? 'no' : '' }, v))))), h('p.xs', 'Game Changers are the cards Wizards lists as strong enough to swing a game alone. Bracket 1, Exhibition, is for theme decks made just for fun, so only you can choose it.')),
   part('What makes a fair table', null, h('div.xpairs', pair(3.2, 4.1, 'Fair', 'Up to 1.5 apart'), pair(3.2, 5.4, 'A bit uneven', 'Up to 3 apart'), pair(3.2, 7.9, 'Not a fair fight', 'More than 3 apart')), h('p.xs', 'A grade is a good guess, not a promise. It can’t see how well someone plays. It also says nothing about computer players, who don’t know how to use the strongest cards.'))];
 
-// ---- the page. `on` is 'rank' or 'deck'.
+// ---- leagues: which one a deck plays in, and how a month goes
+const shield = l => pic(`assets/leagues/${l.id}.webp`, 'crest'), leagues = () => [
+  part('Your deck picks the league', 'There’s one for each power level, so strong decks only meet strong decks.', h('div.xlg', LEAGUES.map(l => h('div', { style: { '--lc': l.color } }, shield(l), h('b', l.name), h('span', `Power ${l.power}`), h('small', l.about))))),
+  part('What counts for a league', null, h('div.flow', box('users', 'A game against real people', 'Found by “Find a match”, or with your friends', 'start'), h('div.fork', h('div', h('u'), box('check', 'All decks from one league', null), h('u'), box('trophy', 'That league, and your all-time rank', null, 'end')), h('div', h('u'), box('shuffle', 'Decks from different leagues', null), h('u'), box('trophy', 'Your all-time rank only', null, 'end'))))),
+  part('A season lasts a month', null, h('div.xsea', h('div', h('b', 'The 1st'), h('span', 'A new season begins')), h('i'), h('div', h('b', 'All month'), h('span', 'Every win moves you up')), h('i'), h('div', h('b', 'The last day'), h('span', 'The best three in each league win a trophy')), h('i'), h('div', h('b', 'And again'), h('span', `Everyone keeps half: 600 points become ${carry(600)}`))), h('p.xs', 'You need at least three games in a league to win its trophy. You can play in all four at once, with different decks.')),
+  part('In a match', null, h('ul.xnote', [['You leave, or you’re gone for more than a minute and a half', 'It counts as a loss.'], ['You think for too long', 'A rope burns down. Then the game goes on without your choice, and the third time you’re out.'], ['Talking', 'Strangers can only use ready-made phrases, and you see their uploaded pictures only if you want to.']].map(([a, b]) => h('li', h('b', a), h('span', b)))))];
+
+// ---- the page. `on` is 'rank', 'league' or 'deck'.
 export function explain(on = 'rank') {
-  const body = h('div.xpl'), tabs = h('div.seg'), draw = () => { tabs.replaceChildren(...[['rank', 'Player ranks'], ['deck', 'Deck power']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === on), onclick: () => { on = k; draw(); s.body.scrollTop = 0; } }, t))); body.replaceChildren(...on === 'rank' ? [...climb(), flow()] : power()); }, s = sheet('How ranking works', [tabs, body], { wide: true, cls: 'explain' }); draw(); return s;
+  const body = h('div.xpl'), tabs = h('div.seg'), draw = () => { tabs.replaceChildren(...[['rank', 'Ranks'], ['league', 'Leagues'], ['deck', 'Deck power']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === on), onclick: () => { on = k; draw(); s.body.scrollTop = 0; } }, t))); body.replaceChildren(...on === 'rank' ? [...climb(), flow()] : on === 'league' ? leagues() : power()); }, s = sheet('How ranking works', [tabs, body], { wide: true, cls: 'explain' }); draw(); return s;
 }

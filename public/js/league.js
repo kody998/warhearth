@@ -3,7 +3,7 @@ import { prefs as P, savePrefs, get, set } from './store.js';
 import { OFFLINE } from './api.js';
 import { isMine } from './pics.js';
 import { newKey } from '../shared/ranks.js';
-export const L = { me: null, friends: [], asks: [], sent: [], calls: [], up: false };
+export const L = { me: null, friends: [], asks: [], sent: [], calls: [], looking: {}, up: false };
 const subs = new Set(), POLL = 20e3, IDLE = 10 * 60e3; let going = null, last = 0, busy = () => false;
 export const on = f => { subs.add(f); return () => subs.delete(f); };
 const tell = why => { for (const f of [...subs]) f(L, why); };
