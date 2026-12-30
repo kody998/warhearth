@@ -83,13 +83,14 @@ def tile():    # the frame round a commander: an arched window over a name plate
 
 # The table. Coins, dice and the fan of cards aren't in the picture: on the menu they are real things to play with (public/js/toys.js).
 # `dark` is the same table with every candle blown out: a little moonlight, and the crystal ball glowing by itself.
-def desk(portrait=False, dark=False):
+# `plain` leaves the gang off it, for the card menu: other faces on the coins, and a bare pack that real card backs cover.
+def desk(portrait=False, dark=False, plain_=False):
     global gold2, oak, bone, waxm, wick, leath, page, dish, orbm, FL, mcoin
     exec(next(l for l in open(os.path.join(_here, 'vault.py')) if l.startswith('gold = metal(')), globals())
     src = open(os.path.join(_here, 'treasure.py')).read(); a = src.index("gold2 = metal("); exec(src[a:src.index('import json')], globals())
     faces = []
     for k in (0, 1): # the gang's coins, with a face on them
-        m = gold2.copy(); m.name = 'coin%d' % k; N, L = m.node_tree.nodes, m.node_tree.links; p = next(n for n in N if n.type == 'BSDF_PRINCIPLED'); c = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.inputs['Location'].default_value = (.25+.5*k, .5, 0); mp.inputs['Scale'].default_value = (.25, .5, 1); L.new(c.outputs['Object'], mp.inputs[0]); t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(_here, '..', 'public', 'assets', 'menu', 'coin.webp'), check_existing=True); t.image.colorspace_settings.name = 'Non-Color'; L.new(mp.outputs[0], t.inputs[0])
+        m = gold2.copy(); m.name = 'coin%d' % k; N, L = m.node_tree.nodes, m.node_tree.links; p = next(n for n in N if n.type == 'BSDF_PRINCIPLED'); c = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.inputs['Location'].default_value = (.25+.5*k, .5, 0); mp.inputs['Scale'].default_value = (.25, .5, 1); L.new(c.outputs['Object'], mp.inputs[0]); t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(_here, '..', 'public', 'assets', 'menu', 'coin2.webp' if plain_ else 'coin.webp'), check_existing=True); t.image.colorspace_settings.name = 'Non-Color'; L.new(mp.outputs[0], t.inputs[0])
         b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 1; b.inputs['Distance'].default_value = .16; L.new(t.outputs[0], b.inputs['Height']); L.new(b.outputs[0], p.inputs['Normal']); g = N.new('ShaderNodeMapRange'); g.inputs[1].default_value = .1; g.inputs[2].default_value = .5; g.inputs[3].default_value = .5; g.inputs[4].default_value = 1; L.new(t.outputs[0], g.inputs[0]); x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; old = p.inputs['Base Color'].links[0].from_socket; L.new(old, x.inputs[6]); L.new(g.outputs[0], x.inputs[7]); L.new(x.outputs[2], p.inputs['Base Color']); faces.append(m)
     def mcoin(x, y, z, rot, r=.42): o = smooth(lathe('co', [(0, .05), (.78, .05), (.82, .09), (.94, .09), (1, .045), (1, -.055), (.93, -.1), (0, -.1)], 44, faces[random.Random(x*7+y*13+z).random() < .4], False), 40); o.scale = (r,)*3; o.location = (x, y, z); o.rotation_euler = rot; return o
     if dark:
@@ -120,7 +121,7 @@ def desk(portrait=False, dark=False):
         for i in range(f0, len(FL)) if not dark else ():
             fx, fy, fz, r = FL[i]; c, d = math.cos(rot), math.sin(rot); fl = smooth(prim('uv_sphere', plain('fl', '#ffdf9a', 1, 0, 16, '#ffb14a'), radius=.1*sc, segments=12, ring_count=8, location=(x+sc*(fx*c-fy*d), y+sc*(fx*d+fy*c), sc*(fz+.2))), 180); fl.scale.z = 1.8; fl.visible_shadow = False
             point((x+sc*(fx*c-fy*d), y+sc*(fx*d+fy*c), sc*(fz+.9)), '#ff9a48', 26*sc, .3)
-    back = picture('cardback', GANG+'back.jpg', .35)
+    back = plain('cardback', '#2a170c', .5) if plain_ else picture('cardback', GANG+'back.jpg', .35)
     def card(x, y, a, z): o = bevel(prim('cube', plain('edge', '#1a1012', .6), size=1), .02); o.scale = (1.63, 2.28, .025); o.location = (x, y, z); o.rotation_euler.z = a; p = prim('plane', back, size=1); p.scale = (1.6, 2.24, 1); p.location = (x, y, z+.016); p.rotation_euler.z = a
     def pack(x, y, a, n=16):
         for i in range(n): card(x+q.uniform(-.015, .015), y+q.uniform(-.015, .015), a+q.uniform(-.02, .02), .02+i*.028)
@@ -129,10 +130,14 @@ def desk(portrait=False, dark=False):
     else: place(one, -9.4, 4.7, 1.12, .3); place(two, 9.3, 4.9, 1.1, 2.2); place(three, 9.0, -4.7, 1.1, .4); pack(-6.35, -5.9, -.18); place(one, 11.4, .3, .8, 1.4)
     if dark and (o := [x for x in bpy.data.objects if x.type == 'MESH' and x.data.materials and x.data.materials[0] == orbm]): bpy.context.view_layer.update(); point(tuple(o[0].matrix_world.translation+Vector((0, 0, 1.6))), '#7a4dff', 190, .8)
     c = bpy.data.cameras.new('c'); c.type = 'ORTHO'; c.ortho_scale = max(W, H); o = bpy.data.objects.new('c', c); o.location = (0, 0, 14); bpy.context.collection.objects.link(o); s.camera = o; s.render.film_transparent = False; s.view_settings.exposure = 0
-    cycles(int(W*100*SC), int(H*100*SC), SPP, os.path.join(OUT, ('deskp' if portrait else 'desk')+('d' if dark else '')+'.exr'))
+    cycles(int(W*100*SC), int(H*100*SC), SPP, os.path.join(OUT, ('deskp' if portrait else 'desk')+('d' if dark else '')+('2' if plain_ else '')+'.exr'))
 def deskp(): desk(True)
 def deskd(): desk(dark=True)
 def deskpd(): desk(True, True)
+def desk2(): desk(plain_=True)
+def deskp2(): desk(True, plain_=True)
+def deskd2(): desk(dark=True, plain_=True)
+def deskpd2(): desk(True, True, True)
 def plates():
     plate('plate1', lacquer('amber', '#f0a326', '#b65a08', '#5c2203', .8, .3), RU, .9)
 def plate2(): plate('plate2', lacquer('violet', '#6a35dc', '#3a128c', '#170542', .7, .16), RU, .78)

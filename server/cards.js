@@ -24,7 +24,7 @@ function sf(path, init = {}, gap = 520) {
 }
 export function toDef(c) {
   const im = u => u && { img: u.normal, small: u.small, big: u.large };
-  const face = f => ({ name: f.name, type: f.type_line || c.type_line || '', cost: f.mana_cost || '', text: f.oracle_text || '', p: f.power, t: f.toughness, loy: f.loyalty, ...im(f.image_uris || c.image_uris) });
+  const face = f => ({ name: f.name, type: f.type_line || c.type_line || '', cost: f.mana_cost || '', text: f.oracle_text || '', p: f.power, t: f.toughness, loy: f.loyalty, by: f.artist || c.artist, ...im(f.image_uris || c.image_uris) });
   const two = c.card_faces?.length > 1 && c.card_faces[0].image_uris; // real double-faced cards only; split and adventure cards stay one picture
   const faces = two ? c.card_faces.slice(0, 2).map(face) : [{ ...face(c), text: c.oracle_text ?? (c.card_faces || []).map(f => `${f.name}: ${f.oracle_text}`).join('\n'), cost: c.mana_cost ?? c.card_faces?.[0]?.mana_cost ?? '' }];
   const parts = (c.all_parts || []).filter(p => p.id !== c.id && (p.component === 'token' || /^Emblem|Dungeon/.test(p.type_line || '')));
@@ -39,7 +39,8 @@ function keep(d, alias) { cache.id[d.id] = d; cache.t[d.id] = Date.now(); if (al
 let shipped = {}; const pics = (id, n) => Object.fromEntries([['img', 'normal'], ['small', 'small'], ['big', 'large']].map(([k, s]) => [k, `https://cards.scryfall.io/${s}/${n ? 'back' : 'front'}/${id[0]}/${id[1]}/${id}.jpg`]));
 export const ship = cards => { shipped = cards || {}; };
 const stock = id => { const d = shipped[id]; if (!d) return null; if (!d.ready) { d.faces = d.faces.map((f, n) => (f.img || f.no ? f : { ...f, ...pics(id, n) })); d.usd ??= null; Object.defineProperty(d, 'ready', { value: true }); } return d; };
-const fresh = id => (cache.id[id] && Date.now() - cache.t[id] < WEEK ? cache.id[id] : stock(id));
+const credited = d => { if (shipped[d.id]) d.faces.forEach((f, n) => { f.by ??= shipped[d.id].faces[n]?.by; }); return d; }; // cards kept from before artists were
+const fresh = id => (cache.id[id] && Date.now() - cache.t[id] < WEEK ? credited(cache.id[id]) : stock(id));
 
 // lines: [{name, set, cn, id}] -> { defs: (def|null)[], tokens }
 export async function resolveCards(lines) {

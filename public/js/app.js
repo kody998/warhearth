@@ -81,6 +81,7 @@ function pickArt(title) {
     const s = sheet(title, [h('form.srch', { onsubmit: e => { e.preventDefault(); q.blur(); run(); } }, q, h('button.btn.go', { type: 'submit' }, icon('search'), 'Search')), res], { wide: true, onclose: () => done(got) }); run(); });
 }
 addEventListener('pointerdown', () => audio.unlock()); addEventListener('keydown', () => audio.unlock(), { once: true }); audio.mood('menu');
+{ const q = new URLSearchParams(location.search), m = q.get('menu'); if (m) { store.savePrefs({ menu: m === 'card' ? 'card' : undefined }); q.delete('menu'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash); } } // a link that tries out the other main menu
 const route = () => { if (app.net) return; const x = decodeURIComponent(location.hash.slice(1)); if (/^[A-Z2-9]{5}$/.test(x) && !OFFLINE) return app.join(x).then(() => { if (!app.net) app.go('home'); }); if (/^add-[A-Z2-9]{6}$/i.test(x)) return addLink(app, x.slice(4).toUpperCase()); const hi = /^hi-([A-Z2-9]{6})-([A-Z2-9]{11})$/i.exec(x); if (hi) return inviteLink(app, hi[1].toUpperCase(), hi[2].toUpperCase()); if (x.startsWith('deck-')) return app.go('deck', x.slice(5)); app.go(['decks', 'cards', 'gallery'].includes(x) || isLeague(x) ? x : 'home'); };
 feel(); setTimeout(warm, 1500); news(app); lg.watch(app); lg.hello(); addEventListener('hashchange', route); globalThis.warhearth = app;
 // When this runs as a published page, an update to the page carries a practice game across the reload.
