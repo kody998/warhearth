@@ -1,12 +1,12 @@
 // Who plays here, who is friends with whom, and how everyone's games went.
 // There are no passwords or email addresses. A player is a long random key kept on their own device, and everybody else only ever sees the id made from it.
-import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { writeFileSync, existsSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { ABC, cleanKey, rankOf, scoreReal, scoreNpc } from '../shared/ranks.js';
-const LOG = 25, FRIENDS = 200, ASKS = 40, HERE = 45e3, INVITE = 10 * 60e3, DAY = 864e5, BIG = 3e5, sha = s => createHash('sha256').update(s);
+const LOG = 25, FRIENDS = 200, ASKS = 40, HERE = 45e3, INVITE = 10 * 60e3, GOOD = 30, PARTED = 60, DAY = 864e5, BIG = 3e5, sha = s => createHash('sha256').update(s);
 let file, L, locks = [], timer, dirty = false, lasting = true, whereIs = () => null; const seen = new Map(), calls = new Map();
 const oops = (m, code = 400) => Object.assign(new Error(m), { code });
 export const idOf = key => sha('player:' + key).digest('hex').slice(0, 20);
@@ -34,7 +34,7 @@ export const keeps = () => ({ lasting, players: Object.values(L.players).filter(
 // Nothing in a returned copy is believed as it stands: every field is rebuilt.
 function rebuild(id, x) {
   const board = b => { const o = blank(), n = int(b?.n, 0, 1e6); Object.assign(o, { n, w: int(b?.w, 0, n), p: int(b?.p, 0, 1e5), run: int(b?.run, -1e6, 1e6), best: int(b?.best, 0, 1e6) }); o.top = Math.max(o.p, int(b?.top, 0, 1e5)); for (const [k, v] of Object.entries(b?.cmd || {}).slice(0, 60)) if (!(k in {})) o.cmd[str(k, 80)] = [int(v?.[0], 0, 1e6), int(v?.[1], 0, 1e6), PIC(v?.[2])]; return o; };
-  const p = { id, name: str(x.name, 24) || 'Player', face: FACE(x.face), pic: PIC(x.pic), at: int(x.at, 0, 9e15), seen: int(x.seen, 0, 9e15), rev: int(x.rev, 1, 1e9), real: board(x.real), npc: board(x.npc), friends: {}, vs: {}, log: [] }; if (x.gone) p.gone = 1;
+  const p = { id, name: str(x.name, 24) || 'Player', face: FACE(x.face), pic: PIC(x.pic), at: int(x.at, 0, 9e15), seen: int(x.seen, 0, 9e15), rev: int(x.rev, 1, 1e9), real: board(x.real), npc: board(x.npc), friends: {}, vs: {}, log: [] }; if (x.gone) p.gone = 1; for (const [k, v] of Object.entries(x.cut || {}).slice(-PARTED)) if (isId(k)) (p.cut ||= {})[k] = int(v, 0, 1e6);
   for (const [k, v] of Object.entries(x.friends || {}).slice(0, FRIENDS + ASKS * 4)) if (isId(k) && ['yes', 'in', 'out', 'no'].includes(v)) p.friends[k] = v; for (const [k, v] of Object.entries(x.vs || {}).slice(0, 300)) if (isId(k)) p.vs[k] = [0, 1, 2].map(i => int(v?.[i], 0, 1e6));
   for (const g of (Array.isArray(x.log) ? x.log : []).slice(0, LOG)) p.log.push({ t: int(g.t, 0, 9e15), b: g.b === 'npc' ? 'npc' : 'real', p: int(g.p, 1, 6), of: int(g.of, 2, 6), w: g.w ? 1 : 0, d: int(g.d, -999, 999), cmd: str(g.cmd, 80), turn: int(g.turn, 0, 9999), mins: int(g.mins, 0, 9999), who: (Array.isArray(g.who) ? g.who : []).slice(0, 5).map(w => ({ n: str(w?.n, 24), p: int(w?.p, 1, 6), ...(isId(w?.i) && { i: w.i }), ...(w?.b && { b: 1 }) })) }); return p;
 }
@@ -68,7 +68,7 @@ const best = b => Object.entries(b.cmd).map(([name, [n, w, pic]]) => ({ name, n,
 export function home(id) {
   const me = at(id); if (!me) return { me: null }; const l = k => Object.entries(me.friends).filter(([i, v]) => v === k && at(i)).map(([i]) => at(i)), now = Date.now(), mine = (calls.get(id) || []).filter(c => now - c.at < INVITE && at(c.from) && whereIs(c.from)?.code === c.code && whereIs(c.from).status === 'lobby'); mine.length ? calls.set(id, mine) : calls.delete(id);
   const friends = l('yes').map(p => ({ ...card(p, me), ...place(p) })).sort((a, b) => b.on - a.on || (b.seen || 0) - (a.seen || 0) || a.name.localeCompare(b.name));
-  return { me: { ...card(me, me), code: codeOf(id), top: { real: me.real.top, npc: me.npc.top } }, friends, asks: l('in').map(p => card(p, me)), sent: l('out').map(p => card(p, me)), calls: mine.map(c => ({ ...card(at(c.from), me), table: c.code, n: whereIs(c.from).n, at: c.at })) };
+  return { me: { ...card(me, me), code: codeOf(id), invite: inviteOf(id), top: { real: me.real.top, npc: me.npc.top } }, friends, asks: l('in').map(p => card(p, me)), sent: l('out').map(p => card(p, me)), calls: mine.map(c => ({ ...card(at(c.from), me), table: c.code, n: whereIs(c.from).n, at: c.at })) };
 }
 // Everything about one player: both records, who they play, and how it went between the two of you.
 export function profile(id, meId) {
@@ -92,7 +92,17 @@ export function befriend(meId, id, what) {
     if (count(me, 'out') >= ASKS) throw oops('You have a lot of requests waiting. Let some of them answer first.'); me.friends[id] = 'out'; if (theirs !== 'no' && count(p, 'in') < ASKS * 3) { p.friends[meId] = 'in'; bump(p); } bump(me); return 'out'; // someone who said no isn't asked twice, and the asker isn't told
   }
   if (what === 'no') { me.friends[id] = 'no'; bump(me); return null; } // their request stays open on their side
-  delete me.friends[id]; if (theirs !== 'no') delete p.friends[meId]; bump(me); bump(p); return null;
+  if (mine === 'yes') me.cut = Object.fromEntries([...Object.entries(me.cut || {}).filter(([k]) => k !== id), [id, today()]].slice(-PARTED)); delete me.friends[id]; if (theirs !== 'no') delete p.friends[meId]; bump(me); bump(p); return null;
+}
+// An invite sent by text. Whoever sends one has already said yes, so the other person only taps once. It works for a month.
+const today = () => Math.floor(Date.now() / DAY), letters = (n, k) => { let s = ''; for (; k--; n = Math.floor(n / 31)) s += ABC[n % 31]; return s; }, seal = (id, day) => letters(parseInt(createHmac('sha256', L.lock).update(`invite:${id}:${day}`).digest('hex').slice(0, 12), 16), 8);
+const inviteOf = id => letters(today(), 3) + seal(id, today());
+const opened = (code, token) => { const all = Object.values(L.players).filter(p => !p.gone && codeOf(p.id) === code), day = [...String(token).slice(0, 3)].reduceRight((n, c) => n * 31 + ABC.indexOf(c), 0), age = today() - day, p = age >= 0 && age <= GOOD && all.find(p => seal(p.id, day) === String(token).slice(3)); if (!all.length) throw oops('That invite doesn’t work any more. Ask for a new one.', 404); return { p: p || all[0], ok: !!p, day }; };
+export const invitation = (code, token, meId) => { const { p, ok } = opened(code, token), me = at(meId); return { ok, who: { ...card(p, me), ...(ok && { face: p.face || p.pic }) } }; };
+export function accept(meId, code, token) {
+  const { p, ok, day } = opened(code, token), me = at(meId); if (!me) throw oops('Choose a name first.'); if (p === me) throw oops('That’s your own invite. Send it to a friend.'); if (me.friends[p.id] === 'yes') return { id: p.id, tie: 'yes' };
+  if (!ok || p.friends[meId] === 'no' || p.cut?.[meId] >= day || count(p, 'yes') >= FRIENDS || count(me, 'yes') >= FRIENDS) return { id: p.id, tie: befriend(meId, p.id, 'add') }; // too old, or they've parted since: ask first, like anybody else
+  me.friends[p.id] = p.friends[meId] = 'yes'; bump(me); bump(p); return { id: p.id, tie: 'yes' };
 }
 export function call(meId, id) { const me = at(meId), p = at(id), w = me && whereIs(meId); if (!me || !p || tie(me, p) !== 'yes') throw oops('You can only invite friends.'); if (!w || w.status !== 'lobby') throw oops('Sit down at a table first.'); calls.set(id, [{ from: meId, code: w.code, at: Date.now() }, ...(calls.get(id) || []).filter(c => c.from !== meId)].slice(0, 5)); return !!place(p).on; }
 export const uncall = (meId, from) => { const l = (calls.get(meId) || []).filter(c => c.from !== from); l.length ? calls.set(meId, l) : calls.delete(meId); };

@@ -24,6 +24,7 @@ async function run() {
 export const hello = () => (OFFLINE ? Promise.resolve(L) : going ||= run().catch(() => L).finally(() => { going = null; last = Date.now(); }));
 export const soon = ms => Promise.race([hello(), new Promise(r => setTimeout(r, ms))]);
 export const friend = async (id, what) => take(await send('friend', { id, what }), 'friend');
+export const invitation = (c, t) => send(`invite?c=${c}&t=${t}`), accept = async (c, t) => { const { id, tie, ...r } = await send('invite', { c, t }); take(r, 'friend'); return { id, tie }; };
 export const call = id => send('call', { id }), hush = id => { L.calls = L.calls.filter(c => c.id !== id); return send('call', { id, off: true }).catch(() => {}); };
 export const board = (b, who, by) => send(`board?b=${b}&who=${who}&by=${by}`), player = id => send('player?id=' + id), find = q => send('find?q=' + encodeURIComponent(q)).then(j => j.players);
 export async function forget() { await send('forget', {}); savePrefs({ key: null, league: null }); await set('league-keep', null); Object.assign(L, { me: null, friends: [], asks: [], sent: [], calls: [] }); tell(); }

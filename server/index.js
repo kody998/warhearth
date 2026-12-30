@@ -89,6 +89,8 @@ const api = {
   'GET /api/board': async (q, req) => league.board(q.get('b'), q.get('who'), idIf(req), q.get('by')),
   'GET /api/find': async (q, req) => ({ players: league.find(q.get('q'), who(req)) }),
   'POST /api/friend': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (!['add', 'yes', 'no', 'drop'].includes(j.what)) throw bad('Bad request.'); const tie = league.befriend(id, String(j.id || ''), j.what); return { tie, ...league.stamp(), ...league.home(id) }; },
+  'GET /api/invite': async (q, req) => league.invitation(String(q.get('c') || ''), String(q.get('t') || ''), idIf(req)),
+  'POST /api/invite': async (q, req) => { const j = await readJson(req, 1000), id = who(req), r = league.accept(id, String(j.c || ''), String(j.t || '')); return { ...r, ...league.stamp(), ...league.home(id) }; },
   'POST /api/call': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (j.off) { league.uncall(id, String(j.id)); return { ok: true }; } return { on: league.call(id, String(j.id || '')) }; },
   'POST /api/forget': async (q, req, res) => { const id = who(req); await gallery.forget(id); await owner.leave(id); league.forget(id); res.setHeader('Set-Cookie', 'wizard=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'); return { ok: true }; },
   'GET /api/keep': async (q, req) => league.sealed(who(req)),
