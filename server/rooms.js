@@ -12,7 +12,8 @@ import { unknownCards } from './rules/table.js';
 import { resolveCards, search } from './cards.js';
 import { VoiceTable } from './voice.js';
 import { fold, foldEvents, unfold } from '../shared/pile.js';
-import { cleanKey, idOf, touch, ranks, record, setWhere } from './league.js';
+import { touch, ranks, record, setWhere, guest } from './league.js';
+import { whoIs } from './accounts.js';
 import { counts } from '../shared/ranks.js';
 import { grade, bandOf } from '../shared/power.js';
 import { SAYINGS } from '../shared/seasons.js';
@@ -66,7 +67,7 @@ class Room {
   }
   end(reason) { const g = this.rules; this.rules = null; delete this.s.match; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
   // Who sat down here: their id in the rankings, and what they've earned so far. Others see the id, never the key.
-  seat(pid, key) { const p = this.s.players[pid], id = cleanKey(key) && idOf(cleanKey(key)); if (!p || !id || !touch(id, { name: p.name, face: p.face })) return; this.who[pid] = id; p.uid = id; p.rank = ranks(id); }
+  seat(pid, key) { const p = this.s.players[pid], id = whoIs(key), known = p && id && touch(id, { name: p.name, face: p.face }); if (!p) return; if (!known) { p.name = guest(p.name); return; } p.name = known.name; this.who[pid] = id; p.uid = id; p.rank = ranks(id); }
   // A game is over, or its last person walked out of it. Works out who came where and has it written down.
   settle(g, walked) {
     if (!g?.began || g.settled) return; g.settled = true; const s = this.s, order = g.order.filter(i => s.players[i]), people = order.filter(i => !s.players[i].bot), board = people.length > 1 ? 'real' : 'npc', ids = people.map(i => this.who[i]), down = g.down.map(l => [...l]); if (!people.length) return;
@@ -79,7 +80,7 @@ class Room {
   // Strangers who were matched. Their seats and decks are settled, so nobody can change the table under them.
   meet(group) { const s = this.s; s.match = { band: new Set(group.map(e => e.band)).size === 1 ? group[0].band : null, n: group.length }; Object.assign(s.settings, { rules: rulesOn(), ranked: true }); this.due2 = { who: new Map(group.map(e => [e.id, e])), until: Date.now() + SIT }; return this.code; }
   came(pid, key) {
-    const m = this.due2, id = cleanKey(key) && idOf(cleanKey(key)), e = m?.who.get(id); if (!e) return; act(this.s, pid, { a: 'setDeck', deck: e.deck }); this.s.players[pid].ready = true; this.s.players[pid].rank = ranks(id, this.s.match.band); if (new Set(Object.values(this.who)).size >= m.who.size) this.off();
+    const m = this.due2, id = whoIs(key), e = m?.who.get(id); if (!e) return; act(this.s, pid, { a: 'setDeck', deck: e.deck }); this.s.players[pid].ready = true; this.s.players[pid].rank = ranks(id, this.s.match.band); if (new Set(Object.values(this.who)).size >= m.who.size) this.off();
   }
   // Everyone sat down, or the wait for the last one is over.
   off() { if (!this.due2) return; this.due2 = null; if (this.s.order.length > 1) { const go = () => { if (this.s.status === 'lobby' && !this.s.starting && this.s.order.length > 1) this.act(this.s.host, { a: 'start', met: true }); else if (this.s.order.length < 2) this.again(); }; setTimeout(go, 2500).unref(); } else this.again(); }
@@ -97,7 +98,7 @@ class Room {
   // Everyone pressed Leave, so nobody is coming back. A dropped connection doesn't count: a phone may just have locked.
   gone() { return Object.values(this.s.players).every(p => p.bot || this.quit?.has(p.id)); }
   alone() { return Object.values(this.s.players).filter(p => !p.bot).length === 1; }
-  known(pid) { const p = this.s.players[pid]; if (this.who[pid]) touch(this.who[pid], { name: p.name, face: p.face }); }
+  known(pid) { const p = this.s.players[pid]; p.name = (this.who[pid] && touch(this.who[pid], { name: p.name, face: p.face })?.name) || guest(p.name); } // a name is changed in the player's own record first, and the table only repeats it
   after(events) { for (const e of [...events]) if (e.e === 'danger' && this.s.players[e.pid]?.bot && !this.s.players[e.pid].out) events.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
   bots() { // practice opponents only move while someone is watching
     if (this.due2 && Date.now() > this.due2.until) this.off();
@@ -127,7 +128,7 @@ export async function onSocket(ws) {
       const r = await getRoom(m.code); if (!r) return err('No table has that code. Check it with whoever invited you.', true);
       const token = typeof m.token === 'string' && /^[a-z0-9]{16,40}$/.test(m.token) ? m.token : uid(24); let id = r.tokens[token];
       if (id && r.s.players[id]) { r.s.players[id].connected = true; if (m.profile && r.s.status === 'lobby') act(r.s, id, { ...m.profile, a: 'profile' }); log(r.s, 'is back', id); }
-      else { if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(m.key && cleanKey(m.key) && idOf(cleanKey(m.key)))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...m.profile, a: 'profile' }); }
+      else { if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(whoIs(m.key))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...m.profile, a: 'profile' }); }
       if (r.s.status === 'lobby' || !r.who[id]) r.seat(id, m.key); if (r.due2) r.came(id, m.key); if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); if (r.voice.on.size) r.voice.tell(ws); return r.send();
     }
     if (m.t === 'act' && room) { const e = room.act(pid, m.act); if (e?.soft) ws.send(JSON.stringify({ t: 'error', message: e.error, soft: true, act: e.a })); else if (e) err(e); }

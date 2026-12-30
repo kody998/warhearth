@@ -1,5 +1,5 @@
 // Your own pictures: playmats, card backs, photos and dice. They live on this device. A copy goes to the table you sit down at, so the others can see it.
-import { get, set, newId, prefs as P, savePrefs, saveDeck } from './store.js';
+import { get, set, newId, prefs as P, savePrefs, saveDeck, threwOut } from './store.js';
 import { api, OFFLINE } from './api.js';
 import { readDie, writeDie } from '../shared/dice.js';
 export const KINDS = { mat: { list: 'mats', w: 1600, h: 933, most: 520 }, sleeve: { list: 'sleeves', w: 549, h: 765, most: 260 }, face: { list: 'faces', w: 384, h: 384, most: 110 } }, MOST = 24;
@@ -16,7 +16,7 @@ export const myDie = id => have.die.find(x => x.id === id);
 export async function keepDie(x) { await ready; const i = have.die.findIndex(o => o.id === x.id); if (i < 0 && have.die.length >= MOST) throw new Error(`You have ${MOST} dice of your own already. Remove one first.`); x.id ||= 'my-' + newId(); if (i < 0) have.die = [x, ...have.die]; else have.die = have.die.map(o => (o.id === x.id ? x : o)); sent.delete(x.id); await set('dice', have.die); return x.id; }
 // The die as it can be painted here. One that's gone from this device turns back into the usual one.
 export const solid = v => { if (!isMine(v)) return v; const x = myDie(v); return x ? writeDie(x.d, x.sheet || '') : 'shadow'; };
-export async function drop(kind, id) { have[kind] = have[kind].filter(x => x.id !== id); all.delete(id); sent.delete(id); if (P[kind] === id) savePrefs({ [kind]: { mat: 'gang', sleeve: 'classic', face: '', die: 'shadow' }[kind] }); await set(LIST(kind), have[kind]); }
+export async function drop(kind, id) { threwOut(`p:${kind}:${id}`); have[kind] = have[kind].filter(x => x.id !== id); all.delete(id); sent.delete(id); if (P[kind] === id) savePrefs({ [kind]: { mat: 'gang', sleeve: 'classic', face: '', die: 'shadow' }[kind] }); await set(LIST(kind), have[kind]); }
 // The picture as the others can load it: an address at an online table, the picture itself when you play in this browser.
 async function share(id, online, data) {
   await ready; data ||= all.get(id); if (!data || !online) return data; const s = sent.get(id); if (s && Date.now() - s.at < 12e4) return s.url; const url = (async () => { const bin = atob(data.slice(data.indexOf(',') + 1)), b = new Uint8Array(bin.length); for (let i = 0; i < b.length; i++) b[i] = bin.charCodeAt(i); return api.upload(new Blob([b])); })(); sent.set(id, { url, at: Date.now() }); url.catch(() => sent.delete(id)); return url;
@@ -41,6 +41,10 @@ export async function dress(d, kind, v) { if (d.cards && !d.starter) { if (v) d[
 export const chosen = async () => (P.deck ? (await get('decks', [])).find(d => d.id === P.deck) || { id: P.deck } : null);
 // `plain`: as you usually look, whatever deck you last picked.
 export async function outfit(online, onfail, plain) { await ready; const d = plain ? null : await chosen(); const slow = new Promise(r => setTimeout(() => r({ failed: true }), 9000)), [mat, sleeve, face, die] = await Promise.all([...Object.keys(KINDS), 'die'].map(k => Promise.race([wire(k, lookOf(d, k), online), slow]).then(v => { if (!v?.failed) return v; onfail?.(); return v.plain || PLAIN[k]; }))); return { name: P.name?.trim() || 'You', mat, sleeve, face, die }; }
+// What your account brings from another device: pictures and dice made there, and ones thrown out there.
+export async function adopt(kind, add, gone = []) {
+  await ready; const fits = x => { try { return kind === 'die' ? goodDie(x) : isMine(x?.id) && PIC.test(x.data); } catch { return false; } }, l = add.filter(fits), out = new Set([...gone, ...l.map(x => x.id)]); if (!out.size) return; have[kind] = [...have[kind].filter(x => !out.has(x.id)), ...l].slice(0, MOST); for (const i of out) { all.delete(i); sent.delete(i); } if (kind !== 'die') for (const x of have[kind]) all.set(x.id, x.data); await set(LIST(kind), have[kind]);
+}
 // Moving to another device: the pictures in use go first, then as many of the rest as fit.
 export function pack(use, room = 5e6) { const out = {}, l = Object.keys(have).flatMap(k => have[k].map(x => ({ k, x, on: use.includes(x.id) }))).sort((a, b) => b.on - a.on); for (const { k, x } of l) { const n = k === 'die' ? JSON.stringify(x).length : x.data.length; if (n > room) continue; room -= n; (out[k] ||= []).push(x); } return out; }
 export async function unpack(p) { await ready; const dice = (Array.isArray(p?.die) ? p.die : []).filter(x => { try { return goodDie(x) && !myDie(x.id); } catch { return false; } }); if (dice.length) { have.die = [...have.die, ...dice].slice(0, MOST); await set('dice', have.die); } for (const k of Object.keys(KINDS)) { const l = (Array.isArray(p?.[k]) ? p[k] : []).filter(x => isMine(x?.id) && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.data) && !all.has(x.id)).slice(0, MOST); if (!l.length) continue; have[k] = [...have[k], ...l].slice(0, MOST); for (const x of l) all.set(x.id, x.data); await set(KINDS[k].list, have[k]); } }

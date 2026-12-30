@@ -1,11 +1,12 @@
 // Rankings and friends: how points move, what others may see, and what happens when the server's disk is wiped.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as R from '../shared/ranks.js';
 import * as L from '../server/league.js';
+import * as DB from '../server/db.js';
 let dir; const keys = Array.from({ length: 7 }, R.newKey), [a, b, c, d, e, f, g] = keys.map(L.idOf); let sat = {};
 const seat = (id, place, o = {}) => ({ pid: 'p' + (id || o.name), id, name: o.name || 'x', place, bot: !!o.bot, cmd: o.cmd, pic: o.pic }), bot = (n, place) => seat(null, place, { name: 'bot' + n, bot: true });
 before(async () => { dir = await mkdtemp(join(tmpdir(), 'wh-')); await L.initLeague(dir); L.setWhere(id => sat[id] || null); [['Ana', a], ['Bo', b], ['Cy', c], ['Dee', d], ['Umbra', e]].forEach(([name, id]) => L.touch(id, { name })); });
@@ -50,9 +51,15 @@ test('after the disk is wiped, players’ devices bring everything back', async 
 });
 test('with storage of its own the server keeps the file, and a damaged one falls back to the last good copy', async () => {
   process.env.RAILWAY_VOLUME_MOUNT_PATH = '/data'; const d3 = await mkdtemp(join(tmpdir(), 'wh-')); await L.initLeague(d3); L.touch(f, { name: 'Fay' }); L.touch(g, { name: 'Gus' }); L.befriend(f, g, 'add'); await new Promise(r => setTimeout(r, 1000)); const s = L.stamp(); await L.initLeague(d3); assert.equal(L.stamp().ledger, s.ledger); assert.equal(L.home(g).asks.length, 1); assert.equal(L.keeps().lasting, true);
-  assert.ok(!(await readFile(join(d3, 'league.json'), 'utf8')).includes(keys[5])); await writeFile(join(d3, 'league.json'), '{"play'); await L.initLeague(d3); assert.equal(L.home(g).asks.length, 1); await rm(d3, { recursive: true, force: true });
+  const raw = async () => Buffer.concat(await Promise.all((await readdir(d3)).map(f => readFile(join(d3, f))))); assert.ok(!(await raw()).includes(keys[5]));
+  DB.backup(); DB.closeDb(); for (const f of await readdir(d3)) if (/-(wal|shm)$/.test(f)) await rm(join(d3, f)); await writeFile(join(d3, 'game.db'), 'this is no database at all, '.repeat(400)); const said = console.error; console.error = () => {}; try { await L.initLeague(d3); } finally { console.error = said; } assert.equal(L.home(g).asks.length, 1); assert.ok((await readdir(d3)).some(f => /broken/.test(f)), 'the damaged one is kept'); await rm(d3, { recursive: true, force: true });
 });
 test('someone can take themselves out of the rankings for good', () => { L.forget(g); assert.equal(L.home(g).me, null); assert.equal(L.home(f).sent.length, 0); assert.equal(L.find('gus', f).length, 0); assert.throws(() => L.profile(g, f), /any more/); });
+test('the one file from before there was a database moves over with everything in it, and people with the same name are told apart', async () => {
+  const d4 = await mkdtemp(join(tmpdir(), 'wh-')), who = 'abcde'.split('').map(x => x.repeat(20)), P = (id, name, n, at) => ({ id, name, face: '', pic: '', at, seen: Date.now(), rev: 1, real: { p: 0, top: 0, n, w: 0, run: 0, best: 0, cmd: {} }, npc: { p: 0, top: 0, n: 0, w: 0, run: 0, best: 0, cmd: {} }, friends: {}, vs: {}, log: [] });
+  await writeFile(join(d4, 'league.json'), JSON.stringify({ id: 'old1', born: 1, rev: 5, lock: 'ab'.repeat(32), season: '2027-01', players: Object.fromEntries([P(who[0], 'Mike', 1, 1), P(who[1], 'mike', 9, 2), P(who[2], 'M i k e', 0, 3), P(who[3], 'Rosa', 0, 4), P(who[4], 'Mike 2', 0, 5)].map(p => [p.id, p])) }));
+  for (let again = 0; again < 2; again++) { await L.initLeague(d4); assert.deepEqual(who.map(L.nameOf), ['Mike 3', 'mike', 'M i k e 4', 'Rosa', 'Mike 2'], 'whoever played most keeps the name'); assert.equal(L.stamp(who[0]).ledger, 'old1'); L.touch(who[3], { face: 'wiz:red' }); await new Promise(r => setTimeout(r, 900)); } await rm(d4, { recursive: true, force: true });
+});
 test('the ranks go from apprentice to Shadow Wizard, with Archmage right below the top, and each has its badge', async () => {
   assert.deepEqual(R.TIERS.map(t => t.name), ['Apprentice', 'Conjurer', 'Sorcerer', 'Warlock', 'Necromancer', 'Archmage', 'Shadow Wizard']); assert.equal(R.rankOf(1200).title, 'Necromancer III'); assert.equal(R.rankOf(1799).title, 'Archmage I');
   for (const t of R.TIERS) assert.ok((await readFile(new URL('../public/' + R.badgeUrl(t.id), import.meta.url))).length > 5000, t.id);

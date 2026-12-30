@@ -22,6 +22,9 @@ import { WANTS } from '../shared/seasons.js';
 import { rulesReady } from './rules/game.js';
 import { initUploads, keepPicture } from './uploads.js';
 import * as league from './league.js';
+import * as accounts from './accounts.js';
+import * as saves from './saves.js';
+import { newKey } from '../shared/ranks.js';
 import * as gallery from './gallery.js';
 import * as owner from './owner.js';
 
@@ -31,7 +34,7 @@ const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-
 const files = new Map(), buckets = new Map();
 let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
-const box = await bundled(); ship(box?.cards);
+const box = await bundled(); ship(box?.cards); league.setKept(accounts.isAccount); accounts.initAccounts(DATA, league.byName); saves.initSaves();
 await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initPrices(DATA), owner.initOwner(DATA), gallery.initGallery(DATA, { nameOf: league.nameOf, showNow: () => owner.settings().open })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold), initLeaders(DATA)]);
 // A transfer holds somebody's whole player, so it goes as soon as its day is over.
 const tidySync = async () => { for (const f of await readdir(join(DATA, 'sync')).catch(() => [])) if (/^[A-Z2-9]{12}\.json$/.test(f)) { const p = join(DATA, 'sync', f), s = await stat(p).catch(() => null); if (s && Date.now() - s.mtimeMs > 864e5) await unlink(p).catch(() => {}); } }; tidySync(); setInterval(tidySync, 36e5).unref();
@@ -44,7 +47,12 @@ const readJson = async (req, max = 3e6) => { try { return JSON.parse(await body(
 const face = d => d && { id: d.id, name: d.name, faces: d.faces.slice(0, 1).map(({ name, type, img, small, big }) => ({ name, type, img, small, big })) };
 const ipOf = req => (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0];
 const bad = (m, code = 400) => Object.assign(new Error(m), { code });
-const keyOf = req => league.cleanKey(req.headers['x-player']), idIf = req => { const k = keyOf(req); return k ? league.idOf(k) : null; }, who = req => { const id = idIf(req); if (!id) throw bad('Choose a name first.', 401); return id; }, boss = req => { const id = idIf(req); if (!owner.isOwner(id)) throw bad('Only the owner can do that.', 403); return id; };
+const keyOf = req => accounts.cleanPass(req.headers['x-player']), idIf = req => accounts.whoIs(keyOf(req)), who = req => { const id = idIf(req); if (!id) throw bad(accounts.signedOut(keyOf(req)) ? 'You’ve been signed out. Sign in again.' : 'Choose a name first.', 401); return id; }, member = req => { const id = who(req); if (!accounts.isAccount(id)) throw bad('Sign in first.', 401); return id; }, boss = req => { const id = idIf(req); if (!owner.isOwner(id)) throw bad('Only the owner can do that.', 403); return id; };
+
+// A cookie keeps a copy of who you are, because phones clear a site's own storage after a while.
+const cookie = (req, res, key) => res.setHeader('Set-Cookie', `wizard=${key || ''}; Path=/; Max-Age=${key ? 34560000 : 0}; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`);
+// Everything a device needs to know about who's using it.
+const mine = id => ({ ...league.stamp(id), ...league.home(id), looking: matcher.counts(), acct: accounts.isAccount(id) ? { rev: saves.revOf(id) } : null, ...(owner.isOwner(id) && { boss: gallery.waiting() }) });
 
 export function lanUrl() { for (const l of Object.values(networkInterfaces())) for (const a of l) if (a.family === 'IPv4' && !a.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(a.address)) return `http://${a.address}:${PORT}`; return `http://localhost:${PORT}`; }
 export const setPublicUrl = u => { publicUrl = u; };
@@ -84,20 +92,36 @@ const api = {
   'GET /api/changers': async () => ({ names: await changers() }),
   'POST /api/rooms': async (q, req) => ({ code: createRoom((await readJson(req, 1000).catch(() => null))?.open).code }),
   'GET /api/room': async q => { const r = await getRoom(q.get('code')); if (!r) throw bad('No table has that code.', 404); return { code: r.code, status: r.s.status, seats: r.s.order.length }; },
-  // ---- rankings and friends. A player shows who they are with their key, in a header. A cookie keeps a copy of it, because phones clear a site's own storage after a while.
+  // ---- rankings and friends. A player shows who they are with their key, or what signing in gave them, in a header.
   'POST /api/me': async (q, req, res) => {
-    const j = await readJson(req, 4000), own = keyOf(req), key = own || league.cleanKey(/(?:^|;\s*)wizard=([A-Z0-9]+)/.exec(req.headers.cookie || '')?.[1]); if (!key) return { me: null, ...league.stamp() };
-    const id = league.idOf(key); if (j.had && j.had !== league.stamp().ledger && league.mayRestore()) return { want: true, ...league.stamp() };
-    if (j.name || league.ranks(id)) league.touch(id, { name: j.name, face: j.face }); league.here(id); res.setHeader('Set-Cookie', `wizard=${key}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`); return { ...(!own && { key }), ...league.stamp(), ...league.home(id), looking: matcher.counts(), ...(owner.isOwner(id) && { boss: gallery.waiting() }) };
+    const j = await readJson(req, 4000), own = keyOf(req); let key = own || accounts.cleanPass(/(?:^|;\s*)wizard=([A-Z0-9]+)/.exec(req.headers.cookie || '')?.[1]); if (!key) return { me: null, acct: null, ...league.stamp() };
+    const id = accounts.whoIs(key); if (!id) { cookie(req, res, ''); return { me: null, acct: null, out: true, ...league.stamp() }; } if (j.had && j.had !== league.stamp().ledger && league.mayRestore()) return { want: true, ...league.stamp() };
+    const known = !!league.ranks(id); if (j.name || known) league.touch(id, { name: j.name, face: known && j.now === false ? undefined : j.face }); league.here(id);
+    if (accounts.isAccount(id) && !accounts.isDevice(key)) key = accounts.upgrade(id, device(req, j)); // this player before there was an account
+    cookie(req, res, key); return { ...(key !== own && { key }), ...mine(id) };
   },
+  'GET /api/name': async (q, req) => league.nameFor(String(q.get('n') || ''), idIf(req)),
+  'POST /api/name': async (q, req) => { const j = await readJson(req, 1000), id = who(req); league.goBy(id, j.name); return mine(id); },
   'GET /api/player': async (q, req) => league.profile(String(q.get('id') || ''), idIf(req)),
   'GET /api/board': async (q, req) => league.board(q.get('b'), q.get('who'), idIf(req), q.get('by')),
   'GET /api/find': async (q, req) => ({ players: league.find(q.get('q'), who(req)) }),
-  'POST /api/friend': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (!['add', 'yes', 'no', 'drop', 'block', 'unblock'].includes(j.what)) throw bad('Bad request.'); const tie = league.befriend(id, String(j.id || ''), j.what); return { tie, ...league.stamp(), ...league.home(id) }; },
+  'POST /api/friend': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (!['add', 'yes', 'no', 'drop', 'block', 'unblock'].includes(j.what)) throw bad('Bad request.'); const tie = league.befriend(id, String(j.id || ''), j.what); return { tie, ...mine(id) }; },
   'GET /api/invite': async (q, req) => league.invitation(String(q.get('c') || ''), String(q.get('t') || ''), idIf(req)),
-  'POST /api/invite': async (q, req) => { const j = await readJson(req, 1000), id = who(req), r = league.accept(id, String(j.c || ''), String(j.t || '')); return { ...r, ...league.stamp(), ...league.home(id) }; },
+  'POST /api/invite': async (q, req) => { const j = await readJson(req, 1000), id = who(req), r = league.accept(id, String(j.c || ''), String(j.t || '')); return { ...r, ...mine(id) }; },
   'POST /api/call': async (q, req) => { const j = await readJson(req, 1000), id = who(req); if (j.off) { league.uncall(id, String(j.id)); return { ok: true }; } return { on: league.call(id, String(j.id || '')) }; },
-  'POST /api/forget': async (q, req, res) => { const id = who(req); await gallery.forget(id); await owner.leave(id); league.forget(id); res.setHeader('Set-Cookie', 'wizard=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax'); return { ok: true }; },
+  // Takes a player out for good. Someone with an account types their password first, and everything the account kept goes too.
+  'POST /api/forget': async (q, req, res) => { const j = await readJson(req, 1000), id = who(req); if (accounts.isAccount(id)) { await accounts.check(id, j.password, ipOf(req)); } await gallery.forget(id); await owner.leave(id); league.forget(id); accounts.drop(id); saves.initSaves(); cookie(req, res, ''); return { ok: true }; },
+  // ---- accounts: signing up, signing in, and what an account keeps for you
+  'GET /api/account': async (q, req) => { const id = member(req); return { name: league.nameOf(id), ...accounts.account(id, keyOf(req)), ...saves.usedBy(id) }; },
+  'POST /api/account': async (q, req, res) => {
+    const j = await readJson(req, 4000), ip = ipOf(req), ua = device(req, j), pw = typeof j.password === 'string' ? j.password : '', into = async ({ key, id, ...o }) => { cookie(req, res, key); league.here(id); return { ...o, key, ...mine(id) }; };
+    if (j.what === 'new') { const id = idIf(req) || league.idOf(newKey()), f = league.nameFor(j.name, id); if (!f.ok) throw bad(f.next ? `${f.why} “${f.next}” is free.` : f.why, 409); return into({ id, ...await accounts.create(id, { name: f.name, password: pw, claim: () => league.goBy(id, f.name), ua, ip }) }); }
+    if (j.what === 'in') return into(await accounts.enter({ name: j.name, password: pw, ua, ip })); if (j.what === 'forgot') return into(await accounts.recover({ name: j.name, code: j.code, password: pw, ua, ip }));
+    if (j.what === 'out') { accounts.leave(keyOf(req)); cookie(req, res, ''); return { ok: true }; } const id = member(req);
+    if (j.what === 'password') { await accounts.change(id, { old: j.old, password: pw, name: league.nameOf(id), here: keyOf(req), ip }); return { ok: true }; } if (j.what === 'code') return { code: await accounts.newCode(id, { password: pw, ip }) }; if (j.what === 'others') { accounts.others(id, keyOf(req)); return { ok: true }; } throw bad('Bad request.');
+  },
+  'GET /api/saves': async (q, req) => saves.pull(member(req), Math.max(0, Math.trunc(+q.get('since')) || 0)),
+  'POST /api/saves': async (q, req) => { const id = member(req); return saves.push(id, await readJson(req, 9e6)); },
   'GET /api/keep': async (q, req) => league.sealed(who(req)),
   'POST /api/restore': async (q, req) => { who(req); return { back: league.restore((await readJson(req, 12e6)).data) }; },
   'POST /api/upload': async (q, req) => ({ url: await keepPicture(await body(req, 4e6), ipOf(req)) }),
@@ -110,6 +134,8 @@ const api = {
   'POST /api/sync': async (q, req) => { const b = await body(req, 12e6); JSON.parse(b); const code = Array.from(randomBytes(12), x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join(''); await writeFile(join(DATA, 'sync', code + '.json'), b); return { code: code.replace(/(.{4})(?=.)/g, '$1-') }; },
   'GET /api/sync': async q => { const c = (q.get('code') || '').toUpperCase().replace(/[^A-Z2-9]/g, ''); if (c.length !== 12) throw bad('That transfer code should have 12 characters.'); const f = join(DATA, 'sync', c + '.json'); try { if (Date.now() - (await stat(f)).mtimeMs > 864e5) throw 0; return JSON.parse(await readFile(f, 'utf8')); } catch { throw bad('That transfer code has expired or doesn’t exist.', 404); } },
 };
+// What kind of device this is, for the list of places you're signed in. An iPad calls itself a Mac, so the page says when it's one.
+const device = (req, j) => (j?.pad ? 'iPad' : String(req.headers['user-agent'] || '').slice(0, 300));
 async function handle(req, res) {
   const u = new URL(req.url, 'http://x'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
   if (u.pathname.startsWith('/api/')) {
@@ -137,7 +163,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4e6, perMessa
 // ---- finding a match. The deck is looked up and graded here, so what decides the league is the server's own word.
 const matcher = new Matcher({ seat: meetAt, free: roomFor }); setInterval(() => matcher.tick(), 1000).unref();
 const seek = seeker(matcher, async m => {
-  const key = league.cleanKey(m.key), id = key && league.idOf(key), p = id && league.touch(id, { name: m.name, face: m.face }); if (!p) throw bad('Choose a name first.'); const l = Array.isArray(m.deck?.cards) ? m.deck.cards.slice(0, 200).map(c => ({ q: Math.min(99, Math.max(1, Math.trunc(c.q) || 1)), name: String(c.def?.name || '').slice(0, 200), id: String(c.def?.id || '').slice(0, 60), commander: !!c.commander })) : []; if (!l.length) throw bad('Pick a deck first.');
+  const id = accounts.whoIs(m.key), p = id && league.touch(id, { name: m.name, face: m.face }); if (!p) throw bad('Choose a name first.'); const l = Array.isArray(m.deck?.cards) ? m.deck.cards.slice(0, 200).map(c => ({ q: Math.min(99, Math.max(1, Math.trunc(c.q) || 1)), name: String(c.def?.name || '').slice(0, 200), id: String(c.def?.id || '').slice(0, 60), commander: !!c.commander })) : []; if (!l.length) throw bad('Pick a deck first.');
   const defs = await resolveCards(l).catch(() => { throw bad('The card database didn’t answer. Try again in a moment.'); }), lost = l.filter((_, i) => !defs[i]), cards = l.map((c, i) => ({ q: c.q, commander: c.commander, def: defs[i] })).filter(c => c.def); if (lost.length) throw bad(`“${lost[0].name}” isn’t an official Magic card, so this deck can’t be used in a match.`);
   const no = problems({ cards }).filter(x => !/may not be able/.test(x)); if (no.length) throw bad(`This deck can’t be used in a match yet. ${no[0]}.`); const odd = await unknownCards({ cards }); if (odd.length) throw bad(`The rules engine doesn’t have “${odd[0]}” yet. Swap it to use this deck in a match.`);
   const g = grade(cards), band = bandOf(g.power); return { id, name: p.name, points: league.pointsIn(id, band), band, power: g.power, deck: { name: String(m.deck.name || 'Deck').slice(0, 80), cards, tokens: Array.isArray(m.deck.tokens) ? m.deck.tokens.slice(0, 60) : [] }, want: WANTS[m.want] ? m.want : 'any', near: !!m.near, blocked: league.blockedBy(id) };

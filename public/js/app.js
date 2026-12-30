@@ -14,6 +14,8 @@ import { leaguePage, isLeague, news, addLink, inviteLink, callList } from './lad
 import { Lobby } from './lobby.js';
 import { Meet, finder, stop as stopLooking, again as lookAgain } from './match.js';
 import { communityPage } from './look.js';
+import { nameSheet, signedIn, watchAccount } from './account.js';
+import { settled } from './cloud.js';
 import { clearTable } from './toys.js';
 import { Voice } from './voice.js';
 import { starters } from './official.js';
@@ -56,7 +58,7 @@ const app = {
     if (this.net) return; clearTable(); const my = ++this.tick, hash = '#' + (name === 'home' ? '' : name === 'deck' ? 'deck-' + arg : name); if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + (hash === '#' ? '' : hash)); backdrop();
     const v = await ({ home: () => home(this), decks: () => decksView(this), deck: () => builderView(this, arg), cards: () => collectionView(this), gallery: () => communityPage(this), ...(isLeague(name) && { [name]: () => leaguePage(this, name) }) }[name] || (() => home(this)))(); if (my !== this.tick) return; this.at = name; document.body.className = 'v-' + name + (isLeague(name) ? ' v-league' : ''); if (name !== 'home') v.classList.add('enter'); root.replaceChildren(name === 'home' ? '' : bar(this, name === 'deck' ? 'decks' : name, name === 'deck' ? () => this.go('decks') : null), v); scrollTo(0, 0);
   },
-  async needName() { if (P.name?.trim()) return true; const n = await ask('What should we call you?', { input: { placeholder: 'Your name', max: 24 }, ok: 'Sit down' }); if (!n?.trim()) return false; store.savePrefs({ name: n.trim() }); lg.hello(); return true; },
+  async needName() { if (P.name?.trim()) return true; return nameSheet(this); },
   // Starts a table friends can see and join. `call`: a friend to ask over right away.
   async host(call) { audio.unlock(); this.solo = false; if (!await this.needName()) return; try { const { code } = await api.createRoom(true); await this.join(code); if (!call) return; for (let i = 0; i < 80 && this.net && !this.net.view; i++) await new Promise(r => setTimeout(r, 100)); if (!this.net?.view) return; const f = lg.L.friends.find(x => x.id === call), { on } = await lg.call(call); toast(on ? `${f?.name || 'Your friend'} has been invited.` : `${f?.name || 'Your friend'} isn’t here right now. Send them the link instead.`); } catch (e) { toast(e.message, true); } },
   async join(code, solo) { audio.unlock(); this.solo = !!solo; if (!solo) stopLooking(true); if (this.net || this.sitting || !await this.needName()) return; this.sitting = true; const slow = ([P.mat, P.sleeve, P.face].some(isMine) || myDie(P.die)?.sheet) && setTimeout(() => toast('Bringing your pictures to the table…'), 700); let me; try { me = await outfit(true, () => toast('One of your pictures couldn’t be sent. Try it again from “Your look”.', true)); } finally { clearTimeout(slow); this.sitting = false; } if (!P.key) { await lg.soon(2500); if (!P.key) store.savePrefs({ key: newKey() }); } if (this.net) return; const net = new Online(code, me); net.stranger = p => !lg.L.friends.some(f => f.id === p.uid); this.connect(net); history.replaceState(null, '', location.pathname + '#' + code); },
@@ -83,8 +85,9 @@ function pickArt(title) {
 addEventListener('pointerdown', () => audio.unlock()); addEventListener('keydown', () => audio.unlock(), { once: true }); audio.mood('menu');
 { const q = new URLSearchParams(location.search), m = q.get('menu'); if (m) { store.savePrefs({ menu: m === 'card' ? 'card' : undefined }); q.delete('menu'); history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash); } } // a link that tries out the other main menu
 const route = () => { if (app.net) return; const x = decodeURIComponent(location.hash.slice(1)); if (/^[A-Z2-9]{5}$/.test(x) && !OFFLINE) return app.join(x).then(() => { if (!app.net) app.go('home'); }); if (/^add-[A-Z2-9]{6}$/i.test(x)) return addLink(app, x.slice(4).toUpperCase()); const hi = /^hi-([A-Z2-9]{6})-([A-Z2-9]{11})$/i.exec(x); if (hi) return inviteLink(app, hi[1].toUpperCase(), hi[2].toUpperCase()); if (x.startsWith('deck-')) return app.go('deck', x.slice(5)); app.go(['decks', 'cards', 'gallery'].includes(x) || isLeague(x) ? x : 'home'); };
-feel(); setTimeout(warm, 1500); news(app); lg.watch(app); lg.hello(); addEventListener('hashchange', route); globalThis.warhearth = app;
+feel(); setTimeout(warm, 1500); news(app); lg.watch(app); watchAccount(app); lg.hello(); addEventListener('hashchange', route); globalThis.warhearth = app;
 // When this runs as a published page, an update to the page carries a practice game across the reload.
 const hot = globalThis.claude?.hot; hot?.snapshot?.(() => (app.net && !app.net.online && app.net.s.status === 'playing' ? { game: app.net.s, v: 2 } : {}));
-await ready; for (const [k, v] of [['mat', 'gang'], ['sleeve', 'classic'], ['face', '']]) if (isMine(P[k]) && !picture(P[k])) store.savePrefs({ [k]: v }); if (isMine(P.die) && !myDie(P.die)) store.savePrefs({ die: 'shadow' });
+// A picture that isn't on this device any more makes way for the usual one. Someone signed in may still be getting theirs.
+const usual = () => { for (const [k, v] of [['mat', 'gang'], ['sleeve', 'classic'], ['face', '']]) if (isMine(P[k]) && !picture(P[k])) store.savePrefs({ [k]: v }); if (isMine(P.die) && !myDie(P.die)) store.savePrefs({ die: 'shadow' }); }; await ready; signedIn() ? settled.then(usual) : usual();
 if (hot?.ready) hot.ready(d => (d?.game && d.v === 2 ? app.resume(d.game) : route())); else if (hot?.data?.game && hot.data.v === 2) app.resume(hot.data.game); else route();

@@ -4,7 +4,7 @@ A 3D Commander table for up to six people, in the browser on any phone or Mac. B
 
 ## Play from your Mac
 
-1. Install Node.js once from https://nodejs.org (the LTS version).
+1. Install Node.js once from https://nodejs.org (the LTS version, 22.13 or newer).
 2. Double-click **Play Online**. After a moment it prints a link that friends anywhere can open. Keep that window open while you play.
 3. Press **Start a table**, then **Invite** to show the QR code or copy the link.
 
@@ -28,7 +28,7 @@ The game can live on the internet, so nobody's Mac has to stay on. Railway is th
 
 A new Railway account starts with a 30-day trial. After that, choose the Free plan on its Plans page, then press Redeploy. Free costs nothing, needs no card, and includes $5 of usage a month. It gives the game 512 MB of memory and one processor, which is enough for one enforced table at a time, up to six players, with little to spare. The Hobby plan, $5 a month, has room for seven enforced tables at once, and for bigger, longer games. After changing plans, press Redeploy (or push a commit) so the game sees the new memory. `/api/health` shows how many tables fit.
 
-**Keep the rankings safe.** Ranks, wins and friends are saved in one file on the server, and Railway starts every update with an empty disk unless you give it storage. In the project, right-click the empty background (or press ⌘K), choose **Volume**, pick the game's service, and type `/data` as the mount path. It costs a few cents a month. Without it, each player's device keeps a sealed copy of the rankings and hands it back after an update, which works as long as somebody who played recently comes back.
+**Keep the rankings safe.** Accounts, ranks, wins and friends are saved in one database file on the server (`game.db`, with a copy made every day), and Railway starts every update with an empty disk unless you give it storage. In the project, right-click the empty background (or press ⌘K), choose **Volume**, pick the game's service, and type `/data` as the mount path. It costs a few cents a month. Without it, each player's device keeps a sealed copy of the rankings and hands it back after an update, which works as long as somebody who played recently comes back.
 
 The server sleeps 5 to 10 minutes after everyone leaves and wakes on the next visit, which may show an error page for a few seconds first. An open table keeps it awake.
 
@@ -104,7 +104,8 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - On someone else's turn the camera goes round to their side, and every card they play is held up big, with what it's aimed at. The eye beside their name keeps you in your own seat instead. When something needs you, you're back at once.
 - **Find a match.** Pick a deck and how many players you want, and the game finds people whose decks are about as strong as yours (`server/match.js`). Everyone says yes before it starts, you can play the computer while you wait, and that game ends without counting if a match turns up. In a match the table's settings are fixed, a burning rope keeps slow turns moving, chat is a list of ready-made phrases, and strangers' own pictures stay hidden. You can block anyone from their player card.
 - **Leagues.** One for each power level: Emerald (1 to 4), Sapphire (5 and 6), Amethyst (7 and 8) and Sunstone (9 and 10). A game between real people counts for a league when every deck belongs to it. A season lasts a calendar month, the best three in each league win a trophy, and everyone starts the next one with half their points (`shared/seasons.js`).
-- **Ranks.** Seven tiers, from Apprentice to Shadow Wizard, with two ranks each: one for games with at least two real people, one for games against the computer. Every finished game under the full rules counts, unless the host turns ranking off. There are no accounts: your player is a key on your device, and **My record** shows how to take it along.
+- **Ranks.** Seven tiers, from Apprentice to Shadow Wizard, with two ranks each: one for games with at least two real people, one for games against the computer. Every finished game under the full rules counts, unless the host turns ranking off. Without an account your player is a key on your device, and **My record** shows how to take it along.
+- **Accounts.** A nickname and a password, no email. Sign in on any phone or computer and your decks, cards, pictures, looks, rank and friends are there. Every nickname belongs to one person. A recovery code is the way back in if you forget your password. You can sign out other devices, or delete the account and everything in it. Playing without one works too; a guest's name is held for 30 days after the last visit.
 - **Friends.** Find people by name or friend code, or send them your link. Or text them: type a phone number, or pick people from your contacts, and Messages opens with the invite written. The invite works for 30 days, and one tap on it makes you friends. Phone numbers never reach the server (`shared/phone.js`). You see who's around, join their table with one tap, or invite them to yours.
 - **Two boards**, Real players and Computer, for everyone or just your friends, by points, wins or win rate. **My record** has your streaks, favorite commanders, last games, and how you do against each person.
 - To attack, drag a creature onto the player it should hit, or press **Combat** or **Attack** and tap. In the free-form game you can also drag a creature onto an attacker to block it.
