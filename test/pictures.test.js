@@ -18,3 +18,5 @@ test('the game goes by its new name everywhere', () => {
   assert.match(read('index.html'), /<title>Mana Mob<\/title>/); assert.equal(JSON.parse(read('manifest.webmanifest')).short_name, 'Mana Mob');
 });
 test('your setup is a page of its own, one tap from the menu and from the other pages', () => { assert.match(read('js/app.js'), /setup: \(\) => setupPage/); assert.match(read('js/menu.js'), /'Your Setup'/); assert.match(read('js/menu.js'), /\['setup', 'Setup'\]/); });
+// A selector left without its rule swallows the rule after it.
+test('no line of the styles stops at half a rule', () => { for (const f of ['app', 'menu']) read(`css/${f}.css`).split('\n').forEach((l, i) => { l = l.trim(); if (l) assert.match(l, /(?:[{},;]|\*\/)$/, `${f}.css line ${i + 1} ends with ${l.slice(-60)}`); }); });
