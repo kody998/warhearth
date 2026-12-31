@@ -8,6 +8,7 @@ import { soundPanel } from './sound.js';
 import { paceSet, callSet } from './crier.js';
 import { arenaSet } from './places.js';
 import { tidy, stowed } from './tidy.js';
+import { displayPage } from './display.js';
 import { learnSheet } from './learn.js';
 import { dieUrl, byHand } from './roller.js';
 import { setTable } from './toys.js';
@@ -18,10 +19,12 @@ import { desk } from './gallery.js';
 import { report, canReport } from './report.js';
 import { myRank, isLeague, leagueTabs } from './ladder.js';
 import { struck, seal, boss } from './seal.js';
+import { canMend, mendSheet } from './mend.js';
 import { lookOf, picture } from './pics.js';
 import { lately, unseen } from './prizes.js';
 import * as audio from './audio.js';
-const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, coarse = () => matchMedia('(pointer:coarse)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+import { still as lessMotion } from './comfort.js';
+const calm = () => lessMotion(), coarse = () => matchMedia('(pointer:coarse)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
 const M = 'assets/menu/', LEGAL = 'Unofficial fan-made software. Not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards. Dragon Shield belongs to Arcane Tinmen, who aren’t part of this game either.';
 
 // ---- pictures of commanders
@@ -74,7 +77,7 @@ export function settings(g, at = 'sound') {
   const page = {
     sound: () => [soundPanel()],
     game: () => [paceSet(g), callSet(), h('div.callset', h('h3', 'Dice'), h('div.mydie', h('img', { src: dieUrl(worn(g?.app || globalThis.warhearth || {}, 'die')), alt: '' }), btn('Choose your die', null, e => { const pic = e.currentTarget.parentNode.querySelector('img'), app = g?.app || globalThis.warhearth; pickLook(app, 'die', () => { pic.src = dieUrl(worn(app, 'die')); }, { live: !g }); }, 'sm')), tog('Throw my own dice', 'set-dice', byHand(), x => savePrefs({ handDice: x }))), h('div.callset', h('h3', 'Your opening hand'), tog('Say how many lands you have', 'set-hand', prefs.handNote !== false, x => savePrefs({ handNote: x ? undefined : false })), h('p.dim', 'Only you see it.')), !g && !OFFLINE && h('div.callset', h('h3', 'Prices'), tog('Show what cards and decks cost', 'set-prices', prefs.prices !== false, x => savePrefs({ prices: x ? undefined : false }))), arenaSet(g), g?.tableSet?.()],
-    look: () => [g && !g.net.lesson && btn('Tidy your screen', 'eyeoff', () => { s.close(); tidy(g); }, 'wide'), g && h('h3', 'Where you sit'), g?.viewSet(), h('h3', 'Graphics'), pick([['', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], prefs.quality || '', k => { savePrefs({ quality: k || undefined, noGlow: false }); if (k) g?.stage.setQuality(k); }), h('p.dim', 'Auto suits your device. Choose Low if the table stutters or your phone gets warm.'), h('h3', 'When someone else is playing'), tog('Follow their turn', 'set-watch', prefs.watch !== false, x => { savePrefs({ watch: x }); g?.watcher.look(); g?.redrawTurn(); g?.drawView(); }), tog('Hold up each card they play', 'set-shows', prefs.shows !== false, x => savePrefs({ shows: x })), tog('Look where things happen', 'set-follow', prefs.follow !== false, x => savePrefs({ follow: x })), full, g && !coarse() && btn('Keyboard shortcuts', 'star', () => { s.close(); g.help(); }, 'wide')],
+    look: () => [displayPage(g, { pick, tog, close: () => s.close(), look: () => (g ? !g.net.lesson && lookSheet(g.app || globalThis.warhearth, { game: true }) : globalThis.warhearth.go('setup')), extra: [full, g && !coarse() && btn('Keyboard shortcuts', 'star', () => { s.close(); g.help(); }, 'wide')] })],
     about: credits,
     account: () => accountPage(g?.app || globalThis.warhearth, () => s.close()),
   }, tabs = [...!g && !OFFLINE ? [['account', 'Account', 'user']] : [], ['sound', 'Sound', 'sound'], ['game', 'Game', 'cards'], ['look', 'Display', 'eye'], ['about', 'About', 'star']], body = h('div.spage'), nav = h('div.stabs', { role: 'tablist' }, tabs.map(([k, l, i]) => h('button', { type: 'button', role: 'tab', dataset: { k }, onclick: () => show(k) }, icon(i), l)));
@@ -85,7 +88,7 @@ const credits = () => h('div.credits', h('p', LEGAL), canReport() && h('div.row'
 // ---- the menu during a game: a few big buttons, nothing to scroll
 export function gameMenu(g, { leave = '' } = {}) {
   const v = g.view, row = (label, ic, f, cls = '') => btn(label, ic, () => { s.close(); f(); }, 'slab ' + cls);
-  const s = sheet('Menu', h('div.gmenu', row('Back to the game', 'play', () => {}, 'go'), !g.net.lesson && stowed(g, () => s.close()), !g.net.lesson && row('Tidy your screen', 'eyeoff', () => tidy(g)), row('Settings', 'gear', () => settings(g)), !g.net.lesson && row('Your look', 'user', () => lookSheet(g.app || globalThis.warhearth, { game: true })), row('How to play', 'eye', () => g.how()), v.status === 'playing' && v.turn.n > 0 && !g.net.lesson && row('Throw your d20', 'die', () => g.roller.mineNow()), row('What happened', 'chat', () => g.crier.recap()), g.repeat && v.ask?.again && row('Repeat what you just did', 'redo', () => g.repeat.ask()), canReport() && row('Report a problem', 'flag', () => report(g)), g.friends?.() && row('Voice chat', 'mic', () => g.net.voice.panel()), v.solo && row('Start over', 'shuffle', () => g.prac.again()), v.host === v.me && !v.match && !v.solo && row('End game for everyone', 'shuffle', async () => { if (await ask('End this game for everyone?', { text: v.order.filter(i => !v.players[i].bot).length > 1 ? 'Everyone goes back to choosing decks. Nobody wins or loses rank points.' : 'You go back to choosing decks. If the game has got going, it counts as a loss.', ok: 'End game', bad: true })) g.act({ a: 'toLobby' }); }), row(v.solo ? 'Back to the deck' : 'Leave the table', v.solo ? 'back' : 'home', async () => { if (v.solo || await ask('Leave the table?', { text: leave, ok: 'Leave', bad: true })) g.onleave(); }, 'bad')), { cls: 'pause' }); return s;
+  const s = sheet('Menu', h('div.gmenu', row('Back to the game', 'play', () => {}, 'go'), !g.net.lesson && stowed(g, () => s.close()), !g.net.lesson && row('Tidy your screen', 'eyeoff', () => tidy(g)), row('Settings', 'gear', () => settings(g)), !g.net.lesson && row('Your look', 'user', () => lookSheet(g.app || globalThis.warhearth, { game: true })), row('How to play', 'eye', () => g.how()), v.status === 'playing' && v.turn.n > 0 && !g.net.lesson && row('Throw your d20', 'die', () => g.roller.mineNow()), row('What happened', 'chat', () => g.crier.recap()), canMend(v) && row('Fix a mistake', 'edit', () => mendSheet(g, v.cards[g.sel]?.zone === 'battlefield' ? g.sel : null)), g.repeat && v.ask?.again && row('Repeat what you just did', 'redo', () => g.repeat.ask()), canReport() && row('Report a problem', 'flag', () => report(g)), g.friends?.() && row('Voice chat', 'mic', () => g.net.voice.panel()), v.solo && row('Start over', 'shuffle', () => g.prac.again()), v.host === v.me && !v.match && !v.solo && row('End game for everyone', 'shuffle', async () => { if (await ask('End this game for everyone?', { text: v.order.filter(i => !v.players[i].bot).length > 1 ? 'Everyone goes back to choosing decks. Nobody wins or loses rank points.' : 'You go back to choosing decks. If the game has got going, it counts as a loss.', ok: 'End game', bad: true })) g.act({ a: 'toLobby' }); }), row(v.solo ? 'Back to the deck' : 'Leave the table', v.solo ? 'back' : 'home', async () => { if (v.solo || await ask('Leave the table?', { text: leave, ok: 'Leave', bad: true })) g.onleave(); }, 'bad')), { cls: 'pause' }); return s;
 }
 
 // The bar over the decks and cards pages, and over the rankings.

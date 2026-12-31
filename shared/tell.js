@@ -55,6 +55,7 @@ export function tell(events, old, v, defs, me, mem = {}) {
     case 'control': add('steal', e.pid, V(e.pid, 'take control of', 'takes control of') + ` ${nm(e.iid)}`, { s: means('steal'), big: true, say: 'steal', w: 'steal', iids: [e.iid] }); break;
     case 'attach': if (known(e.iid) && C(e.to)) add('attach', C(e.iid).ctrl, `${nm(e.iid)} goes on ${nm(e.to)}`, { iids: [e.iid], w: /Equipment/.test(type(C(e.iid))) ? 'attach' : null }); break;
     case 'flip': if (known(e.iid)) add('transform', C(e.iid).ctrl, `It’s now ${nm(e.iid)}`, { s: 'The card changed.', iids: [e.iid], w: 'transform', say: 'transform' }); break;
+    case 'mend': add('mend', e.pid, 'Put right by agreement', { s: `${e.text}.`, big: true }); break;
     case 'roll': add('roll', e.pid, V(e.pid, 'roll', 'rolls') + ` ${e.sides === 2 ? (e.r[0] === 1 ? 'heads' : 'tails') : list(e.r.map(String))}`, { s: e.sides === 2 ? 'Coin flip' : `d${e.sides}` }); break;
     case 'repeat': add('again', e.pid, V(e.pid, 'repeat that', 'repeats that') + ` ${e.n === 1 ? 'once' : `${num(e.n)} times`}`, { s: 'Every round really happens.' }); break;
     case 'out': add('out', e.pid, V(e.pid, 'are out of the game', 'is out of the game'), { big: true, say: 'out', quiet: e.pid === me }); break;

@@ -2,8 +2,9 @@
 import { h, btn, ibtn, sheet, toast } from './ui.js';
 import { KINDS } from './pics.js';
 import { TRI } from './dice.js';
+import { still as lessMotion } from './comfort.js';
 const FRAMES = { ...KINDS, tri: { w: 512, h: 512, most: 220 }, disc: { w: 720, h: 720, most: 300 } };
-const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const calm = { get matches() { return lessMotion(); } };
 const canvas = (w, hh) => { const c = document.createElement('canvas'); c.width = w; c.height = hh; return c; };
 // Opens a picture from this device. With `clear`, see-through parts stay see-through, so a logo sits right on the die. Very large photos are brought down first, so dragging stays smooth.
 export async function open(file, clear) {

@@ -1,6 +1,7 @@
 // Paintings that move, for the playmats and card backs you win. The painting stays one picture. A small map beside it (made by blender/living.py)
 // says what drifts and where to, what glows, ripples, flashes, throws sparks or gleams. It costs a phone about as much as drawing the picture three times.
 import { SETS } from '../shared/rewards.js';
+import { still as lessMotion } from './comfort.js';
 // Three panes side by side: drift x, drift y, glow | ripple, flash, sparks | gleam. Nothing moves is exactly 128.
 export const GLSL = `uniform sampler2D uPic,uMap;uniform vec4 uHow;uniform vec3 uSpark;uniform vec2 uGrain;
 float lh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
@@ -18,7 +19,7 @@ export const setOf = v => SETS.find(s => 'live:' + s.id === v) || null;
 // What the shader needs to know about one of them: how far things drift, how hard it flashes, how bright the sparks are, and a different clock for each.
 export const how = (s, back) => ({ uHow: [back ? .075 : .05, s.flash || 0, s.sparks || 0, s.id.length * 1.7 + (back ? 2.3 : 0)], uSpark: s.spark || [1, .5, .15], uGrain: back ? [.6, 1.25] : [1, 1] });
 export const files = (s, back) => (back ? { pic: `assets/living/${s.id}-back.webp`, map: `assets/living/${s.id}-back.png` } : { pic: `assets/mats/${s.id}.jpg`, map: `assets/living/${s.id}.png` });
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = () => lessMotion();
 
 // ---- on a page: small moving pictures, all drawn by one hidden canvas and copied out, so a page full of them is still only one 3D surface.
 const VS = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}', FS = `precision highp float;varying vec2 v;uniform float uT;${GLSL}void main(){gl_FragColor=vec4(living(v,uT),1.);}`;

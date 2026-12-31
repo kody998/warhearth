@@ -5,10 +5,11 @@ import { cardImg, backImg } from './art.js';
 import { Arrow } from './aim.js';
 import { prefs, savePrefs } from './store.js';
 import * as audio from './audio.js';
+import { still as lessMotion } from './comfort.js';
 const LONG = { step: 2700, slow: 2700, normal: 1850, fast: 950 }, IN = 460, OUT = 330, VERB = { cast: 'casts', land: 'plays', use: 'uses' };
 export const follows = () => prefs.watch !== false, holdsUp = () => prefs.shows !== false;
 export class Watcher {
-  constructor(game) { this.g = game; this.queue = []; this.next = new Map(); this.arrow = new Arrow(game.root, matchMedia('(prefers-reduced-motion:reduce)').matches); game.root.addEventListener('pointerdown', () => this.hurry(), true); }
+  constructor(game) { this.g = game; this.queue = []; this.next = new Map(); this.arrow = new Arrow(game.root, lessMotion()); game.root.addEventListener('pointerdown', () => this.hurry(), true); }
 
   // ---- the camera
   // Whose chair to stand behind, if anyone's.

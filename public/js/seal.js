@@ -5,7 +5,8 @@ import { prefs } from './store.js';
 import { faceUrl, matUrl } from './art.js';
 import { art } from './menu.js';
 import { identity } from '../shared/legal.js';
-const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+import { still as lessMotion } from './comfort.js';
+const calm = () => lessMotion(), wait = ms => new Promise(r => setTimeout(r, ms));
 export const boss = d => d?.cards?.find(c => c.commander) || d?.cards?.[0];
 
 // What drifts under the glass: embers for red, spray for blue, pollen for green, and so on. [colours, how fast it climbs, how it sways, size]

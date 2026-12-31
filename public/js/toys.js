@@ -12,7 +12,8 @@ import { World, R, H, S } from '../shared/tumble.js';
 import { FORTUNES } from './fortunes.js';
 import { spoken } from './crier.js';
 import * as audio from './audio.js';
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), any = l => l[Math.floor(Math.random() * l.length)], still = () => matchMedia('(prefers-reduced-motion:reduce)').matches, touch = () => matchMedia('(pointer:coarse)').matches, wait = ms => new Promise(r => setTimeout(r, ms)), say = (n, s = 0) => { if (spoken()) setTimeout(() => audio.voice(n, true), s * 1000); };
+import { still as lessMotion } from './comfort.js';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), any = l => l[Math.floor(Math.random() * l.length)], still = () => lessMotion(), touch = () => matchMedia('(pointer:coarse)').matches, wait = ms => new Promise(r => setTimeout(r, ms)), say = (n, s = 0) => { if (spoken()) setTimeout(() => audio.voice(n, true), s * 1000); };
 const FAR = 24, MAX = 64; // how high above the table you are, in coins
 
 // Where things stand in the painted table (blender/menuparts.py), from the middle of the picture: x to the right, y up.
@@ -199,7 +200,7 @@ class Toys {
 
   // ---- the first time, two small signs say what to do
   used() { if (prefs.toyed) return; savePrefs({ toyed: true }); this.pops.querySelectorAll('.tsign').forEach(e => { e.classList.add('off'); setTimeout(() => e.remove(), 400); }); }
-  async hint() { await wait(this.calm ? 300 : 3000); if (this.dead || prefs.toyed || !this.r) return; const c = this.world.b.filter(b => b.kind === 'coin' && b.asleep).sort((a, b) => Math.abs(b.p[0]) - Math.abs(a.p[0]))[0], narrow = this.P.w === 10, signs = narrow ? [[this.dice[0], 'Throw me']] : [[this.dice[0], 'Throw me'], [c, touch() ? 'Tap me' : 'Flip me']]; for (const [b, t] of signs) if (b) { const [x, y] = this.px(b.p[0], b.p[2]), e = h('div.tsign', { class: narrow ? 'side' : '' }, t); e.style.left = narrow ? x - S * this.U - 8 + 'px' : Math.min(this.W - 50, Math.max(50, x)) + 'px'; e.style.top = narrow ? y + 'px' : y - (b.kind === 'die' ? S : R) * this.U - 6 + 'px'; this.pops.append(e); if (narrow && this.hides(e)) { e.classList.remove('side'); e.style.left = Math.min(this.W - 50, Math.max(50, x)) + 'px'; e.style.top = y - S * this.U - 6 + 'px'; if (this.hides(e)) e.remove(); } } }
+  async hint() { await wait(this.calm ? 300 : 3000); if (this.dead || prefs.toyed || !this.r) return; const c = this.world.b.filter(b => b.kind === 'coin' && b.asleep).sort((a, b) => Math.abs(b.p[0]) - Math.abs(a.p[0]))[0], narrow = this.P.w === 10, signs = narrow ? [[this.dice[0], 'Throw me']] : [[this.dice[0], 'Throw me'], [c, touch() ? 'Tap me' : 'Flip me']]; for (const [b, t] of signs) if (b) { const [x, y] = this.px(b.p[0], b.p[2]), e = h('div.tsign', { class: narrow ? 'side' : '' }, t); e.style.left = narrow ? x - S * this.U - 8 + 'px' : Math.min(this.W - 50, Math.max(50, x)) + 'px'; e.style.top = narrow ? y + 'px' : y - (b.kind === 'die' ? S : R) * this.U - 6 + 'px'; this.pops.append(e); if (!narrow && this.hides(e)) e.remove(); else if (narrow && this.hides(e)) { e.classList.remove('side'); e.style.left = Math.min(this.W - 50, Math.max(50, x)) + 'px'; e.style.top = y - S * this.U - 6 + 'px'; if (this.hides(e)) e.remove(); } } }
   // Is something people need to read or press under this sign?
   hides(e) { const a = e.getBoundingClientRect(); return [...this.home.querySelectorAll('.box,.hbar .mename,.hbar .ibtn')].some(o => { const b = o.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom - 4 && a.bottom > b.top; }); }
 

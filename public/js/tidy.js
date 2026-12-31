@@ -23,6 +23,7 @@ export const layout = (k = kind(), all = prefs.hud) => { const o = all?.[k] || {
 export const named = off => Object.keys(LAYOUTS).find(k => LAYOUTS[k][1].length === off.length && LAYOUTS[k][1].every(x => off.includes(x))) || '';
 export const hides = k => layout().off.includes(k);
 const keep = o => savePrefs({ hud: { ...prefs.hud, [kind()]: { ...layout(), ...o } } });
+export const sizeHand = hand => keep({ hand }), kindOf = kind;
 export const show = (k, on) => { const { off } = layout(); keep({ off: on ? off.filter(x => x !== k) : [...new Set([...off, k])] }); };
 export function dress(g) { const l = layout(), r = g.root; r.dataset.off = g.net.lesson ? '' : l.off.join(' '); r.dataset.hand = l.hand; r.classList.toggle('slim', !g.view?.rules && !g.net.lesson && l.off.includes('life') && l.off.includes('quick') && !r.classList.contains('tidying')); if (g.board && g.view) { g.fan(); g.settle(); } }
 // What the menu has to offer in place of the buttons you put away.

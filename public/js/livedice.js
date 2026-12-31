@@ -1,6 +1,7 @@
 // Dice that are alive inside: the eight you can win. They're painted like the others, and the rest happens in the light: clouds of noise that
 // drift through the whole die, colored in four steps. The numbers stay as they are, so a roll is always easy to read.
 import * as THREE from 'three';
+import { still as lessMotion } from './comfort.js';
 // c: from dark to bright. f: how fine, how twisted, how fast it rises, clouds (0) or veins (1). e: how much it shines by itself, how hard lightning strikes inside.
 export const ALIVE = {
   vesuvius: { ink: '#fff2d8', glow: '#ff9a4a', line: 'rgba(14,3,0,.95)', q: .12, clear: .35, ro: .62, c: ['#070404', '#1d0805', '#ff3d06', '#ffd98a'], f: [2.1, 1.3, .07, 1], e: [1.9, 0] },
@@ -19,7 +20,7 @@ vec3 inside(vec3 o,float t){vec3 q=o*uF.x+20.,w=vec3(dn(q*.9+vec3(0.,-t*.25,t*.1
 vec3 c=mix(mix(mix(uC0,uC1,smoothstep(0.,.42,k)),uC2,smoothstep(.36,.72,k)),uC3,smoothstep(.72,1.,k));return c+uC3*strike(t)*uE.y*smoothstep(.42,.72,dn(o*1.7+floor(t/3.4)*3.+20.));}`;
 // Adds it to the shader of a painted die. The middle of each face stays calmer, so the number stands out.
 export function enliven(m, id) {
-  const A = ALIVE[id], C = A.c.map(c => new THREE.Color(c)), still = matchMedia('(prefers-reduced-motion: reduce)').matches, U = { uDT: { value: 4 }, uF: { value: new THREE.Vector4(...A.f) }, uE: { value: new THREE.Vector2(...A.e) }, uQ: { value: A.q ?? .55 }, ...Object.fromEntries(C.map((c, i) => ['uC' + i, { value: c }])) }, was = m.onBeforeCompile;
+  const A = ALIVE[id], C = A.c.map(c => new THREE.Color(c)), still = lessMotion(), U = { uDT: { value: 4 }, uF: { value: new THREE.Vector4(...A.f) }, uE: { value: new THREE.Vector2(...A.e) }, uQ: { value: A.q ?? .55 }, ...Object.fromEntries(C.map((c, i) => ['uC' + i, { value: c }])) }, was = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     was(s, r); Object.assign(s.uniforms, U); s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
     s.fragmentShader = `varying vec3 vO;uniform vec4 uF;uniform vec2 uE;uniform float uDT,uQ;uniform vec3 uC0,uC1,uC2,uC3;\n${NOISE3}\n` + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat inked=1.-smoothstep(.14,.26,texture2D(roughnessMap,vRoughnessMapUv).r);vec3 alive=inside(vO,uDT)*mix(uQ,1.,smoothstep(.16,.36,length(fract(vRoughnessMapUv*vec2(5.,4.))-vec2(.5,.36))));diffuseColor.rgb=mix(alive,diffuseColor.rgb,inked);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance=mix(alive*uE.x,totalEmissiveRadiance,inked);');

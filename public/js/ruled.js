@@ -41,7 +41,7 @@ export class RuledGame extends Game {
   // Buttons go quiet until the table moves on, so a double tap can't pass twice.
   press(o) {
     const now = performance.now(); if (typeof o === 'function') { if (now - (this.caught || 0) < 120) return; this.caught = now; return o(); } if (this.ask.busy || now - (this.caught || 0) < 350) return; if (this.stale()) { audio.sfx('click'); this.caught = now; return this.net.skip(); } if (this.sent === this.ask.n && now - this.sentAt < 1500) return;
-    this.sent = this.ask.n; this.sentAt = now; audio.sfx('click'); this.select(null); this.turn.classList.add('sent'); clearTimeout(this.unsend); this.unsend = setTimeout(() => this.turn.classList.remove('sent'), 1500); this.r(o);
+    this.sent = this.ask.n; this.sentAt = now; audio.sfx('click'); this.select(null); this.turn.classList.add('sent'); clearTimeout(this.unsend); this.unsend = setTimeout(() => this.ask.busy || this.turn.classList.remove('sent'), 1500); /* if it never arrived, it can be pressed again */ this.r(o);
   }
   // The screen is still showing the last move, and the question on it has already been answered.
   stale() { const l = this.net.behind && this.net.last?.ask; return !!l && l.n !== this.ask.n; }
@@ -228,7 +228,8 @@ export class RuledGame extends Game {
   clashDrop(id, to) { const v = this.view, on = v.combat.find(x => x.blocks.includes(id)); if (this.net.lesson) return this.choose(id); if (this.ask.kind === 'attack') return this.fling('attack', id, to); if (on?.iid === to) return; this.expect(id, to); if (on) { this.fling('unblock', id, on.iid); this.plan && (this.plan.then = to); } else this.fling('block', id, to); }
   drawAsk() {
     (this.repeat ||= new Repeat(this)).draw();
-    if (this.ask.busy && this.askBox && !this.army) return;
+    // While the last tap is being worked out, nothing moves. Only the fight's own window goes as soon as the blows fall, so they can be seen.
+    if (this.ask.busy && this.askBox && !this.army) { if (this.clash.on && !['attack', 'block'].includes(this.ask.kind) && !/DECLARE/.test(this.view.turn.raw || '')) this.clash.hide(); return; }
     if (!this.askBox) { this.askBox = h('div.askbox', { role: 'status', 'aria-live': 'polite' }); this.mid.append(this.askBox); } const a = this.ask, v = this.view, box = this.askBox, off = () => { box.className = 'askbox'; box.dataset.sig = ''; this.root.classList.remove('asking'); };
     if (!a.request && !a.opening && !a.first && v.status === 'playing' && ['attack', 'block'].includes(a.kind)) { off(); return this.army?.going ? this.clash.hide() : this.clash.draw(this.fight()); } this.clash.hide();
     if (a.request || a.opening || a.first || !['pick', 'pay'].includes(a.kind) || v.status !== 'playing') return off(); let lead = '', main = [], strip = [], src = a.card; const parts = tidy(a.text).split(/\n\s*\n/).map(x => x.trim()).filter(Boolean);

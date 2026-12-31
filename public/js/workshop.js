@@ -8,7 +8,8 @@ import { wipe } from './light.js';
 import { keepDie, drop, myDie, ready } from './pics.js';
 import { OFFLINE } from './api.js';
 import * as audio from './audio.js';
-const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, any = a => a[Math.floor(Math.random() * a.length)], hexOf = (H, S, L) => '#' + [0, 8, 4].map(n => { const k = (n + H * 12) % 12; return Math.round(255 * (L - S * Math.min(L, 1 - L) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }).join('');
+import { still as lessMotion } from './comfort.js';
+const calm = () => lessMotion(), any = a => a[Math.floor(Math.random() * a.length)], hexOf = (H, S, L) => '#' + [0, 8, 4].map(n => { const k = (n + H * 12) % 12; return Math.round(255 * (L - S * Math.min(L, 1 - L) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }).join('');
 const PAINTS = [['#f4ecdc', 'Ivory'], ['#d9b25a', 'Gold'], ['#c9752e', 'Copper'], ['#b3202c', 'Red'], ['#6e0f2a', 'Wine'], ['#d8479a', 'Pink'], ['#7a35c9', 'Purple'], ['#2a1458', 'Dark purple'], ['#1f4fb8', 'Blue'], ['#2aa3d8', 'Sky'], ['#17847a', 'Teal'], ['#2f8f3a', 'Green'], ['#9ad82e', 'Lime'], ['#959ca8', 'Silver'], ['#30333c', 'Slate'], ['#0b0a0f', 'Black']];
 const NEW = { p: 'marble', a: '#2a1458', b: '#c79bf2', n: '#ffe3a0', t: '#d9b25a', f: 'gloss', s: 'old', o: GILT, m: 'n', k: 0, url: '' };
 

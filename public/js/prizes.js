@@ -8,7 +8,8 @@ import { dieUrl } from './roller.js';
 import { worn, wearHere, sleeved } from './look.js';
 import { L, on } from './league.js';
 import * as audio from './audio.js';
-const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches, many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, points = n => many(n, 'point');
+import { still as lessMotion } from './comfort.js';
+const still = () => lessMotion(), many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, points = n => many(n, 'point');
 export const kindOf = p => KINDS[p.kind][0], rec = () => L.me || null;
 // A prize to look at, `w` pixels wide. The die is a photo until you open it.
 export const picOf = (p, w) => (p.kind === 'die' ? h('img.pzd', { src: dieUrl(p.v), alt: '', draggable: false }) : moving(setNamed(p.set), p.kind === 'sleeve', w, p.kind === 'mat' ? 'pzm' : 'pzb'));

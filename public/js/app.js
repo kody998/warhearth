@@ -25,8 +25,9 @@ import { starters } from './official.js';
 import { RIVALS, newName } from '../shared/bot.js';
 import { newKey } from '../shared/ranks.js';
 import { feel, warm } from './show.js';
+import { dressUp } from './comfort.js';
 import * as audio from './audio.js';
-const root = document.getElementById('app'), P = store.prefs;
+const root = document.getElementById('app'), P = store.prefs; dressUp();
 if (!P.name) store.savePrefs({ name: '' }); if (P.look !== 3) store.savePrefs({ look: 3, sleeve: P.look === 2 && P.sleeve ? P.sleeve : 'classic', mat: P.mat === 'vesuvius' ? 'gang' : P.mat }); if (!P.mat || (typeof P.mat === 'string' && !/^(?:my-|live:)/.test(P.mat) && !MATS.some(m => m.id === P.mat))) store.savePrefs({ mat: 'gang' }); if (!P.sleeve) store.savePrefs({ sleeve: 'classic' });
 // Any deck by its id: one of yours, a starter, or an official one from the server.
 const deckBy = async id => { if (!id) return null; const d = (await allDecks()).find(x => x.id === id); return d || (id.startsWith('of-') && !OFFLINE ? api.precon(id.slice(3)).then(d => d && { ...d, id }).catch(() => null) : null); };

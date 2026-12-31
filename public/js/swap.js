@@ -5,7 +5,8 @@ import { Grow } from './grow.js';
 import * as audio from './audio.js';
 import { wordList } from './crier.js';
 import { worth } from './worth.js';
-const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
+import { still as lessMotion } from './comfort.js';
+const calm = () => lessMotion();
 // The regular card panel: both sides, the rules text, its numbers, what each keyword means, and what it sells for (not in the middle of a game).
 export const readCard = (def, game) => sheet(def.name, h('div.one', h('div', def.faces.map((f, i) => cardImg(def, i, { eager: true, big: true }))), h('div', def.faces.map(f => [def.faces.length > 1 && h('p.rdn', h('b', f.name)), h('p', cost(f.cost), ' ', f.type, f.p != null && h('b.rdpt', `${f.p}/${f.t}`), f.loy != null && h('b.rdpt', `Loyalty ${f.loy}`)), h('p.otext', rich(f.text))]), wordList(def.faces.map(f => f.text).join('\n')), !game && worth(def))), { cls: 'readc' });
 // A card in a grid that opens that panel.

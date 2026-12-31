@@ -9,7 +9,8 @@ import { picture } from './pics.js';
 import { sleevingPlan, CARD, SLEEVE, FOV } from '../shared/sleeving.js';
 import { shade } from '../shared/shades.js';
 import * as audio from './audio.js';
-const wait = ms => new Promise(r => setTimeout(r, ms)), calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, touch = () => matchMedia('(pointer:coarse)').matches;
+import { still as lessMotion } from './comfort.js';
+const wait = ms => new Promise(r => setTimeout(r, ms)), calm = () => lessMotion(), touch = () => matchMedia('(pointer:coarse)').matches;
 // aP, aQ: where and how it lies. aX: how far the mouth is open, how much it bows, whether it's the one up close, its shade.
 const VS = `attribute vec3 aP;attribute vec4 aQ,aX;attribute float aF;uniform vec3 uS;uniform float uKind;varying vec2 vU;varying vec3 vN,vW;varying float vF,vK,vH;vec3 rot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){vU=uv;vF=aF;vK=aX.w;vH=aX.z;vec3 p=position*uS;float x=position.x,y=position.y,m=smoothstep(-.1,.5,y),b=1.-4.*x*x,o=uKind<.5?0.:aX.x*(aF<.5?1.:aF<1.5?-.6:0.),s=y+.1;float dm=s>0.&&s<.6?6.*(s/.6)*(1.-s/.6)/.6:0.;float Y=p.y/1.84;p.z+=o*b*m+aX.y*(1.-Y*Y);

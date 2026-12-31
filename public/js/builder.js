@@ -20,6 +20,7 @@ import { handLine } from './handline.js';
 import { spread } from './spread.js';
 import { gameChangers } from '../shared/power.js';
 import * as audio from './audio.js';
+import { still as lessMotion } from './comfort.js';
 const GROUPS = ['Creature', 'Planeswalker', 'Battle', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Land', 'Other'], many = { Sorcery: 'Sorceries', Other: 'Other' }, plural = g => many[g] || g + 's', key = d => d.oid || d.id, many1 = c => isBasic(c.def) || c.def.any || c.q > 1, money = d => (d.usd ? `$${d.usd < 10 ? d.usd.toFixed(2) : Math.round(d.usd)}` : '');
 
 // Your own copy of an official deck.
@@ -127,6 +128,6 @@ export async function builderView(app, id, { inside } = {}) {
   let started = false; const tabs = () => h('div.btabs', seg([['deck', `Deck (${size(d)})`], ['find', 'Add cards']], tab, k => { tab = k; draw(); })); const srcSeg = h('div'), dsrc = () => srcSeg.replaceChildren(seg([['all', 'Every card'], ['mine', 'My cards'], ['custom', 'Custom']], src, k => { src = k; dsrc(); run(); })); dsrc();
   const hint = h('div.rohint', h('p.dim', 'Tap a card to read it or swap it, or Add cards to bring one in. You get your own copy, and this one stays as it is.'), yours[0] && h('p.rohave', `You already have your own version: `, h('b', yours[0].name), btn('Open it', 'edit', () => app.go('deck', yours[0].id), 'small')));
   root.append(head, hint, sum, h('div.bcols', h('div.bleft', h('div.btabs'), h('section.bfind', srcSeg, h('div.srch', q, ibtn('Filters', 'sliders', e => { const on = root.classList.toggle('filt'); e.currentTarget.setAttribute('aria-expanded', String(on)); }, 'bfilt', { 'aria-expanded': 'false' }), btn('Scan', 'camera', () => OFFLINE ? toast('Scanning needs the full game.') : openScanner({ title: 'Scan into this deck', onadd: async (def, n) => { await add(def, n); coll[def.oid] = { q: await store.own(def, n), def }; } }), 'bscan')), jobs, h('div.row.wrap.filters', ty, mv, only), res), h('section.bpics', h('div.btool', looks, laid.bar), laid.el, pics)), h('section.bdeck', stats, list))); draw();
-  const grow = new Grow({ room: () => innerWidth, dock: () => ({ left: 0, right: innerWidth }), calm: matchMedia('(prefers-reduced-motion:reduce)').matches }), gone = setInterval(() => { if (!root.isConnected) { clearInterval(gone); grow.destroy(); } }, 1500);
+  const grow = new Grow({ room: () => innerWidth, dock: () => ({ left: 0, right: innerWidth }), calm: lessMotion() }), gone = setInterval(() => { if (!root.isConnected) { clearInterval(gone); grow.destroy(); } }, 1500);
   root.deck = () => d; root.flush = () => (ro ? d : store.saveDeck(d)); return root;
 }

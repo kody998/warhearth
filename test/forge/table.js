@@ -70,7 +70,7 @@ export class Table {
   async board(players, { active = 0 } = {}) {
     // The engine hands the turn over properly only when the player it goes to is the one to act.
     const hero = this.seats[active]; if (this.seats.some(s => s.ask?.kind === 'attack')) { await this.seats.find(s => s.ask?.kind === 'attack').does({ do: 'ok' }); await this.fight(); } // an attack that was only half declared
-    for (let k = 0; k < 60 && !(hero.ask?.kind === 'priority' && !hero.ask.busy); k++) { const s = this.seats.find(s => s !== hero && s.ask && !s.ask.busy && s.ask.ok?.enabled); if (s) await s.does({ do: 'ok' }); else await wait(60); }
+    for (let k = 0; k < 60 && !(hero.ask?.kind === 'priority' && !hero.ask.busy); k++) { const s = this.seats.find(s => s !== hero && s.ask && !s.ask.busy && s.ask.ok?.enabled); if (s) await s.does({ do: 'ok' }); else { this.nudge(); await wait(60); } }
     const sit = this.rules.order, bots = players.slice(this.seats.length), at = sit.map(id => { const i = this.seats.findIndex(s => s.pid === id); return (i < 0 ? bots.shift() : players[i]) || {}; }), lines = [`activeplayer=p${sit.indexOf(hero.pid)}`, 'activephase=DRAW', 'removesummoningsickness=true']; const z = { hand: 'hand', battlefield: 'battlefield', graveyard: 'graveyard', library: 'library', exile: 'exile', command: 'command' };
     at.forEach((p, i) => { lines.push(`p${i}life=${p.life ?? 40}`); for (const k in z) lines.push(`p${i}${z[k]}=${(p[k] ?? (k === 'library' ? ['Plains', 'Plains', 'Plains', 'Plains', 'Plains'] : [])).join(';')}`); if (p.more) lines.push(...p.more.map(x => `p${i}${x}`)); }); const told = this.seats.map(s => s.notes.length);
     this.host.link.send('dev', { action: 'setupGameState', text: lines.join('\n') }); await wait(350);
@@ -79,10 +79,10 @@ export class Table {
     const names = players.flatMap(p => p.battlefield || []).map(x => x.split('|')[0]).filter(n => !/^t:/i.test(n)); await this.until(() => names.every(n => this.seats[0].card(n)), 5000, () => `the board was never laid out: ${names.filter(n => !this.seats[0].card(n))} missing; ${this.seats.flatMap((s, i) => s.notes.slice(told[i]))}`); await this.calm(250);
   }
   // From the main phase to combat. `to` is who gets attacked.
-  async toAttack(by) { await by.asks('priority'); await by.does({ do: 'ok' }); for (let k = 0; k < 40 && by.ask?.kind !== 'attack'; k++) { const s = this.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s) await s.does({ do: 'ok' }); else await wait(50); } await by.asks('attack'); }
+  async toAttack(by) { await by.asks('priority'); await by.does({ do: 'ok' }); for (let k = 0; k < 40 && by.ask?.kind !== 'attack'; k++) { const s = this.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s) await s.does({ do: 'ok' }); else { this.nudge(); await wait(50); } } await by.asks('attack'); }
   async attack(names, to, by = this.seats[0]) {
     await this.toAttack(by);
-    if (to && this.seats.length > 2) { by.r({ do: 'player', pid: to.pid }); await this.calm(200); } for (const n of names) { const i = by.ask.playable.find(i => by.name1(i) === n) || by.view.combat.map(c => c.iid).find(i => by.name1(i) === n); if (!i) throw new Error(`${n} can’t attack: ${JSON.stringify(by.ask).slice(0, 700)}`); if (!by.view.combat.some(c => c.iid === i)) await by.does({ do: 'card', iid: i }); } await by.does({ do: 'ok' });
+    if (to && by.view.order.length > 2) { by.r({ do: 'player', pid: to.pid }); await this.calm(200); } for (const n of names) { const i = by.ask.playable.find(i => by.name1(i) === n) || by.view.combat.map(c => c.iid).find(i => by.name1(i) === n); if (!i) throw new Error(`${n} can’t attack: ${JSON.stringify(by.ask).slice(0, 700)}`); if (!by.view.combat.some(c => c.iid === i)) await by.does({ do: 'card', iid: i }); } await by.does({ do: 'ok' });
   }
   // Each pair is a blocker and what it blocks. Goes on until the fight is over.
   async block(by, pairs = [], o) {
@@ -90,6 +90,8 @@ export class Table {
     for (let k = 0; k < 40 && by.ask?.kind !== 'block'; k++) { const s = this.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s && !this.over()) await s.does({ do: 'ok' }); else await wait(50); } await by.asks('block');
     for (const [b, a] of pairs) { const at = by.view.combat.map(c => c.iid).find(i => by.name1(i) === a); if (by.ask.attacker !== at) await by.does({ do: 'card', iid: at }); await by.does({ do: 'card', iid: [...by.ask.playable, ...by.ask.cards].find(i => by.name1(i) === b && by.view.cards[i].ctrl === by.pid && !by.view.combat.some(c => c.blocks.includes(i))) }); } await by.does({ do: 'ok' }); await this.fight(o);
   }
+  // Somebody in a real browser who has nothing to do now passes, the way the others here do.
+  nudge() { for (const [pid, s] of this.rules.table.seats) if (!this.seats.some(x => x.pid === pid) && !this.room.s.players[pid]?.bot && s.view?.ask?.kind === 'priority' && !s.view.ask.busy) this.rules.act(pid, { a: 'r', do: 'ok', n: s.view.ask.n }); }
   over() { return ['MAIN2', 'END_OF_TURN', 'CLEANUP', 'COMBAT_END'].includes(this.seats[0].view.turn.raw) || this.seats[0].view.status !== 'playing'; }
   async fight(o) { for (let k = 0; k < 60 && !this.over(); k++) { const s = this.seats.find(s => s.ask && !s.ask.busy && (s.ask.request || ['priority', 'pick', 'block', 'attack'].includes(s.ask.kind))); if (!s) { await wait(50); continue; } if (s.ask.request || s.ask.kind === 'pick') await s.settle({ ...o, most: 1 }); else await s.does({ do: 'ok' }); } await this.calm(); }
   // On to somebody's next main phase.

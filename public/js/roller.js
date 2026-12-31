@@ -13,6 +13,7 @@ import * as audio from './audio.js';
 import { L } from './league.js';
 import { prizeSheet } from './prizes.js';
 import { has, howTo, prizeOf } from '../shared/rewards.js';
+import { still as lessMotion } from './comfort.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), UP = V(0, 1, 0), R = (a, b) => a + Math.random() * (b - a), LOW = SIZE * INNER, HOLD = 3.4, SMALL = .64, PARK = 4.55;
 const small = () => matchMedia('(max-width:600px),(max-height:480px)').matches, say = (n, s = 0) => { if (spoken()) setTimeout(() => audio.voice(n, true), s * 1000); };
 export const dieUrl = id => (isMine(id) && myDie(id)?.thumb) || `assets/dice/${given(id)?.id || 'shadow'}.webp`, byHand = () => prefs.handDice !== false;
@@ -175,7 +176,7 @@ export function dieSheet({ now, pick, live, quick, top = '', app = globalThis.wa
 // A little table of its own, for trying dice.
 class Shop {
   constructor(host, die) {
-    this.host = host; const r = this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.outputColorSpace = THREE.SRGBColorSpace; r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); host.prepend(r.domElement); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, .5, 200); studio(r, this.scene); this.tray = new Tray({ scene: this.scene, camera: this.cam, canvas: r.domElement, q: matchMedia('(pointer:coarse)').matches ? 'medium' : 'high', calm: matchMedia('(prefers-reduced-motion:reduce)').matches });
+    this.host = host; const r = this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.outputColorSpace = THREE.SRGBColorSpace; r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); host.prepend(r.domElement); this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, .5, 200); studio(r, this.scene); this.tray = new Tray({ scene: this.scene, camera: this.cam, canvas: r.domElement, q: matchMedia('(pointer:coarse)').matches ? 'medium' : 'high', calm: lessMotion() });
     const T = this.tray, end = e => { host.classList.remove('held'); T.drop(e); }; host.addEventListener('pointerdown', e => { if (T.grab(e)) { e.preventDefault(); host.classList.add('held', 'used'); try { host.setPointerCapture(e.pointerId); } catch { /* gone already */ } } else if (T.mine === null && this.d?.state === 'rest') this.again(); }); host.addEventListener('pointermove', e => T.drag(e)); host.addEventListener('pointerup', end); host.addEventListener('pointercancel', end);
     T.onthrow = (d, v) => { T.mine = null; clearTimeout(this.back); T.cast(d, v, 1 + Math.floor(Math.random() * 20)).then(() => { audio.sfx(d.n === 20 ? 'nat20' : d.n === 1 ? 'nat1' : 'settle'); this.back = setTimeout(() => this.again(), 1700); }); }; T.load().then(() => this.show(die)); this.ro = new ResizeObserver(() => this.size()); this.ro.observe(host); this.size(); this.last = performance.now(); const loop = t => { if (this.dead) return; this.raf = requestAnimationFrame(loop); T.tick(Math.min(.05, (t - this.last) / 1000)); this.last = t; r.render(this.scene, this.cam); }; this.raf = requestAnimationFrame(loop);
   }

@@ -3,6 +3,7 @@ import { createState, addPlayer, act, view, rolling } from '../shared/engine.js'
 import { someDie, bareDie } from '../shared/dice.js';
 import { botMove, botName } from '../shared/bot.js';
 import { prefs, savePrefs } from './store.js';
+import { tint } from './comfort.js';
 import { dwell, hurry, paceOf, whose, stops, LINGER, mixing } from '../shared/pace.js';
 import { tell, letters } from '../shared/tell.js';
 import { fold, foldEvents, unfold, thaw } from '../shared/pile.js';
@@ -14,7 +15,7 @@ const SHOW = new Set(['cast', 'trigger', 'resolve', 'done', 'fx', 'tap', 'untap'
 export class Emitter {
   constructor() { this.defs = {}; this.view = null; this.fn = {}; this.said = {}; this.veiled = new Set(); } on(k, f) { this.fn[k] = f; return this; } emit(k, ...a) { this.fn[k]?.(...a); }
   // Every new state comes with the words for what changed. Returns them.
-  take(m) { Object.assign(this.defs, m.defs); if (m.view.match && this.stranger) for (const id of m.view.order) if (id !== m.view.me && !this.met?.has(id)) { (this.met ||= new Set()).add(id); if (this.stranger(m.view.players[id])) this.veiled.add(id); } for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = m.view; thaw(old, ev); let lines = []; const spin = m.view.ask?.loop || old?.ask?.loop; if (spin) ev.splice(0, ev.length, ...calm(ev)); if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } if (spin) lines = lines.filter(l => ['again', 'out'].includes(l.k)); this.emit('state', m.view, ev, lines); return lines; }
+  take(m) { Object.assign(this.defs, m.defs); if (m.view.match && this.stranger) for (const id of m.view.order) if (id !== m.view.me && !this.met?.has(id)) { (this.met ||= new Set()).add(id); if (this.stranger(m.view.players[id])) this.veiled.add(id); } for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = tint(m.view); thaw(old, ev); let lines = []; const spin = m.view.ask?.loop || old?.ask?.loop; if (spin) ev.splice(0, ev.length, ...calm(ev)); if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } if (spin) lines = lines.filter(l => ['again', 'out'].includes(l.k)); this.emit('state', m.view, ev, lines); return lines; }
   // Swaps someone's own pictures for the game's, on this screen only.
   cover(v, id) { const p = v.players[id]; if (p && !p.real) v.players[id] = { ...p, face: '', mat: p.mat?.url ? { id: 'gang' } : p.mat, sleeve: /^pic:/.test(p.sleeve) ? 'classic' : p.sleeve, die: bareDie(p.die), real: { face: p.face, mat: p.mat, sleeve: p.sleeve, die: p.die } }; }
   veil(id, on) { const v = this.view, p = v?.players[id]; on ? this.veiled.add(id) : this.veiled.delete(id); if (!p) return; if (on) this.cover(v, id); else if (p.real) { const { real, ...q } = p; v.players[id] = { ...q, ...real }; } this.emit('state', v, [], []); }

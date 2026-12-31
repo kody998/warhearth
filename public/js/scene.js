@@ -12,6 +12,7 @@ import { ARENAS } from '../shared/arenas.js';
 import { sfx, air } from './audio.js';
 import { soften } from './light.js';
 import { Ready } from './ready.js';
+import { still as lessMotion, frame } from './comfort.js';
 export { NOISE, easeOut, easeIn, linear, inOut, back };
 // One pixel that isn't a number would spread through the glow and wipe out the whole picture. iPhones make them where other chips don't, so they are caught by their bits.
 const FINE = `bool odd(vec3 v){return any(equal(floatBitsToUint(v)&uvec3(0x7f800000u),uvec3(0x7f800000u)));}vec3 fine(sampler2D t,vec2 u){vec3 c=texture2D(t,u).rgb;if(!odd(c))return clamp(c,0.,60.);vec2 p=1.6/vec2(textureSize(t,0));vec3 s=vec3(0.);float n=0.;for(int i=0;i<4;i++){vec2 o=i==0?vec2(p.x,0.):i==1?vec2(-p.x,0.):i==2?vec2(0.,p.y):vec2(0.,-p.y);vec3 q=texture2D(t,u+o).rgb;if(!odd(q)){s+=clamp(q,0.,60.);n+=1.;}}return s/max(n,1.);}`;
@@ -25,7 +26,7 @@ const basic = 'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*mo
 let fine = 1, settled = false; // how sharp the picture is on this device, found out while you play
 export class Stage {
   constructor(host, plain) {
-    this.host = host; this.plain = !!plain; this.q = plain ? 'low' : prefs.quality || (matchMedia('(pointer:coarse)').matches ? 'medium' : 'high'); this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.host = host; this.plain = !!plain; this.q = plain ? 'low' : prefs.quality || (matchMedia('(pointer:coarse)').matches ? 'medium' : 'high'); this.calm = lessMotion();
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: this.plain || !!prefs.noGlow, powerPreference: 'high-performance' }); r.outputColorSpace = THREE.SRGBColorSpace; host.append(r.domElement); r.domElement.className = 'gl';
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#0b0709'); this.camera = new THREE.PerspectiveCamera(38, 1, .5, 700); this.scene.add(this.camera);
     this.reach = 17.3; this.ready = new Ready(this); this.ticks = new Set(); this.t = 0; this.shake = 0; this.kick = 0; this.stop = 0; this.pad = { top: 0, bottom: 0 }; this.padNow = { top: 0, bottom: 0 }; this.thrift = matchMedia('(pointer:coarse)').matches; this.rig = { az: 0, pol: .72, d: 30, x: 0, z: 6, fov: 46 }; this.goal = { ...this.rig }; this.moved = true; this.time = { value: 0 }; this.flameC = { value: new THREE.Color('#93490f') }; this.flameP = { value: 1 }; this.place = this.top = 'vault'; this.air = this.wood = LOOK.vault; this.lame = 0;
@@ -126,11 +127,11 @@ c*=1.+.035*sin(uT*7.)*sin(uT*4.3);${NIGHT}${OUT}` }), -2); this.table.visible = 
   setPad(top, bottom, soft) { this.pad = { top, bottom }; if (!soft || this.calm) this.padNow = { top, bottom }; this.project(); }
   project() { const c = this.camera; c.fov = this.rig.fov; c.updateProjectionMatrix(); c.projectionMatrix.elements[9] -= (this.padNow.bottom - this.padNow.top) / this.h; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); this.moved = true; }
   // Distance needed to see a w x d area lying on the table, allowing for the interface around it.
-  fit(w, d, pol, fov = 38) { const c = this.camera, f = Math.tan(fov * Math.PI / 360), free = Math.max(.35, 1 - (this.pad.top + this.pad.bottom) / this.h); return Math.max(w / 2 / (f * c.aspect) + d * .35 * Math.sin(pol), (d * Math.cos(pol) / 2 + 1) / (f * free) + d * .2); }
+  fit(w, d, pol, fov = 38) { const c = this.camera, f = Math.tan(fov * Math.PI / 360), free = Math.max(.35, 1 - (this.pad.top + this.pad.bottom) / this.h); w *= frame()[1]; return Math.max(w / 2 / (f * c.aspect) + d * .35 * Math.sin(pol), (d * Math.cos(pol) / 2 + 1) / (f * free) + d * .2); }
   // The view from a chair: your own mat along the bottom edge, the table stretching away, and the far side still in sight.
   // `near`, `far` and `wide` describe the table; `pol` is how far you lean back and `fov` how much you take in.
   seat({ near, far, wide }, pol, fov) {
-    const t = Math.tan(fov * Math.PI / 360), a = Math.atan(Math.max(.3, 1 - (this.pad.top + this.pad.bottom) / this.h) * t), asp = this.w / this.h; const at = d => { const y = d * Math.cos(pol), cz = near + y * Math.tan(pol - a); return { y, cz, z: cz - d * Math.sin(pol) }; };
+    const [away, side] = frame(); far *= away; wide *= Math.max(1, side); /* closer: less of the far side. Your own mat stays whole. */ const t = Math.tan(fov * Math.PI / 360), a = Math.atan(Math.max(.3, 1 - (this.pad.top + this.pad.bottom) / this.h) * t), asp = this.w / this.h; const at = d => { const y = d * Math.cos(pol), cz = near + y * Math.tan(pol - a); return { y, cz, z: cz - d * Math.sin(pol) }; };
     const ok = d => { const { y, cz } = at(d), dep = Math.hypot(cz - near, y) * Math.cos(a); return dep * t * asp >= wide / 2 && Math.atan((cz - far) / y) <= pol + a; }; let lo = 6, hi = 90; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (ok(m)) hi = m; else lo = m; } return { az: 0, pol, d: hi, x: 0, z: at(hi).z, fov };
   }
   look(g, snap) { for (const k in g) if (Number.isFinite(g[k])) this.goal[k] = g[k]; if (g.pol != null && g.fov == null && g.d != null) this.goal.fov = 38; const d = this.goal.az - this.rig.az; this.rig.az += Math.round(d / (2 * Math.PI)) * 2 * Math.PI; if (snap || this.calm) Object.assign(this.rig, this.goal); this.moved = true; }
