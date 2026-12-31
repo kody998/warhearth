@@ -890,7 +890,7 @@ html,body{overscroll-behavior:none}.sheet>.body{overscroll-behavior:contain}
 .ftn{position:absolute;left:0;right:0;top:0;padding:3px 5px 6px;overflow:hidden;border-radius:5px 5px 0 0;background:linear-gradient(#0b0708e6,#0b070800);color:#fff3d8;font:650 12px/1.15 Figtree,sans-serif;text-overflow:ellipsis;white-space:nowrap}
 .ft.pop{animation:ftpop .34s cubic-bezier(.2,1.5,.4,1)}@keyframes ftpop{from{transform:scale(.4);opacity:0}}
 .flaton .labels{display:none}.flaton .chips{visibility:hidden;height:0;min-height:0;overflow:hidden;pointer-events:none}
-@media(min-width:601px) and (min-height:481px){.flaton .phasebar.on{top:calc(8px + var(--st));margin-top:0}.flaton .crier{top:calc(8px + var(--st));width:min(300px,22vw)}.flaton .crier .cry:nth-child(n+2){display:none}}
+@media(min-width:601px) and (min-height:481px){.flaton .phasebar.on{top:calc(8px + var(--st));margin-top:0}.flaton .crier{top:calc(8px + var(--st));width:min(300px,22vw)}.flaton .crier .cry:nth-child(n+2){display:none}.flaton .crier .cry p{max-height:calc(41px*var(--rz,1));overflow:hidden}.flaton .crier .cry b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.flaton .crier .cry span{-webkit-line-clamp:1}}
 @media(max-width:600px){.flaton .topbar{gap:0}.flaton .tools{top:calc(8px + var(--st))}.flaton .phasebar.on{top:calc(9px + var(--st))}.flaton .crier{top:var(--fend,60%);gap:0}.flaton .crier .cry:nth-child(n+2){display:none}}
 @media(max-height:480px) and (orientation:landscape){.flaton.flaton .crier{top:var(--fend,60%);left:auto;right:calc(8px + var(--sr))}.flaton .crier .cry:nth-child(n+2){display:none}.flaton .lifebox{display:none}}
 .fmat.slim .fst,.fmat.slim .fname em{display:none}
@@ -972,4 +972,4 @@ html:not([data-text=""]) :is(.ctext,.words p,.words summary,.stackbox .st p,.ask
 .askbox.tells .aq>span{display:block;max-height:26vh;overflow:auto;overscroll-behavior:contain;text-wrap:pretty}
 @media(max-height:480px) and (orientation:landscape){.askbox.tells .aq>span{max-height:58px;font-size:14px;line-height:1.3}}
 /* on a computer screen that isn't very wide the stack goes under the phase bar, so whose turn it is stays readable */
-@media(min-width:1000px) and (max-width:1500px) and (min-height:481px){.game .stackbox{top:calc(110px + var(--st));max-height:calc(100% - 300px)}}
+@media(min-width:1000px) and (max-width:1500px) and (min-height:481px){.game:not(.flaton) .stackbox{top:calc(110px + var(--st));max-height:calc(100% - 300px)}}
