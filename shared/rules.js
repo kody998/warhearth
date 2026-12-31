@@ -127,9 +127,9 @@ const sick = (s, c) => c.sick && /Creature/.test(typ(s, c)) && !has(s, c, 'haste
 export function pips(cost) { const out = { gen: 0, need: [], x: 0, phy: 0 }; for (const m of String(cost || '').matchAll(/\{([^}]+)\}/g)) { const q = m[1]; if (/^\d+$/.test(q)) out.gen += +q; else if (q === 'X') out.x++; else if (/P/.test(q)) out.need.push({ c: q.replace(/[^WUBRG]/g, ''), phy: true }); else if (/^2\//.test(q)) out.need.push({ c: q[2], two: true }); else if (/[WUBRGC]/.test(q)) out.need.push({ c: q.replace(/[^WUBRGC]/g, '') }); else if (q === 'S') out.gen++; } return out; }
 // Works out what to tap for a cost. Uses mana you already made first, then lands, then everything else.
 export function pay(s, pid, cost, { extra = 0, x = 0, skip = [], cut = 0 } = {}) {
-  const p = s.players[pid], k = pips(cost), units = []; let gen = Math.max(0, k.gen - cut) + extra + k.x * x;
+  const p = s.players[pid], k = pips(cost), units = []; let gen = Math.max(0, k.gen + extra + k.x * x - cut); /* what a spell costs less comes off everything that isn't colored, X and commander tax included */
   for (const [i, m] of (p.pool || []).entries()) units.push({ c: m.c, pool: i, w: 0 });
-  const src = p.zones.battlefield.map(i => s.cards[i]).filter(c => c && !c.tapped && !c.hidden && !skip.includes(c.iid) && makesMana(s, c) && !sick(s, c)); for (const c of src) { const m = makesMana(s, c), land = /Land/.test(typ(s, c)); for (let j = 0; j < m.n; j++) units.push({ c: m.c, iid: c.iid, sac: m.sac, w: (land ? 1 : /Creature/.test(typ(s, c)) ? 30 : 12) + (m.sac ? 60 : 0) + m.c.length }); }
+  const src = p.zones.battlefield.map(i => s.cards[i]).filter(c => c && !c.tapped && !c.hidden && !skip.includes(c.iid) && makesMana(s, c) && !sick(s, c)); for (const c of src) { const m = makesMana(s, c), land = /Land/.test(typ(s, c)); for (let j = 0; j < m.n * (c.n || 1); j++) units.push({ c: m.c, iid: c.iid, sac: m.sac, w: (land ? 1 : /Creature/.test(typ(s, c)) ? 30 : 12) + (m.sac ? 60 : 0) + m.c.length }); }
   const have = units.length, total = gen + k.need.length, owner = Array(units.length).fill(-1), order = units.map((_, i) => i).sort((a, b) => units[a].w - units[b].w); let life = 0; const lack = [];
   const find = (j, seen) => { for (const i of order) if (!seen.has(i) && [...k.need[j].c].some(z => units[i].c.includes(z))) { seen.add(i); if (owner[i] < 0 || find(owner[i], seen)) { owner[i] = j; return true; } } return false; };
   k.need.forEach((q, j) => { if (find(j, new Set())) return; if (q.phy) life += 2; else if (q.two) gen += 2; else lack.push(q.c[0]); });
@@ -146,6 +146,21 @@ function discount(s, pid, c, f = face(s, c)) {
   return { cut, loose };
 }
 export function price4(s, pid, c, o = {}) { const p = s.players[pid], f = s.defs[c.def]?.faces[o.face || 0] || face(s, c), d = o.down ? { cut: 0, loose: false } : discount(s, pid, c, f), tax = c.zone === 'command' ? 2 * (p.tax?.[c.iid] || 0) : 0; return { cost: o.down ? '{3}' : f.cost, extra: tax, x: o.x || 0, ...d }; }
+
+// How high X can go with what's untapped. `sure` is false when a card in play may change the price or the mana in a way that isn't counted here.
+const ODD = /\badd\b[^.]*\b(for each|equal to|amount|twice|that much|additional|X)\b|spend this mana only|tap[^.]* for mana,[^.]*\badds?\b/i, DEAR = /costs? (up to )?\{?\w+\}? more|costs? \{?\w+\}? more/i;
+const text4 = (s, i) => (s.cards[i].hidden || s.cards[i].down ? '' : face(s, s.cards[i]).text || '');
+// The same table with the mana already made as a pool, and whether nothing lies in play that changes prices or mana in a way that isn't counted here.
+const pooled = (s, pid) => { const p = s.players[pid]; return p.pool || !p.mana ? s : { ...s, players: { ...s.players, [pid]: { ...p, pool: Object.entries(p.mana).flatMap(([k, n]) => Array(Math.min(n, 999)).fill({ c: k })) } } }; }, plainly = (s, pid) => !s.players[pid].zones.battlefield.some(i => ODD.test(text4(s, i))) && !s.order.some(id => s.players[id].zones.battlefield.some(i => DEAR.test(text4(s, i))));
+export function mostX(s, pid, c, o = {}) {
+  const t = pooled(s, pid), q = price4(t, pid, c, o), k = pips(q.cost).x, at = x => pay(t, pid, q.cost, { ...q, x }), r = at(0);
+  let x = k && r.ok ? Math.floor((r.have + q.cut) / k) : 0; while (x > 0 && !at(x).ok) x--; return { have: r.have, x, ok: r.ok, sure: !!k && !q.loose && plainly(s, pid) };
+}
+// One way to use a card, at its own price: what's missing to pay for it, in a few words. Nothing when it can be paid, or when it isn't certain.
+export function unpaid(s, pid, c, way) {
+  const t = pooled(s, pid), f = s.defs[c.def]?.faces[way.face || 0] || face(s, c), q = way.own ? { cut: 0, extra: 0 } : price4(t, pid, c, { face: way.face, down: way.down }); if (way.loose || !way.own && !way.down && (/\b(convoke|delve|improvise|assist|affinity|undaunted)\b|costs? .{0,30}less|without paying|rather than pay|additional cost/i.test(f.text || '') || discount(t, pid, c, { ...f, text: '' }).loose) || !plainly(s, pid)) return '';
+  const r = pay(t, pid, way.cost, { cut: q.cut, extra: q.extra }); return r.ok ? '' : r.have < r.total ? `Needs ${r.total} mana. You can make ${r.have}.` : r.lack.length ? `You can’t make ${list(r.lack.map(x => HUES[x]))} mana for it.` : 'You can’t pay for this right now.';
+}
 
 // ---- why something can't be done ----------------------------------------------
 const list = a => (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a.at(-1) : a[0]);

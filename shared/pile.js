@@ -3,7 +3,7 @@
 // and members() finds the real cards again when somebody picks some of a pile.
 export const SINGLES = 6, LANDS = 12, WAITING = 3; // up to this many of a kind lie side by side, lands and waiting effects each by their own count
 const same = (a, b) => a.text === b.text && a.kws === b.kws && a.note === b.note && (a.kw || []).join() === (b.kw || []).join(), bag = o => { let r = ''; for (const k in o || {}) r += k + ':' + o[k] + ','; return r; };
-const kind = c => `${c.ctrl}|${c.owner}|${c.def}|${c.face || 0}|${c.type || ''}|${c.pt || ''}|${c.dmg || 0}|${c.loy ?? ''}|${(c.tapped ? 1 : 0) + (c.sick ? 2 : 0) + (c.phased ? 4 : 0) + (c.down ? 8 : 0) + (c.copy ? 16 : 0) + (c.token ? 32 : 0) + (c.hidden ? 64 : 0)}|${bag(c.counters)}`;
+const kind = c => `${c.ctrl}|${c.owner}|${c.def}|${c.face || 0}|${c.type || ''}|${c.pt || ''}|${c.dmg || 0}|${c.loy ?? ''}|${(c.tapped ? 1 : 0) + (c.sick ? 2 : 0) + (c.phased ? 4 : 0) + (c.down ? 8 : 0) + (c.copy ? 16 : 0) + (c.token ? 32 : 0) + (c.hidden ? 64 : 0)}|${bag(c.counters)}|${c.down ? c.iid : ''}`; // face-down cards are never piled up: everybody must be able to tell them apart
 // A question with a hundred of the same answer offers it once, with a number. `at` says which of the engine's own answers it stands for.
 const pack = q => { if (!(q?.options?.length > 8) || ['manipulate', 'option'].includes(q.kind)) return q; const m = new Map(); q.options.forEach((o, i) => { const k = JSON.stringify(o), g = m.get(k); g ? g.at.push(i) : m.set(k, { ...o, at: [i] }); }); return m.size === q.options.length ? q : { ...q, options: [...m.values()], all: q.options.length }; };
 // Creatures that look and do exactly the same, gathered however few there are. Commanders, and cards with something on them, stand alone.

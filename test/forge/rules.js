@@ -182,7 +182,7 @@ check('repeating a combo: mana, to the last drop, and a second time after that',
 });
 check('repeating a combo: creatures by the dozen at a table of four, and somebody whose line is down', () => four(async (P, a, b, c, d) => {
   await P.board([{ battlefield: ['Kiki-Jiki, Mirror Breaker', 'Zealous Conscripts'] }, {}, {}, {}]); const many = (s = a) => s.all('Zealous Conscripts').reduce((n, i) => n + (s.view.cards[i].n || 1), 0), once = async () => { await a.play('Kiki-Jiki, Mirror Breaker', { zone: 'battlefield', pick: ['Zealous Conscripts'] }); await P.clear({ pick: ['Kiki-Jiki, Mirror Breaker', 'Zealous Conscripts'] }); };
-  await once(); await once(); assert.equal(many(), 3); await again(P, a, 12); assert.equal(many(), 15); still(a); for (const s of [b, c, d]) assert.equal(many(s), 15, s.name);
+  await once(); await once(); assert.equal(many(), 3); await again(P, a, 12); assert.equal(many(), 15); still(a); const t0 = Date.now(); await P.until(() => [b, c, d].every(s => many(s) === 15), 2000, () => `the others still see ${[b, c, d].map(s => many(s))}`); if (process.env.LATE) console.log('the others saw it', Date.now() - t0, 'ms later');
   let gone = false, back = false; await again(P, a, 10, { meanwhile: async l => { if (l?.at > 2 && !gone) { gone = true; a.drop(500).then(() => { back = true; }); } } }); await P.until(() => back && a.ask?.kind === 'priority', 9000, () => 'Ana never got back'); assert.equal(many(), 25, 'it went on while they were away');
 }));
 check('repeating a combo: damage, until somebody is dead and it can’t go on', () => three(async (P, a, b, c) => {

@@ -26,7 +26,7 @@ export class RulesTable {
   open(p) {
     const s = { p, mirror: new Mirror(), lobby: null, hello: null, prompt: null, asks: new Map(), notes: [], choice: null, imported: null }; this.seats.set(p.id, s);
     s.link = this.engine.seat(p.id, m => {
-      if (m.t === 'state') { s.mirror.apply(m); if (m.full) s.fulls = (s.fulls || 0) + 1; } else if (m.t === 'hello') s.hello = m; else if (m.t === 'lobby') s.lobby = m.table; else if (m.t === 'prompt') s.prompt = m; else if (m.t === 'request' && /^AI can't play these cards/.test(m.message || m.title || '')) return void s.link.send('reply', { id: m.id, value: true }); else if (m.t === 'request') s.asks.set(m.id, m); else if (m.t === 'notice' || m.t === 'error') s.notes.push([m.title, m.message].filter(Boolean).join(': ')); else if (m.t === 'hostChoice') s.choice = m; else if (m.t === 'importResult') s.imported = m; else if (m.t === 'gameOver') s.over = m;
+      this.heard = Date.now(); if (m.t === 'state') { s.mirror.apply(m); if (m.full) s.fulls = (s.fulls || 0) + 1; } else if (m.t === 'hello') s.hello = m; else if (m.t === 'lobby') s.lobby = m.table; else if (m.t === 'prompt') s.prompt = m; else if (m.t === 'request' && /^AI can't play these cards/.test(m.message || m.title || '')) return void s.link.send('reply', { id: m.id, value: true }); else if (m.t === 'request') s.asks.set(m.id, m); else if (m.t === 'notice' || m.t === 'error') s.notes.push([m.title, m.message].filter(Boolean).join(': ')); else if (m.t === 'hostChoice') s.choice = m; else if (m.t === 'importResult') s.imported = m; else if (m.t === 'gameOver') s.over = m;
       this.onSeat?.(p.id, m, s);
     }); return s;
   }
@@ -57,13 +57,17 @@ export class RulesTable {
   // The same players and decks once more. The engine is already awake, so this takes a moment instead of seconds.
   async again() {
     const seats = [...this.seats.values()], hear = this.onSeat, keep = new Set(['p', 'mirror', 'lobby', 'hello', 'link', 'over']); this.onSeat = null;
+    // Giving up while the engine is busy can stop it for good, so it has to be waiting for somebody, and quiet.
+    if (seats.some(s => !s.over)) await this.until('coming to rest', () => Date.now() - this.heard > 120 && seats.some(s => s.asks.size || s.prompt && !/^Waiting for/.test(s.prompt.message)), 2500).catch(e => { if (this.engine.dead) throw e; });
     for (const s of seats) if (!s.over) s.link.send('concede');
     // The engine only notices once whoever it's waiting for has answered, so whatever it still asks is answered somehow.
-    const answer = s => {
-      for (const q of s.asks.values()) { s.asks.delete(q.id); return s.link.send('reply', { id: q.id, value: q.default ?? null }); } const p = s.prompt, now = Date.now(), key = k => k?.ref ?? k, left = l => (l || []).map(key).find(k => !(p.highlighted || []).map(key).includes(k)); if (!p || /^Waiting for/.test(p.message) || s.said === p && now - s.saidAt < 250) return; s.said = p; s.saidAt = now;
+    let said = 0; const answer = s => {
+      for (const q of s.asks.values()) { s.asks.delete(q.id); return s.link.send('reply', { id: q.id, value: q.default ?? null }); } const p = s.prompt, now = Date.now(), key = k => k?.ref ?? k, left = l => (l || []).map(key).find(k => !(p.highlighted || []).map(key).includes(k)); if (!p || /^Waiting for/.test(p.message) || s.said === p && now - s.saidAt < 250) return; s.said = p; s.saidAt = said = now;
       const c = left(p.selectable), w = left(p.selectablePlayers); if (p.paying && p.cancel?.enabled) s.link.send('cancel'); else if (p.ok?.enabled) s.link.send('ok'); else if (p.cancel?.enabled) s.link.send('cancel'); else if (c != null) s.link.send('selectCard', { key: c, menu: false, x: 0, y: 0 }); else if (w != null) s.link.send('selectPlayer', { key: w });
     };
     await this.until('ending the last game', () => { if (seats.every(s => s.over)) return true; seats.forEach(answer); }, 5000);
+    // Every message gets a thread of its own over there: an answer that's still on its way must not end up as the answer to the next opening hand.
+    if (said) await nap(Math.max(0, said + 180 - Date.now()));
     for (const s of seats) { for (const k of Object.keys(s)) if (!keep.has(k)) delete s[k]; Object.assign(s, { over: null, prompt: null, asks: new Map(), notes: [], choice: null, imported: null, fulls: 0 }); } this.onSeat = hear;
     for (const s of seats) s.link.send('nextGame', { decision: 'NEW' }); await this.until('dealing again', () => seats.every(s => s.fulls && s.prompt && s.mirror.ready && s.mirror.game.Players), 8000); return this;
   }

@@ -1,5 +1,5 @@
 // The swap table: one card comes out, one goes in, side by side. The best pick is already there with its reasons, others are a tap away, and one button swaps them.
-import { h, $, icon, btn, sheet, cost, rich } from './ui.js';
+import { h, $, icon, btn, sheet, cost, rich, leaf } from './ui.js';
 import { cardImg } from './art.js';
 import { Grow } from './grow.js';
 import * as audio from './audio.js';
@@ -8,9 +8,16 @@ import { worth } from './worth.js';
 import { still as lessMotion } from './comfort.js';
 const calm = () => lessMotion();
 // The regular card panel: both sides, the rules text, its numbers, what each keyword means, and what it sells for (not in the middle of a game).
-export const readCard = (def, game) => sheet(def.name, h('div.one', h('div', def.faces.map((f, i) => cardImg(def, i, { eager: true, big: true }))), h('div', def.faces.map(f => [def.faces.length > 1 && h('p.rdn', h('b', f.name)), h('p', cost(f.cost), ' ', f.type, f.p != null && h('b.rdpt', `${f.p}/${f.t}`), f.loy != null && h('b.rdpt', `Loyalty ${f.loy}`)), h('p.otext', rich(f.text))]), wordList(def.faces.map(f => f.text).join('\n')), !game && worth(def))), { cls: 'readc' });
+const page = (def, game) => h('div.one', h('div', def.faces.map((f, i) => cardImg(def, i, { eager: true, big: true }))), h('div', def.faces.map(f => [def.faces.length > 1 && h('p.rdn', h('b', f.name)), h('p', cost(f.cost), ' ', f.type, f.p != null && h('b.rdpt', `${f.p}/${f.t}`), f.loy != null && h('b.rdpt', `Loyalty ${f.loy}`)), h('p.otext', rich(f.text))]), wordList(def.faces.map(f => f.text).join('\n')), !game && worth(def)));
+// Reading a card. With a list of cards you can go on to the next one without closing it.
+export function readCard(def, game, list, at = 0) {
+  const l = list?.length > 1 ? list : null, one = h('div.leafed', page(def, game)), s = sheet(def.name, one, { cls: 'readc' }); if (!l) return s;
+  s.body.append(leaf(at, l.length, s.body, i => { const d = l[i]; one.replaceChildren(page(d, game)); s.el.querySelector('h2').textContent = d.name; s.el.setAttribute('aria-label', d.name); s.body.scrollTop = 0; })); return s;
+}
 // A card in a grid that opens that panel.
-export const openCard = (def, img, ...more) => h('div.gc', h('button.gcr', { type: 'button', 'aria-label': `Read ${def.name}`, onclick: () => readCard(def) }, img), ...more);
+export function openCard(def, img, ...more) {
+  const b = h('button.gcr', { type: 'button', 'aria-label': `Read ${def.name}`, onclick: () => { const l = [...(b.closest('.cgrid')?.querySelectorAll('.gcr') || [])].filter(x => x.offsetWidth); readCard(def, false, l.map(x => x.reads), l.indexOf(b)); } }, img); b.reads = def; return h('div.gc', b, ...more);
+}
 // title; side: which card you're choosing, 'out' or 'in'; other: the one that's settled (none when a deck only has to lose a card); names: what to call the two sides;
 // ok: the button; run(pick): does it; head: the words over the best picks; below: what follows them; power(pick): what it does to the grade; note, extra: under the button.
 export function swapTable({ title, side, other, names = ['Comes out', 'Goes in'], ok = ['Swap them', 'shuffle'], run, head, below, power, note, extra = [], onclose }) {

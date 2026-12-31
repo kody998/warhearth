@@ -568,7 +568,7 @@ body:not(.v-home):not(.v-game):not(.v-meet) .mpill{top:auto;bottom:calc(14px + v
 /* the lesson's guide: its picture is a button that makes it small, and sideways phones get a slimmer one */
 .coach button.cw{padding:0;border:0;cursor:pointer;position:relative;z-index:2}.coach button.cw:disabled{cursor:default}.coach button.cw img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}.coach button.cw:focus-visible{outline:3px solid #ffd36f;outline-offset:3px}.coach.tuck{width:auto;padding:8px 10px}.coach.tuck .ct,.coach.tuck .cf{display:none}.coach.tuck button.cw{margin:0}
 @media(max-height:480px) and (orientation:landscape){.coach:not(.wide){width:min(286px,36vw)}.coach:not(.wide) p{font-size:14.5px;line-height:1.22}.coach.tuck:not(.wide){width:auto}.coach .cw{width:36px;height:36px}}
-@media(max-height:480px) and (orientation:landscape){.coach.waits:not(.wide) small{display:block;padding-right:68px;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+@media(max-height:480px) and (orientation:landscape){.coach.waits:not(.wide) small{display:block;padding-right:80px;line-height:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* a card's panel on an upright phone: the name and buttons beside the picture, and the words under both, as wide as the screen */
 .cardpanel.flat{display:block;overflow:visible}.cardpanel.flat .acts{max-height:inherit;height:100%;box-sizing:border-box;padding-right:2px}.ruled .cardpanel.flat .acts{max-height:calc(min(56dvh,430px) - 32px)}.flat .pic{float:left;width:104px;margin:0 13px 9px 0}.flat .grp:has(>.ctext),.flat .words{clear:both}.flat .words{padding-top:2px}
 /* telling us something went wrong, and card names in the log that open the card */
@@ -945,3 +945,31 @@ html:not([data-text=""]) :is(.ctext,.words p,.words summary,.stackbox .st p,.ask
 @media(max-height:480px){.mdone{grid-template-columns:118px minmax(0,1fr);gap:14px}.mdpic .btn{padding-inline:6px;font-size:13.5px}.mdct{grid-template-columns:minmax(0,1fr) auto;align-items:center}.mdct>span{display:none}.mdopt h3{font-size:18px}.mdopt{gap:7px}}
 @media(max-width:374px){.mdrow{grid-template-columns:32px minmax(0,1fr) auto;gap:7px;padding:5px 6px}.mdrow .mdface{width:32px;height:32px}.mdrow>b{font-size:15.5px}.mdrow .mdial{gap:2px}.mdrow .mdial .ibtn{width:44px;height:44px}.mdrow .mdial input{width:54px;font-size:19px}.mendask .btn{padding-inline:8px;font-size:15px}.mdpic{grid-template-columns:72px minmax(0,1fr)}.mdk{gap:5px}.mdk button{padding-inline:10px;font-size:14.5px}}
 @media(min-width:601px){.mdgo{grid-template-columns:minmax(0,1fr) auto;align-items:center}.mdgo .mdsay{text-align:left}}
+/* From one open card to the next (ui.js, leaf). */
+.leaf{display:flex;align-items:center;justify-content:center;gap:14px;font:600 16px/1 Figtree,sans-serif;color:#f1dfb8;font-variant-numeric:tabular-nums}.leaf>span{min-width:64px;text-align:center}.leaf .ibtn{width:48px;height:48px;background:#1b110bf2}.leaf .nx .ic{transform:scaleX(-1)}
+.readc>.body{touch-action:pan-y}.readc .leaf{position:sticky;bottom:calc(-1*var(--bp,18px));z-index:3;margin:14px -22px 0;padding:8px 22px calc(8px + var(--sb));background:linear-gradient(#170d10f7,#120a0d);box-shadow:0 -1px 0 #8c623566,0 30px 0 #120a0d}
+.zbox{display:grid;justify-items:center;gap:14px;touch-action:pan-y}.zbox .leaf{padding:4px 12px;border-radius:30px;background:#140c08e6;box-shadow:inset 0 0 0 1px #d9b06a55}
+@media(max-height:480px){.zoom .zbox{position:relative}.zoom .zbox .cimg{height:min(92dvh,640px)}.zbox .leaf{position:absolute;left:calc(100% + 18px);top:50%;transform:translateY(-50%);flex-direction:column;border-radius:20px;padding:12px 6px}.readc .leaf{padding-block:4px calc(4px + var(--sb))}.readc .leaf .ibtn{width:44px;height:40px}}
+/* The lesson on a phone held sideways: the fight moves over, so the guide's note stands beside it. */
+@media(max-height:480px) and (orientation:landscape){.lesson .midcol .askbox.clash.on{position:relative;left:-44px}}
+.lesson .clash .cth.mini{width:76px;flex-basis:76px}.lesson .clash .cth.mini .at{white-space:nowrap;font-size:11.5px}@media(max-height:480px){.clash .slot:has(.mini)+.vd{padding-top:9px}}
+@media(max-width:374px){.coach.waits:not(.wide) small{display:block;padding-right:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+/* Somebody lost their connection: the two buttons share the width by what they say, and sideways they stand on top of each other so the words keep their room. */
+@media(max-width:600px){.mendask.gone .row .btn{flex:1 1 auto;padding-inline:12px}.mendask.gone .row .btn svg{display:none}}
+@media(min-width:601px){.mendask.gone{width:min(640px,calc(100vw - 24px))}}
+@media(max-height:480px){.mendask.gone{width:auto}.mendask.gone .row{flex-direction:column;align-items:stretch;gap:6px}.mendask.gone .row .btn{min-height:44px}}
+.game .panel .downs{margin:2px 0 6px;font-size:15.5px;line-height:1.35;color:#e3c892}
+.qf>.row{justify-content:center}.qf .xpic{margin:0 auto;max-width:132px}.qf .xsay{margin:0;text-align:center;font-size:16px;line-height:1.4;color:#f0dcb0}
+@media(max-height:480px){.qf:has(.xpic){grid-template-columns:96px minmax(0,1fr);column-gap:18px;align-items:center}.qf .xpic{grid-row:1/span 6;max-width:96px}.qf .xsay{text-align:left}}
+/* one card, more than one way to use it: what each is called, what it costs, and what's missing */
+.btn.opt.use{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;justify-items:start;padding:11px 14px}
+.btn.opt.use b{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;width:100%;font-size:17px;line-height:1.2}
+.btn.opt.use .uc{margin-left:auto;font-size:16px}
+.btn.opt.use small{font:500 14px/1.35 Figtree,sans-serif;color:#dccfb8;white-space:normal;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.btn.opt.use em{font:600 14px/1.3 Figtree,sans-serif;font-style:normal;color:#ffb08a}
+.btn.opt.use.no b{opacity:.62}
+/* a card asks whether to use it: what it says stays in sight, on a phone held sideways too */
+.askbox.tells .aq>span{display:block;max-height:26vh;overflow:auto;overscroll-behavior:contain;text-wrap:pretty}
+@media(max-height:480px) and (orientation:landscape){.askbox.tells .aq>span{max-height:58px;font-size:14px;line-height:1.3}}
+/* on a computer screen that isn't very wide the stack goes under the phase bar, so whose turn it is stays readable */
+@media(min-width:1000px) and (max-width:1500px) and (min-height:481px){.game .stackbox{top:calc(110px + var(--st));max-height:calc(100% - 300px)}}
