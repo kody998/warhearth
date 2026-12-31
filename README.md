@@ -1,4 +1,4 @@
-# Shadow Wizard Money Gang
+# Mana Mob
 
 A 3D Commander table for up to six people, in the browser on any phone or Mac. Bring decks from the web, scan your own cards, pick a playmat, and play.
 
@@ -81,7 +81,7 @@ The grading is in `shared/power.js`. `python3 server/data/combos.py` rebuilds th
 
 ## At the table
 
-Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engine runs every game: turns and steps, priority and the stack, combat, triggers, replacement effects, commander tax, the 21 commander damage rule, color identity and the free first mulligan. A deck that isn't legal is turned away with the reason.
+Mana Mob plays by the full Commander rules. The Forge rules engine runs every game: turns and steps, priority and the stack, combat, triggers, replacement effects, commander tax, the 21 commander damage rule, color identity and the free first mulligan. A deck that isn't legal is turned away with the reason.
 
 - Cards you can play right now glow green. Tap one to read it, then press **Play** or **Cast**, or flick it up onto the table. On a Mac you can also drag it or double-click it.
 - Press and hold your hand, then slide across: each card under your finger opens big enough to read.
@@ -96,8 +96,8 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - Everyone throws a twenty-sided die for the first turn, and the highest starts. Drag yours to shake it, flick to throw, or press **Roll it for me**. Cards that roll a d20 bring the tray back, and **Throw your d20** in the menu rolls one any time.
 - Change any deck, official ones too: add a card and the game shows which card to take out, or tap the arrows on a card and it shows what to put in. The best pick is already chosen, with the reasons, and one button swaps them. An official deck stays as it is; the change is saved as your own copy. Undo, “what you’ve changed”, and basic lands to fill up are built in.
 - **Voice chat** at any online table: tap the microphone to join, tap again to mute, hold it for each person’s volume. It works with a phone’s own mic and speaker or with a headset, over the same connection as the game, so there’s nothing to install or set up. Whoever is talking glows, and the music steps back. Only people at the table can hear, and nothing is recorded (`server/voice.js`, `public/js/voice.js`).
-- A main menu you can play with while you wait: flip, stack and throw the gold coins, roll the dice, blow out the candles, ask the crystal ball, draw a card, tap the gang.
-- Two looks for that menu, in **Settings, Display**: the wizards' strongbox, or one great Magic card without them. The card's picture is your commander, its frame has your deck's colours, and turning it over picks another deck (`public/js/greatcard.js`, frames from `blender/cardmenu.py`). Adding `?menu=card` or `?menu=box` to the address switches too.
+- A main menu you can play with while you wait: flip, stack and throw the gold coins, roll the dice, blow out the candles, ask the crystal ball, draw a card, tap the seal. The seal shows your commander, with the stones of your deck’s colours lit.
+- **Your Setup**, on the menu and beside Decks, Cards and Gallery: your playmat, sleeves, dice and photo in one place, next to a picture of your side of the table that changes as you pick.
 - Forty dice to choose from, from Obsidian and Old Bone to Cathedral Glass and Void Rift, each with a tray to try it in: **Die** before the game, or **Settings**.
 - Make your own dice. Pick one of fourteen materials and your own colors, a finish, one of five number styles, glowing or metal numbers and a trim, or start from any die in the list.
 - Put pictures on a die: one across the whole die, the same one on every side, or a different one on each side you choose. Use your own pictures or any card's art. The whole table sees your die, and anyone can hide another player's pictures.
@@ -122,7 +122,7 @@ Shadow Wizard Money Gang plays by the full Commander rules. The Forge rules engi
 - The table says what happens as it happens: who proliferates, which creature got counters, tokens, poison, extra turns, countered spells and more. An announcer calls out the main ones. Both can be turned off in the menu.
 - **What happened so far** in the menu lists everything by turn, with the cards. After a busy round, **What did I miss?** offers the same thing.
 - A card you've opened lists its Magic words. Tap one to see what it means.
-- Before the game, pick a playmat: three of the gang, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them. **Each deck can have its own playmat, card back and dice**: choose **Just this deck** when you pick one, or open the deck and use **More**.
+- Before the game, pick a playmat: four of our own, 24 paintings, the art of any Magic card, or your own picture. Cards wear the original Magic back until you choose to sleeve them. **Each deck can have its own playmat, card back and dice**: choose **Just this deck** when you pick one, or open the deck and use **More**.
 - **Your own pictures** work for playmats, card sleeves and your player photo. Tap your name on the first screen, or **Your look** in the game menu, then crop the picture by dragging and zooming. Everyone at the table sees them. Tap a player to hide theirs on your screen.
 - **Gallery.** Share a playmat or card back you made, and use the ones other players shared, sorted by newest or most used. New pictures wait until the person who runs the game approves them. Anyone can report one, and three reports hide it until it has been looked at. You can take yours back at any time.
 - **New sleeves go on in front of you.** Change your card back and the deck is sleeved on your own playmat, card by card, then held up. A tap skips it. Going back to the original peels them off again.
@@ -153,7 +153,7 @@ Each enforced game is a separate Forge process that the server starts and talks 
 
 Unofficial fan-made software, not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards. Dragon Shield is a trademark of Arcane Tinmen, who have nothing to do with this game: the sleeves are drawn here to match their colors (`shared/shades.js`), and none of their pictures are used. Card data and pictures come from Scryfall, official deck lists from MTGJSON, combos from Commander Spellbook (MIT licence), and public deck search from Archidekt. The table and its props were made for this project in Blender, along with a few stand-in cards used only when there is no internet connection.
 
-The emblem, the wizards, the three gang playmats and the gang sleeve were drawn for this game. The other playmats are museum paintings, cropped to shape, in the public domain or open access: The Cleveland Museum of Art, the National Gallery of Art in Washington, and The Met. The Wild Hunt of Odin by Peter Nicolai Arbo was photographed by Nasjonalmuseet and is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credits in the game list every painting and painter.
+The emblem, the lettering of the name, the wizards, four of the playmats and the printed sleeve were made for this game. The other playmats are museum paintings, cropped to shape, in the public domain or open access: The Cleveland Museum of Art, the National Gallery of Art in Washington, and The Met. The Wild Hunt of Odin by Peter Nicolai Arbo was photographed by Nasjonalmuseet and is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credits in the game list every painting and painter.
 
 The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). Sound effects are mixed from CC0 recordings, including Kenney's casino and RPG sets. The dice and coins on the menu are real ones, cut knock by knock from CC0 recordings by wardoctor17, aunrea, SeanMPorio, vartian, nicoproson, Breviceps, florianreichelt, BeeProductive, janbezouska, seanhealey, The_Frisbee_of_Peace, Vrymaa, Gerent and kermite607 on Freesound, and Vehicle, syncopika and StarNinjas on OpenGameArt.
 

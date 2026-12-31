@@ -96,7 +96,7 @@ function ownLook(d) {
 }
 // Where a new die starts when you make your own from one of ours.
 export const startFrom = id => { const L = LOOKS[id]; return { p: id, a: '#4a1f7a', b: '#c9a0ff', n: L.ink, t: L.rim || '#e8c766', f: 'gloss', s: 'old', o: (L.glow ? GLOW : 0) | (L.rim ? TRIM : 0) | (L.inkMetal ? GILT : 0), m: 'n', k: 0, url: '' }; };
-let mark, fonts; const ready = () => (fonts ||= Promise.all([...['900 60px Grimoire', '850 60px Figtree', '900 60px "Grenze Gotisch"', '700 60px Gelasio'].map(f => document.fonts?.load(f, '1234567890XVI').catch(() => {})), new Promise(ok => { const i = new Image(); i.onload = () => { mark = i; ok(); }; i.onerror = ok; i.src = 'assets/gang/orb.webp'; })]));
+let mark, fonts; const ready = () => (fonts ||= Promise.all([...['900 60px Grimoire', '850 60px Figtree', '900 60px "Grenze Gotisch"', '700 60px Gelasio'].map(f => document.fonts?.load(f, '1234567890XVI').catch(() => {})), new Promise(ok => { const i = new Image(); i.onload = () => { mark = i; ok(); }; i.onerror = ok; i.src = 'assets/gang/mark-s.webp'; })]));
 const css = c => `rgb(${c.map(x => Math.round(Math.min(1, Math.max(0, x)) * 255)).join()})`;
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
 // Every die is painted on the same few canvases, and only the finished colors are kept. A phone gives a page so much canvas and no more: past that, new ones stay blank, and dice came out in the wrong colors.

@@ -38,7 +38,7 @@ export function accountSheet(app, at) {
   };
   // The one way back in after a forgotten password, because there's no email address to send anything to.
   const code = c => {
-    const text = `Shadow Wizard Money Gang\nNickname: ${L.me?.name || P.name}\nRecovery code: ${dashed(c)}\n\nIf you forget your password, choose “Forgot your password?” where you sign in and type this code. It works once.\n${location.origin}\n`;
+    const text = `Mana Mob\nNickname: ${L.me?.name || P.name}\nRecovery code: ${dashed(c)}\n\nIf you forget your password, choose “Forgot your password?” where you sign in and type this code. It works once.\n${location.origin}\n`;
     put('code', 'Your recovery code', h('p', 'If you ever forget your password, this code is the only way back in. Keep it somewhere safe, like your notes or a photo.'), h('p.code.accode', dashed(c)), h('div.row.mid.wrap', btn('Copy', 'copy', () => navigator.clipboard?.writeText(dashed(c)).then(() => toast('Copied.'), () => toast('Select the code and copy it.')) ?? toast('Select the code and copy it.')), navigator.share && matchMedia('(pointer:coarse)').matches ? btn('Save it', 'up', () => navigator.share({ text }).catch(() => {})) : btn('Save as a file', 'down', () => { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: 'recovery-code.txt' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); })), h('p.dim.fine', 'Nobody can look it up for you later. You can get a new one in your account whenever you’re signed in.'), btn('I’ve saved it', 'check', manage, 'go big'));
   };
   const enter = () => {

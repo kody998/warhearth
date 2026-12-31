@@ -10,7 +10,7 @@ def aged(name, hi, lo, rough=.26, metallic=1, scale=9, ao=.35, dark='#1a0d06'):
 def enamel(name, c, e, k=.12): return plain(name, c, .12, .0, k, e)
 def setup():
     global s, AU, AG, FE, LE, VI, RU, EM, SA, DK, s
-    s = reset(); _c.clear(); AU = aged('AU', '#f6b94a', '#d6922e', .22, 1, 2.2); AG = aged('AG', '#ffdf96', '#f0bb58', .14, 1, 2.2); FE = aged('FE', '#6a6270', '#2b2530', .42, 1, 14); DK = aged('DK', '#2b2130', '#140e18', .5, .6, 10); VI = enamel('VI', '#2c0a6e', '#6a20ff', .05); RU = enamel('RU', '#7a0312', '#ff1530', .05); EM = enamel('EM', '#0d6a3a', '#2ee07a'); SA = enamel('SA', '#123f9c', '#3f86ff'); LE = stoneb('LE', '#1c1024', '#38214a', 8)
+    s = reset(); _c.clear(); AU = aged('AU', '#a9824a', '#5c4122', .34, 1, 2.8, .3, '#0e0704'); AG = aged('AG', '#d8b577', '#8f6a34', .24, 1, 3, .22, '#1a0d06'); FE = aged('FE', '#6a6270', '#2b2530', .42, 1, 14); DK = aged('DK', '#2b2130', '#140e18', .5, .6, 10); VI = enamel('VI', '#1b2533', '#46627f', .04); RU = enamel('RU', '#7a0312', '#ff1530', .05); EM = enamel('EM', '#0d6a3a', '#2ee07a'); SA = enamel('SA', '#123f9c', '#3f86ff'); LE = stoneb('LE', '#1c1024', '#38214a', 8)
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; N, L = w.node_tree.nodes, w.node_tree.links; b = N['Background']; g = N.new('ShaderNodeTexCoord'); n = N.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.7; n.inputs['Detail'].default_value = 1; r = ramp(N, (.36, '#241a30'), (.5, '#8a7a86'), (.62, '#fff1d6')); L.new(g.outputs['Generated'], n.inputs['Vector']); L.new(n.outputs['Fac'], r.inputs[0]); L.new(r.outputs[0], b.inputs[0]); b.inputs[1].default_value = .5
     for loc, c, e, sz in (((-5, 7, 8), '#fff0d2', 900, 4), ((7, -3, 6), '#ffb46a', 330, 3), ((-6, -7, 5), '#8f78ff', 300, 4)): l = bpy.data.lights.new('k', 'AREA'); l.energy = e; l.color = rgb(c)[:3]; l.size = sz; o = bpy.data.objects.new('k', l); o.location = loc; o.rotation_euler = (-Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
 def shape(loops, depth, m, bv=.04, z=0, res=3):
@@ -134,8 +134,7 @@ def gates():     # the vault doors. Lock in the middle; cut down the centre afte
                 bead(sx*3.05, y+d*.12, .1, AU, .36); bead(sx*4.1, y+d*.15, .1, AU, .36)
         for d in (-1, 1): scroll(sx*3.1, d*1.35, .62, math.pi*(0 if sx > 0 else 1)+sx*d*1.2, 1.7, -sx*d, AU, .1, .28); scroll(sx*3.9, d*.55, .3, math.pi*(0 if sx > 0 else 1)+sx*d*1.2, 1.4, -sx*d, AG, .06, .28); leaf(sx*2.35, d*.5, 1.3, .36, (0 if sx > 0 else math.pi)+sx*d*.5, AG, .22, sx*d*.7)
     # the lock
-    shape([circ(2.35, 120), circ(1.9, 120)], .4, AU, .12, .3); rail(circ(2.12, 120), .1, AG, .56); shape([circ(1.92, 96)], .2, DK, .02, .24); rail(circ(1.8, 96), .04, AU, .38)
-    for i in range(12): a = (i+.5)*T/12; cab(2.12*math.cos(a), 2.12*math.sin(a), .13, RU if i % 2 else VI, .66)
-    for i in range(6): a = (i+.5)*T/6; leaf(2.3*math.cos(a), 2.3*math.sin(a), .62, .42, a, AG, .3)
-    em = picture('em', GANG+'crest.webp', .35, .16); im = em.node_tree.nodes; o = prim('plane', em, size=1, location=(0, .02, .5)); o.scale = (3.1, 3.1, 1); shoot('gates', 1000, 1200)
+    shape([circ(2.9, 120)], .3, FE, .1, .2); rail(circ(2.8, 120), .07, AU, .5)
+    for i in range(6): a = (i+.5)*T/6; leaf(2.85*math.cos(a), 2.85*math.sin(a), .62, .42, a, AG, .3)
+    em = picture('em', GANG+'mark.webp', .32, .1); o = prim('plane', em, size=1, location=(0, .02, .56)); o.scale = (5.7, 5.7, 1); shoot('gates', 1000, 1200)       # the mark, made by menuparts.py
 for p in PARTS: setup(); {'ring': ringp}.get(p, globals().get(p))()

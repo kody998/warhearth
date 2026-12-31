@@ -2,7 +2,7 @@
 // The number itself always comes from whoever runs the game, so a throw can't be aimed. Every screen works out the same tumble from
 // the same throw, looks which face comes up, and turns the die beforehand so that this face carries the number.
 export const DICE = [
-  ['shadow', 'Shadow Wizard', 'The gang’s own. Our mark is on the 20.'], ['vault', 'Vault Gold', 'Solid gold, a little scratched.'], ['money', 'Gang Money', 'Pressed from fresh banknotes.'],
+  ['shadow', 'Shadow Wizard', 'Violet glass, with the mob’s mark on the 20.'], ['vault', 'Vault Gold', 'Solid gold, a little scratched.'], ['money', 'Mob Money', 'Pressed from fresh banknotes.'],
   ['blood', 'Dragon’s Blood', 'Deep red, and still warm.'], ['obsidian', 'Obsidian', 'Black glass with gold numbers.'], ['bone', 'Old Bone', 'Best not to ask whose.'], ['frost', 'Frostheart', 'Ice that never melts.'],
   ['ember', 'Emberforged', 'Cracked black rock, burning inside.'], ['star', 'Starfall', 'A piece of the night sky.'], ['amethyst', 'Amethyst', 'Cut from a single purple crystal.'], ['elder', 'Elderwood', 'Carved from an old tree, with moss in the cuts.'],
   ['jade', 'Jade Idol', 'Smooth green jade and gold.'], ['rot', 'Grave Rot', 'It glows. Wash your hands.'], ['pearl', 'Moon Pearl', 'Changes color as it turns.'], ['storm', 'Stormcaller', 'Lightning in deep blue glass.'],

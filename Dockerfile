@@ -1,4 +1,4 @@
-# Shadow Wizard Money Gang with its rules engine. The engine needs Java, so the image carries a Java runtime next to Node.
+# Mana Mob with its rules engine. The engine needs Java, so the image carries a Java runtime next to Node.
 FROM eclipse-temurin:21-jre AS java
 
 FROM node:22-slim

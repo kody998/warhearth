@@ -325,7 +325,7 @@ export class Game {
   }
   // Step by step: the table waits for you. When you've fallen behind, you can jump to the present.
   onward() { return [btn(small() ? 'Skip' : 'Skip ahead', null, () => this.net.skip(), ''), btn('Next', 'play', () => { audio.sfx('click'); this.net.next(); }, 'go')]; }
-  turnBanner(e) { const me = e.pid === this.view.me; show.turn(this, e); if (me && this.board.focus && !this.mode) this.board.home(); document.title = me && document.hidden ? 'Your turn! · Shadow Wizard Money Gang' : 'Shadow Wizard Money Gang'; }
+  turnBanner(e) { const me = e.pid === this.view.me; show.turn(this, e); if (me && this.board.focus && !this.mode) this.board.home(); document.title = me && document.hidden ? 'Your turn! · Mana Mob' : 'Mana Mob'; }
   commanderShow(d, p) { show.herald(this, d, p, cardImg(d, 0, { eager: true }), TINT[colorOf(d)]); }
   async danger(e) { if (e.pid === this.view.me && !this.my.out && !this.dg) { this.dg = true; if (await ask(`You ${e.why.replace(/^was/, 'were')}`, { text: 'Are you out of the game? Stay in if a card says you can’t lose.', ok: 'I’m out', cancel: 'Stay in', bad: true })) this.act({ a: 'concede' }); this.dg = false; } }
   over(pid) { show.finale(this, pid); }

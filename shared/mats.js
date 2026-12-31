@@ -1,6 +1,7 @@
-// The playmats that come with the game: three drawn for it, and museum paintings that are free to use. Shared by the page and the server's tests.
+// The playmats that come with the game: four drawn for it, and museum paintings that are free to use. Shared by the page and the server's tests.
 export const MATS = [
-  { id: 'gang', name: 'The Gang', by: 'drawn for this game' },
+  { id: 'gang', name: 'Mana Mob', by: 'drawn for this game' },
+  { id: 'wizards', name: 'The Wizards', by: 'drawn for this game' },
   { id: 'skullorb', name: 'The Orb', by: 'drawn for this game' },
   { id: 'payday', name: 'Payday', by: 'drawn for this game' },
   { id: 'wildhunt', name: 'The Wild Hunt of Odin', by: 'Peter Nicolai Arbo', year: '1872', home: 'Nasjonalmuseet, Oslo (CC BY)' },

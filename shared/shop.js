@@ -1,5 +1,5 @@
 // The way out of the game to a shop. Every buy link is made here, so an affiliate link set once is on all of them.
-const SITE = 'https://www.tcgplayer.com/', TAG = 'swmg';
+const SITE = 'https://www.tcgplayer.com/', TAG = 'manamob';
 // The tracking link TCGplayer's affiliate program (Impact) gives you, cut down to the part that says who you are. '' if it isn't one.
 export function affiliate(s) { const m = /^https:\/\/((?:partner\.tcgplayer\.com|[a-z0-9-]+\.pxf\.io)(?:\/c\/\d{1,12}\/\d{1,12}\/\d{1,12}|\/[A-Za-z0-9]{4,24}))\/?(?:\?\S*)?$/.exec(String(s || '').trim()); return m ? 'https://' + m[1] : ''; }
 export const via = (url, aff) => ((aff = affiliate(aff)) ? `${aff}?subId1=${TAG}&u=${encodeURIComponent(url)}` : url);

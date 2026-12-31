@@ -7,7 +7,7 @@ export function sameName(v) {
   const s = tidyName(v).normalize('NFKD').toLowerCase(), k = [...s].map(c => ALIKE[c] ?? c).join('').replace(/[^\p{L}\p{N}]/gu, ''); return k || s.replace(/\s/g, '');
 }
 // Names that would make somebody look like part of the game.
-const KEPT = new Set(['admin', 'administrator', 'moderator', 'mod', 'owner', 'support', 'staff', 'system', 'server', 'official', 'computer', 'someone', 'nobody', 'player', 'you', 'guest', 'shadowwizardmoneygang', 'wizardsofthecoast', 'null', 'undefined'].map(sameName));
+const KEPT = new Set(['admin', 'administrator', 'moderator', 'mod', 'owner', 'support', 'staff', 'system', 'server', 'official', 'computer', 'someone', 'nobody', 'player', 'you', 'guest', 'shadowwizardmoneygang', 'manamob', 'themanamob', 'wizardsofthecoast', 'null', 'undefined'].map(sameName));
 // Why a name can't be used, or null.
 export function nameTrouble(v) { const n = tidyName(v); return !n ? 'Type a name first.' : KEPT.has(sameName(n)) ? 'That name is kept for the game itself. Try another.' : null; }
 // The same name with a number after it, for whoever came second.

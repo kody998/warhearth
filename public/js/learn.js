@@ -24,7 +24,7 @@ class Coach {
   constructor(app, game, net) {
     Object.assign(this, { app, game, net, line: null, at: null, spot: -1 }); game.root.classList.add('lesson'); game.crier.el.setAttribute('aria-live', 'off'); 
     this.ring = h('div.spot', { 'aria-hidden': 'true' }); this.hint = h('p.hint', { role: 'alert' });
-    this.el = h('section.coach', { 'aria-label': 'The lesson', hidden: true }, h('img.cw', { src: 'assets/gang/purple.webp', alt: '', draggable: false }), h('div.ct', this.head = h('small'), this.text = h('p', { 'aria-live': 'polite' }), this.hint), this.foot = h('div.cf')); game.root.append(this.ring, this.el);
+    this.el = h('section.coach', { 'aria-label': 'The lesson', hidden: true }, h('img.cw', { src: 'assets/gang/mark-s.webp', alt: '', draggable: false }), h('div.ct', this.head = h('small'), this.text = h('p', { 'aria-live': 'polite' }), this.hint), this.foot = h('div.cf')); game.root.append(this.ring, this.el);
     net.on('coach', l => this.show(l)).on('point', at => { this.at = at; this.hint.textContent = ''; this.place(true); }).on('wrong', () => this.wrong()).on('graduate', () => this.graduate()); const tick = () => { if (!this.el.isConnected) return audio.hush(); this.frame(); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
   }
   show(l) {

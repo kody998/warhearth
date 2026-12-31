@@ -45,7 +45,7 @@ for i in range(40):
 # a star of twenty points round the middle: one for every side of the die
 curve([((3.7 if k % 2 else 4.3)*math.sin(k*T/40), (3.7 if k % 2 else 4.3)*math.cos(k*T/40), .012) for k in range(40)], .018, brass)
 # our mark, pressed into the leather
-m, N, L, p = nodes('crest'); t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(GANG+'orb.webp'); hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = .75; hs.inputs['Value'].default_value = .62; L.new(t.outputs[0], hs.inputs['Color']); L.new(hs.outputs[0], p.inputs['Base Color']); k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = .62; L.new(t.outputs[1], k.inputs[0]); L.new(k.outputs[0], p.inputs['Alpha']); p.inputs['Roughness'].default_value = .5
+m, N, L, p = nodes('crest'); t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(GANG+'mark.webp'); hs = N.new('ShaderNodeHueSaturation'); hs.inputs['Saturation'].default_value = .75; hs.inputs['Value'].default_value = .62; L.new(t.outputs[0], hs.inputs['Color']); L.new(hs.outputs[0], p.inputs['Base Color']); k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = .62; L.new(t.outputs[1], k.inputs[0]); L.new(k.outputs[0], p.inputs['Alpha']); p.inputs['Roughness'].default_value = .5
 o = prim('plane', m, size=1); o.scale = (3.6, 3.6, 1); o.location = (0, 0, .02)
 # stitches in the padded wall, studs and stones on the rim
 for i in range(132): a = i*T/132; q = prim('uv_sphere', brass, segments=8, ring_count=5, radius=.034) if i == 0 else inst(_s, (0, 0, 0)); _s = q if i == 0 else _s; q.scale = (.7, 1.9, .7); q.location = (5.5*math.cos(a), 5.5*math.sin(a), .33); q.rotation_euler = (0, 0, a)
