@@ -9,6 +9,7 @@ import { accountRow, signedIn } from './account.js';
 import { BOARDS, badgeUrl, rankOf, rate, nth, cleanKey, dashed } from '../shared/ranks.js';
 import { LEAGUES, leagueOf, seasonName } from '../shared/seasons.js';
 import { finder } from './match.js';
+import { prizeRow } from './prizes.js';
 import { explain } from './explain.js';
 import * as audio from './audio.js';
 import { tidy, isPhone, smsLink, fromContacts } from '../shared/phone.js';
@@ -118,7 +119,8 @@ export function callList(app) {
 // Friends who are around, on the “Play with Friends” sheet.
 export function hereList(app, close) { const l = L.friends.filter(f => f.on); return l.length ? h('div.calls', h('h3', 'Friends here now'), l.slice(0, 6).map(f => h('div.pal', h('span.frp', face(f), h('span', h('b', f.name), h('small', where(f)))), h('div.frd', f.table && !f.table.code ? '' : play(app, f, close))))) : ''; }
 // What the game did for your rank, on the ending screen.
-export function verdict(v) {
+export const verdict = v => { const a = verdict1(v), b = prizeRow(globalThis.warhearth, v.result?.players?.[v.me]); return b ? h('div.ovall2', a, b) : a; };
+function verdict1(v) {
   const r = v.result; let x = r?.players?.[v.me]; if (!r) return null; const WHY = { off: 'Ranking was turned off for this game.', short: 'Someone left too early, so this game doesn’t count.', guest: 'This game doesn’t count: someone here has no player yet.', same: 'This game doesn’t count: the same player had two seats.', match: 'You left for a match, so this game doesn’t count.' }; if (!x) return r.why && v.players[v.me] ? h('p.ovr0', WHY[r.why]) : null;
   const all = x, lgd = x.lg; if (lgd) x = lgd; const a = rankOf(x.was), b = rankOf(x.now), up = x.up > 0 || x.first, fill = bar(b, still() ? b.into : x.up > 0 ? 0 : x.up < 0 ? 1 : a.into), n = h('b.ovd', { class: x.d > 0 ? 'up' : x.d < 0 ? 'down' : '' }, sign(x.d)); setTimeout(() => { fill.firstChild.style.width = b.into * 100 + '%'; }, 1500);
   const card = h('div.ovr', { class: up ? 'promo' : '' }, h('img.rkbig', { src: badgeUrl(b.id), alt: '' }), h('div', h('small', lgd ? [crest(lgd.b), x.first ? `Your first rank in the ${leagueOf(lgd.b).name} league` : x.up > 0 ? `Moved up in the ${leagueOf(lgd.b).name} league` : `${leagueOf(lgd.b).name} league`] : x.first ? `Your first rank ${r.board === 'real' ? 'against real players' : 'against the computer'}` : x.up > 0 ? 'You’ve moved up' : r.board === 'real' ? 'Against real players' : 'Against the computer'), h('b', b.title), fill, h('span', togo(b))), n);

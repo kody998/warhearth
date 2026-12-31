@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CORNERS, FACES, NORMALS, NUMBERS, INNER, SIZE, GLOW, TRIM, BARE, GILT, dieOf, readDie, headOf, between, turn } from '../shared/dice.js';
 import { solid } from './pics.js';
 import { soften, wipe } from './light.js';
+import { ALIVE, enliven } from './livedice.js';
 const V = a => new THREE.Vector3(...a), hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255), mix = (a, b, k) => a + (b - a) * k, mix3 = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)], step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const COLS = 5, ROWS = 4, cell = f => [f % COLS, Math.floor(f / COLS)], FLAT = Math.sqrt(1 - INNER * INNER), RAD = .56; // a face's own circle, and how much of its square on the sheet it fills
 
@@ -78,6 +79,8 @@ const LOOKS = {
   turq: { ink: '#2a1408', cut: 1, inkRough: .6, base: (x, y, f) => { const n = fbm(x * 2.4, y * 2.4), v = step(.8, .93, vein(x * 1.7 + 1.2 * n + f, y * 1.7, 5)); return [mix3(G('tq', '#188a8a', '#3dbdb4', '#9be6d6')(n), [.24, .12, .05], v * .85), .3 + v * .3, 0, -v * .6]; } },
   foil: { ink: '#141022', line: 'rgba(255,255,255,.75)', clear: 1, iri: 1, base: (x, y, f) => { const n = fbm(x * 2, y * 2), s = step(.93, 1, val(x * 52, y * 52)), c = hue(x * .33 + y * .5 + n * .5 + f * .07, .62, .72); return [mix3(c, [1, 1, 1], s), .16, .35, 0]; } },
 };
+// The living ones are painted plainly: what's inside them moves, so it isn't paint.
+for (const [id, a] of Object.entries(ALIVE)) { const mid = hex(a.c[1]), up = hex(a.c[2]); LOOKS['live-' + id] = { inkRough: .35, ...a, live: id, base: (x, y) => { const n = fbm(x * 4, y * 4); return [mix3(mid, up, n * .5), a.ro + n * .1, 0, .3 + n * .4, NONE]; } }; }
 // ---- materials you color yourself: how much of the second color, height, glow, white
 const PAT = {
   smooth: () => [0], marble: (x, y) => { const q = fbm(x * 2, y * 2, 3), v = step(.76, .98, vein(x * 1.2 + q * 1.6, y * 1.2 + q, 5)); return [Math.min(1, v + step(.62, .85, q) * .25)]; }, swirl: (x, y) => { const q = fbm(x * 1.3, y * 1.3, 3), r = fbm(x * 1.3 + 3 * q, y * 1.3 + 5, 3); return [step(.12, .88, .5 + .5 * Math.sin((r * 2.2 + q) * 8))]; },
@@ -136,7 +139,7 @@ const kept = new Map(), sheets = new Map();
 const sheetOf = url => { if (!sheets.has(url)) { sheets.set(url, new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { sheets.delete(url); ok(null); }; i.src = url; setTimeout(() => ok(null), 9000); })); while (sheets.size > 8) sheets.delete(sheets.keys().next().value); } return sheets.get(url); };
 function skin(L, q, art) {
   const S = { high: 208, medium: 160, low: 112 }[q] || 160; let T; try { T = paint(L, S, art); } catch { clear(); T = paint(L, 112, art); } // out of room: start afresh, and smaller
-  const rich = q !== 'low' && (L.clear || L.iri), m = new (rich ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ map: T.map, roughnessMap: T.mat, metalnessMap: T.mat, bumpMap: T.mat, bumpScale: 2.2, roughness: 1, metalness: 1, envMapIntensity: 1.35 }); m.onBeforeCompile = safe; if (T.glow) { m.emissiveMap = T.glow; m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = 1.25; } if (rich) { m.clearcoat = L.clear || 0; m.clearcoatRoughness = .08; if (L.iri) { m.iridescence = 1; m.iridescenceIOR = 1.7; m.iridescenceThicknessRange = [180, 620]; } } m.userData.T = T; m.userData.on = new Set(); return m;
+  const rich = q !== 'low' && (L.clear || L.iri), m = new (rich ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)({ map: T.map, roughnessMap: T.mat, metalnessMap: T.mat, bumpMap: T.mat, bumpScale: 2.2, roughness: 1, metalness: 1, envMapIntensity: 1.35 }); m.onBeforeCompile = safe; if (T.glow) { m.emissiveMap = T.glow; m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = 1.25; } if (rich) { m.clearcoat = L.clear || 0; m.clearcoatRoughness = .08; if (L.iri) { m.iridescence = 1; m.iridescenceIOR = 1.7; m.iridescenceThicknessRange = [180, 620]; } } m.userData.T = T; m.userData.on = new Set(); return L.live ? enliven(m, L.live) : m;
 }
 // The scenes a kept die can be seen in right now, and how many dice are kept for when they're wanted again.
 const seen = m => { const o = new Set(); for (const x of m.userData.on) { let p = x; while (p.parent) p = p.parent; if (p.isScene) o.add(p); } return o; }, KEEP = 8, tidy = () => { for (const [k, m] of kept) { if (kept.size <= KEEP) return; if (!seen(m).size && m !== [...kept.values()].at(-1)) { strip(m); kept.delete(k); } } };
@@ -145,7 +148,7 @@ export const strip = m => { const T = m.userData.T; T.map.dispose(); T.mat.dispo
 export async function makeDie(id, q = 'high') {
   id = dieOf(solid(id)).id; await ready(); const own = readDie(id), art = own?.url ? await sheetOf(own.url) : null, key = q + id; let m = kept.get(key);
   if (!m) m = skin(own ? ownLook(own) : LOOKS[id], q, art); if (!own?.url || art) { kept.delete(key); kept.set(key, m); tidy(); }
-  const o = new THREE.Mesh(dieGeo(), m); for (const x of m.userData.on) if (!x.parent) m.userData.on.delete(x); m.userData.on.add(o); o.scale.setScalar(SIZE); o.renderOrder = 7; o.userData.die = id; return o;
+  const o = new THREE.Mesh(dieGeo(), m); for (const x of m.userData.on) if (!x.parent) m.userData.on.delete(x); m.userData.on.add(o); o.scale.setScalar(SIZE); o.renderOrder = 7; o.userData.die = id; if (m.userData.tick) o.onBeforeRender = m.userData.tick; return o;
 }
 // A flat patch of what a die is made of.
 export function swatch(d, S = 52) { const L = ownLook(d), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), i = g.createImageData(S, S); for (let y = 0, k = 0; y < S; y++) for (let x = 0; x < S; x++, k += 4) { const X = 1 + x / S, Y = 2 + y / S, u = (X - 1.5) / RAD, v = -(Y - 2.64) / RAD, C = d.p === 'pair' ? (x + y < S ? 10 : 12) : 11, [q, , , , em] = L.base(X, Y, C, Math.max(0, Math.min(.5 + v, .5 - v * .5 + u * .866, .5 - v * .5 - u * .866)) * 2), z = 1 - .28 * (y / S); for (let e = 0; e < 3; e++) i.data[k + e] = Math.min(1, q[e] * z + (em ? em[e] * .4 : 0)) * 255; i.data[k + 3] = 255; } g.putImageData(i, 0, 0); return c; }

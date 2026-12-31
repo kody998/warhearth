@@ -90,10 +90,13 @@ class Toys {
   // ---- laying the table
   get max() { return this.P.w === 10 ? 26 : 44; }
   coin(x, z, more) { const w = this.world, all = w.b.filter(b => b.kind === 'coin'); if (all.length >= this.max) { const o = all.find(b => b.asleep && !b.fresh); o ? w.hop(o, w.home, true) : w.remove(all[0]); } return w.add({ p: [x, 1, z], ...more }); }
+  // While the first dice and coins tumble in they pass under the menu, so nothing on it is ever hidden. Once they lie still, or somebody picks one up, they're back on top.
+  under() { const box = this.home.querySelector('.box'), t0 = performance.now(); if (!box || !this.cv) return; box.before(this.cv); this.low = true; const see = () => { if (!this.low || this.dead) return; const t = performance.now() - t0; if (t > 5000 || (t > 1500 && this.world.b.every(b => b.asleep))) this.atop(); else setTimeout(see, 200); }; setTimeout(see, 1500); }
+  atop() { if (!this.low) return; this.low = false; if (this.cv?.isConnected) this.home.querySelector('.box')?.after(this.cv); }
   async fill() {
     await ready; if (this.dead || !this.r) return; const w = this.world, P = this.P, ids = kept?.dice.map(d => d.die) || [dieOf(solid(prefs.die)).id]; while (ids.length < P.dice.length) ids.push(any(DICE.filter(d => !ids.includes(d.id))).id); ids.length = P.dice.length; const back = kept, same = back && back.W === this.W && back.K === this.K, quick = back || this.calm;
     if (same) for (const c of back.coins) { const b = w.lay(c.x, c.z, true); b.p[1] = c.y; b.q = c.q; } else { let n = 0; const all = P.coins.flatMap(([x, y, k]) => Array.from({ length: k }, () => { const a = rnd(0, 6.283), d = 1.15 * Math.sqrt(Math.random()), [X, Z] = this.at(x, y); return [X + d * Math.cos(a), Z + d * Math.sin(a)]; })); for (const [x, z] of all) { const s = this.free(x, z) ? [x, z] : w.spot(R, [x, z]); if (quick) { w.lay(...s); w.wake(w.b.at(-1)); } else setTimeout(() => { if (this.dead || !this.r) return; this.spill(1, s); }, 260 + n++ * 55); } }
-    this.run(); if (!quick) { setTimeout(() => audio.knock('pour', { v: .5 }), 300); }
+    this.run(); if (!quick) { this.under(); setTimeout(() => audio.knock('pour', { v: .5 }), 300); }
     for (let i = 0; i < ids.length; i++) { const mesh = await makeDie(ids[i], prefs.quality === 'low' ? 'low' : 'medium'); if (this.dead || !this.r) return; mesh.renderOrder = 3; this.scene.add(mesh); const old = back?.dice[i], [x, y] = P.dice[i], [X, Z] = this.at(x, y), s = same && old ? [old.x, old.z] : this.free(X, Z, S) ? [X, Z] : w.spot(S, [X, Z]); const b = w.add({ kind: 'die', die: ids[i], mesh, p: [s[0], S, s[1]], q: old?.q || new THREE.Quaternion().random().toArray() }); this.dice.push(b); if (!quick) { b.p[1] = 7 + i; b.L = [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]; } this.run(); await wait(quick ? 0 : 90); }
     met = true;
   }
@@ -111,6 +114,7 @@ class Toys {
     const f = this.onFan(x, z); if (f >= 0) return { k: 'fan', i: f }; const [px, py, a] = this.P.pack, [X, Z] = this.at(px, py), g = this.q / this.U, dx = x - X, dz = z - Z, u = dx * Math.cos(a) - dz * Math.sin(a), v = dx * Math.sin(a) + dz * Math.cos(a); if (Math.abs(u) < .82 * g && Math.abs(v) < 1.14 * g) return { k: 'pack' }; return null;
   }
   down(e) {
+    this.atop();
     if (e.button || !this.ready || e.target.closest('button,a,input')) return; if (this.card) return this.putBack(); const p = this.xy(e), b = this.pick(p, e.pointerType === 'mouse' ? .04 : .3), H1 = { x: e.clientX, y: e.clientY, t: e.timeStamp, trail: [], far: 0, lift: e.pointerType === 'mouse' ? 0 : 30 / this.U }; if (this.hands.size > 5) return; e.preventDefault(); try { this.home.setPointerCapture(e.pointerId); } catch { /* the pointer has gone already */ } this.hands.set(e.pointerId, H1); this.used();
     if (b) { H1.b = b; H1.hold = setTimeout(() => this.raise(H1, p), 170); } else if ((H1.o = this.over(p))) { if (H1.o.k === 'fan') this.lean(H1.o.i); } else { H1.sweep = true; this.world.hand = { x: p[0], z: p[1], u: 0, v: 0 }; H1.trail.push([e.timeStamp, ...p]); this.run(); }
   }
@@ -195,7 +199,9 @@ class Toys {
 
   // ---- the first time, two small signs say what to do
   used() { if (prefs.toyed) return; savePrefs({ toyed: true }); this.pops.querySelectorAll('.tsign').forEach(e => { e.classList.add('off'); setTimeout(() => e.remove(), 400); }); }
-  async hint() { await wait(this.calm ? 300 : 3000); if (this.dead || prefs.toyed || !this.r) return; const c = this.world.b.filter(b => b.kind === 'coin' && b.asleep).sort((a, b) => Math.abs(b.p[0]) - Math.abs(a.p[0]))[0], narrow = this.P.w === 10, signs = narrow ? [[this.dice[0], 'Throw me']] : [[this.dice[0], 'Throw me'], [c, touch() ? 'Tap me' : 'Flip me']]; for (const [b, t] of signs) if (b) { const [x, y] = this.px(b.p[0], b.p[2]), e = h('div.tsign', { class: narrow ? 'side' : '' }, t); e.style.left = narrow ? x - S * this.U - 8 + 'px' : Math.min(this.W - 50, Math.max(50, x)) + 'px'; e.style.top = narrow ? y + 'px' : y - (b.kind === 'die' ? S : R) * this.U - 6 + 'px'; this.pops.append(e); } }
+  async hint() { await wait(this.calm ? 300 : 3000); if (this.dead || prefs.toyed || !this.r) return; const c = this.world.b.filter(b => b.kind === 'coin' && b.asleep).sort((a, b) => Math.abs(b.p[0]) - Math.abs(a.p[0]))[0], narrow = this.P.w === 10, signs = narrow ? [[this.dice[0], 'Throw me']] : [[this.dice[0], 'Throw me'], [c, touch() ? 'Tap me' : 'Flip me']]; for (const [b, t] of signs) if (b) { const [x, y] = this.px(b.p[0], b.p[2]), e = h('div.tsign', { class: narrow ? 'side' : '' }, t); e.style.left = narrow ? x - S * this.U - 8 + 'px' : Math.min(this.W - 50, Math.max(50, x)) + 'px'; e.style.top = narrow ? y + 'px' : y - (b.kind === 'die' ? S : R) * this.U - 6 + 'px'; this.pops.append(e); if (narrow && this.hides(e)) { e.classList.remove('side'); e.style.left = Math.min(this.W - 50, Math.max(50, x)) + 'px'; e.style.top = y - S * this.U - 6 + 'px'; if (this.hides(e)) e.remove(); } } }
+  // Is something people need to read or press under this sign?
+  hides(e) { const a = e.getBoundingClientRect(); return [...this.home.querySelectorAll('.box,.hbar .mename,.hbar .ibtn')].some(o => { const b = o.getBoundingClientRect(); return a.left < b.right && a.right > b.left && a.top < b.bottom - 4 && a.bottom > b.top; }); }
 
   close() {
     if (this.dead) return; this.dead = true; if (open === this) open = null; if (this.r && met) kept = { W: this.W, K: this.K, coins: this.world.b.filter(b => b.kind === 'coin' && b.asleep).map(b => ({ x: b.p[0], y: b.p[1], z: b.p[2], q: b.q })), dice: this.dice.map(b => ({ die: b.die, x: b.p[0], z: b.p[2], q: b.asleep ? b.q : null })) };

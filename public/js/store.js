@@ -28,7 +28,7 @@ export async function importAll(j) {
   const cu = await customCards(), cid = new Set(cu.map(x => x.id)); await set('custom', [...cu, ...(j.custom || []).filter(x => !cid.has(x.id))]); savePrefs({ ...j.prefs, ...Object.fromEntries(Object.entries(P).filter(([k, v]) => v && v !== USUAL[k])), ...(j.prefs?.looks && { looks: { ...j.prefs.looks, ...P.looks } }) }); return (j.decks || []).length;
 }
 // ---- whose things these are. Signing in on a device sets aside what was here, and signing out puts it back.
-const LISTS = ['decks', 'collection', 'custom', 'mats', 'sleeves', 'faces', 'dice'], MINE = ['key', 'name', 'deck', 'last', 'league', 'faceSaid', 'lgPals', 'lgSeen', 'looks', ...LOOK, ...SET];
+const LISTS = ['decks', 'collection', 'custom', 'mats', 'sleeves', 'faces', 'dice'], MINE = ['key', 'name', 'deck', 'last', 'league', 'faceSaid', 'lgPals', 'lgSeen', 'looks', 'prz', ...LOOK, ...SET];
 export async function belongings() { const n = k => get(k, []).then(l => l.length), c = await collection(); return { decks: await n('decks'), cards: Object.keys(c).length, custom: await n('custom'), pics: await n('mats') + await n('sleeves') + await n('faces') + await n('dice') }; }
 export async function setAside() { if (await get('aside')) return; const o = { prefs: Object.fromEntries(MINE.filter(k => P[k] !== undefined).map(k => [k, P[k]])) }; for (const k of LISTS) o[k] = await get(k); await set('aside', o); }
 export async function empty() { savePrefs({ ...Object.fromEntries([...MINE, 'acct', 'was', 'gone'].map(k => [k, undefined])), name: '', mat: 'gang', sleeve: 'classic' }); for (const k of LISTS) await set(k, k === 'collection' ? {} : []); }

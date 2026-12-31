@@ -136,6 +136,14 @@ Mana Mob plays by the full Commander rules. The Forge rules engine runs every ga
 
 The host can turn off **Enforce the rules** in the lobby for a free-form table, where players move cards themselves, as with real cards. A referee still checks timing and mana and lists triggers, but you can overrule it. Use that for custom cards, and for the few cards the engine doesn't know, which are mostly joke cards. Every card in all 179 official decks is covered.
 
+## Prizes
+
+Winning gets you things: eight paintings that come alive, each as a playmat, a card back and a die, 24 prizes in all. They move on the table, and everyone you play with sees them. Nothing is for sale and nothing is left to luck.
+
+- **Most come with points.** A win against the computer is one point, a win against people is three, and your very first win already earns something.
+- **Some are for something special:** three or five wins in a row, winning with five or twelve different commanders, wins against people, a high rank, or a top-three finish in a league month.
+- **You can see them all**, and how far you are, behind the gift button on the first screen. A prize you've won is yours for good, on every device you sign in on.
+
 ## If you run the game
 
 **Owner's desk**, at the bottom of **Settings**, then **About**, opens with the owner's code. It shows shared pictures waiting for approval and pictures people reported, and it holds the TCGplayer affiliate link. While a link is saved there, every buy link in the game goes through it and says **Affiliate link** beside the button.
@@ -158,7 +166,7 @@ Each enforced game is a separate Forge process that the server starts and talks 
 
 Unofficial fan-made software, not approved or endorsed by Wizards of the Coast, who own Magic: The Gathering and its cards. Dragon Shield is a trademark of Arcane Tinmen, who have nothing to do with this game: the sleeves are drawn here to match their colors (`shared/shades.js`), and none of their pictures are used. Card data and pictures come from Scryfall, official deck lists from MTGJSON, combos from Commander Spellbook (MIT licence), and public deck search from Archidekt. The table and its props were made for this project in Blender, along with a few stand-in cards used only when there is no internet connection.
 
-The emblem, the lettering of the name, the wizards, four of the playmats and the printed sleeve were made for this game. The other playmats are museum paintings, cropped to shape, in the public domain or open access: The Cleveland Museum of Art, the National Gallery of Art in Washington, and The Met. The Wild Hunt of Odin by Peter Nicolai Arbo was photographed by Nasjonalmuseet and is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credits in the game list every painting and painter.
+The emblem, the lettering of the name, the wizards, four of the playmats and the printed sleeve were made for this game. The other playmats are museum paintings, cropped to shape, in the public domain or open access: The Cleveland Museum of Art, the National Gallery of Art in Washington, and The Met. The Wild Hunt of Odin by Peter Nicolai Arbo was photographed by Nasjonalmuseet and is shared under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The living prizes are the same kind of paintings, set in motion by a small program made for this game (`blender/living.py`, `public/js/living.js`). The credits in the game list every painting and painter.
 
 The music was written for this game and is played by recorded instruments from the VSCO 2 Community Edition orchestra (CC0). Sound effects are mixed from CC0 recordings, including Kenney's casino and RPG sets. The dice and coins on the menu are real ones, cut knock by knock from CC0 recordings by wardoctor17, aunrea, SeanMPorio, vartian, nicoproson, Breviceps, florianreichelt, BeeProductive, janbezouska, seanhealey, The_Frisbee_of_Peace, Vrymaa, Gerent and kermite607 on Freesound, and Vehicle, syncopika and StarNinjas on OpenGameArt.
 

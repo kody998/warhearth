@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, readdir, unlink, stat } from 'node:fs/promi
 import { join } from 'node:path';
 import { createState, addPlayer, removePlayer, act, view, uid, log, rolling } from '../shared/engine.js';
 import { someDie } from '../shared/dice.js';
+import { mayWear } from '../shared/rewards.js';
 import { botMove, botName } from '../shared/bot.js';
 import { dwell, paceOf, stops, mixing } from '../shared/pace.js';
 import { MEMORY, TABLES } from './rules/engine.js';
@@ -12,7 +13,7 @@ import { unknownCards } from './rules/table.js';
 import { resolveCards, search } from './cards.js';
 import { VoiceTable } from './voice.js';
 import { fold, foldEvents, unfold } from '../shared/pile.js';
-import { touch, ranks, record, setWhere, guest } from './league.js';
+import { touch, ranks, record, setWhere, guest, feat } from './league.js';
 import { whoIs } from './accounts.js';
 import { counts } from '../shared/ranks.js';
 import { grade, bandOf } from '../shared/power.js';
@@ -85,7 +86,10 @@ class Room {
   // Everyone sat down, or the wait for the last one is over.
   off() { if (!this.due2) return; this.due2 = null; if (this.s.order.length > 1) { const go = () => { if (this.s.status === 'lobby' && !this.s.starting && this.s.order.length > 1) this.act(this.s.host, { a: 'start', met: true }); else if (this.s.order.length < 2) this.again(); }; setTimeout(go, 2500).unref(); } else this.again(); }
   again() { for (const ws of this.socks.keys()) if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'again' })); }
+  // A prize is only for whoever has won it. Anything else is left as it was.
+  fair(id, a) { const r = feat(id); for (const k of ['mat', 'sleeve', 'die']) if (a[k] && !mayWear(k, a[k], r)) { a = { ...a }; delete a[k]; } return a; }
   act(pid, a) {
+    if (a?.a === 'profile') a = this.fair(this.who[pid], a);
     if (this.s.match) { if (a?.a === 'chat' && !SAYINGS.includes(a.text)) return 'In a match you can use the phrases in the log.'; if (this.s.status === 'lobby' && !['chat', 'profile', 'ready'].includes(a?.a) && !a?.met) return 'The game set this table up, so it stays as it is.'; if (this.s.status !== 'lobby' && (a?.a === 'eliminate' || a?.a === 'toLobby' && this.s.status !== 'ended')) return 'Nobody can call off a match. You can leave it, which counts as a loss.'; }
     if (a?.a === 'addBot') { if (this.s.host !== pid || this.s.status !== 'lobby') return 'Only the host can add practice opponents.'; const id = 'b' + uid(6), used = Object.values(this.s.players).map(p => p.name), r = addPlayer(this.s, id, { name: botName(used, a.name), bot: true }); if (r.error) return r.error; act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; this.send(); return; }
     if (a?.a === 'start' && this.s.settings.rules !== false && rulesOn() && this.s.status === 'lobby') { this.rule(pid).then(e => { if (!e) return; this.tell(pid, e, 'bad'); if (this.s.match) { delete this.s.match; this.s.problems = [e]; this.send(); } }); return; }
@@ -127,8 +131,8 @@ export async function onSocket(ws) {
     if (m.t === 'join' && !room) {
       const r = await getRoom(m.code); if (!r) return err('No table has that code. Check it with whoever invited you.', true);
       const token = typeof m.token === 'string' && /^[a-z0-9]{16,40}$/.test(m.token) ? m.token : uid(24); let id = r.tokens[token];
-      if (id && r.s.players[id]) { r.s.players[id].connected = true; if (m.profile && r.s.status === 'lobby') act(r.s, id, { ...m.profile, a: 'profile' }); log(r.s, 'is back', id); }
-      else { if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(whoIs(m.key))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...m.profile, a: 'profile' }); }
+      if (id && r.s.players[id]) { r.s.players[id].connected = true; if (m.profile && r.s.status === 'lobby') act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); log(r.s, 'is back', id); }
+      else { if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(whoIs(m.key))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); }
       if (r.s.status === 'lobby' || !r.who[id]) r.seat(id, m.key); if (r.due2) r.came(id, m.key); if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); if (r.voice.on.size) r.voice.tell(ws); return r.send();
     }
     if (m.t === 'act' && room) { const e = room.act(pid, m.act); if (e?.soft) ws.send(JSON.stringify({ t: 'error', message: e.error, soft: true, act: e.a })); else if (e) err(e); }

@@ -4,15 +4,18 @@ import * as THREE from 'three';
 import { h, icon, btn, ibtn, sheet } from './ui.js';
 import { inOut, easeIn } from './scene.js';
 import { makeDie, makeTray, makeShade, shade, putAway, studio } from './dice.js';
-import { DICE, dieOf, fling, toss, tidy, dress, SIZE, INNER, TRAY } from '../shared/dice.js';
+import { DICE, LIVE, given, dieOf, fling, toss, tidy, dress, SIZE, INNER, TRAY } from '../shared/dice.js';
 import { prefs } from './store.js';
 import { spoken } from './crier.js';
 import { isMine, mine, myDie } from './pics.js';
 import { wearHere, worn } from './look.js';
 import * as audio from './audio.js';
+import { L } from './league.js';
+import { prizeSheet } from './prizes.js';
+import { has, howTo, prizeOf } from '../shared/rewards.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), UP = V(0, 1, 0), R = (a, b) => a + Math.random() * (b - a), LOW = SIZE * INNER, HOLD = 3.4, SMALL = .64, PARK = 4.55;
 const small = () => matchMedia('(max-width:600px),(max-height:480px)').matches, say = (n, s = 0) => { if (spoken()) setTimeout(() => audio.voice(n, true), s * 1000); };
-export const dieUrl = id => (isMine(id) && myDie(id)?.thumb) || `assets/dice/${DICE.find(d => d.id === id)?.id || 'shadow'}.webp`, byHand = () => prefs.handDice !== false;
+export const dieUrl = id => (isMine(id) && myDie(id)?.thumb) || `assets/dice/${given(id)?.id || 'shadow'}.webp`, byHand = () => prefs.handDice !== false;
 
 export class Tray {
   // scene, camera, canvas and quality come from whoever owns the picture. `y` is how high the floor of the tray lies.
@@ -166,7 +169,7 @@ export function dieSheet({ now, pick, live, quick, top = '', app = globalThis.wa
   let cur = isMine(now) ? (myDie(now) ? now : 'shadow') : dieOf(now).id, shop; const nm = h('b'), nt = h('span'), acts = h('div.dacts'), say1 = h('p.dsay', nm, nt), box = live ? h('div.dtry', h('p.dtip', 'Give it a throw')) : null;
   const tile = d => h('button.dpick', { type: 'button', dataset: { id: d.id }, 'aria-label': d.name, onclick: () => take(d.id) }, h('img', { src: dieUrl(d.id), alt: '', loading: 'lazy' }), h('span', d.name)), take = id => { cur = id; audio.sfx('knock', { v: .7 }); draw(); shop?.show(cur); if (!live) s.close(); pick(cur); };
   const make = async o => { const was = cur; s.close(); const got = await (await import('./workshop.js')).workshop({ app, ...o }); if (got?.gone) { if (o.id === was) pick('shadow', true); } else if (got) pick(got); if (live || got?.gone) again(); };
-  const yours = [...(quick ? [] : [h('button.dpick.dnew', { type: 'button', onclick: () => make({}) }, h('i', icon('plus')), h('span', 'Make your own'))]), ...mine('die').map(x => (live || quick ? tile(x) : h('div.dmine', tile(x), ibtn(`Change ${x.name}`, 'edit', () => make({ id: x.id }), 'dpen'))))], grid = h('div.dgrid', { role: 'group', 'aria-label': 'Dice' }, yours, DICE.map(tile)), draw = () => { const m = myDie(cur), d = m || dieOf(cur); nm.textContent = d.name; nt.textContent = m ? 'Made by you.' : d.note; nt.hidden = !!live && innerWidth < 600; if (live) acts.replaceChildren(...(m ? [btn('Change it', 'edit', () => make({ id: m.id }), 'small'), btn('Make a copy', 'plus', () => make({ from: m.id }), 'small quiet')] : [btn('Make it my own', 'edit', () => make({ from: d.id }), 'small')])); for (const b of s.el.querySelectorAll('.dpick[data-id]')) { const on = b.dataset.id === cur; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } };
+  const yours = [...(quick ? [] : [h('button.dpick.dnew', { type: 'button', onclick: () => make({}) }, h('i', icon('plus')), h('span', 'Make your own'))]), ...mine('die').map(x => (live || quick ? tile(x) : h('div.dmine', tile(x), ibtn(`Change ${x.name}`, 'edit', () => make({ id: x.id }), 'dpen'))))], r = L.me, live2 = LIVE.map(d => [d, prizeOf('die', d.id)]), grid = h('div.dgrid', { role: 'group', 'aria-label': 'Dice' }, yours, live2.filter(([, p]) => has(p, r)).map(([d]) => tile(d)), DICE.map(tile), quick ? null : live2.filter(([, p]) => !has(p, r)).map(([d, p]) => h('button.dpick.lock', { type: 'button', title: howTo(p), 'aria-label': `${d.name}. ${howTo(p)}`, onclick: () => prizeSheet(app, p) }, h('img', { src: dieUrl(d.id), alt: '', loading: 'lazy' }), h('span', howTo(p)), h('i.pzl', icon('lock'))))), draw = () => { const m = myDie(cur), d = m || dieOf(cur); nm.textContent = d.name; nt.textContent = m ? 'Made by you.' : d.note; nt.hidden = !!live && innerWidth < 600; if (live) acts.replaceChildren(...(m ? [btn('Change it', 'edit', () => make({ id: m.id }), 'small'), btn('Make a copy', 'plus', () => make({ from: m.id }), 'small quiet')] : [btn('Make it my own', 'edit', () => make({ from: d.id }), 'small')])); for (const b of s.el.querySelectorAll('.dpick[data-id]')) { const on = b.dataset.id === cur; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } };
   const s = on('Your die', [top, h('div.dtop', { class: live ? '' : 'flat' }, box, say1, live ? acts : null), grid], { wide: true, cls: 'dshop', onclose: () => shop?.dispose() }); draw(); if (live) try { shop = new Shop(box, cur); } catch { box.remove(); } return s;
 }
 // A little table of its own, for trying dice.

@@ -5,6 +5,7 @@ import { Online, Local } from './net.js';
 import { Game } from './hud.js';
 import { RuledGame } from './ruled.js';
 import { MATS, freshMat } from './art.js';
+import { prizesPage } from './prizes.js';
 import { outfit, chosen, isMine, picture, ready, myDie } from './pics.js';
 import { decksView, collectionView } from './decks.js';
 import { builderView } from './builder.js';
@@ -25,7 +26,7 @@ import { newKey } from '../shared/ranks.js';
 import { feel, warm } from './show.js';
 import * as audio from './audio.js';
 const root = document.getElementById('app'), P = store.prefs;
-if (!P.name) store.savePrefs({ name: '' }); if (P.look !== 3) store.savePrefs({ look: 3, sleeve: P.look === 2 && P.sleeve ? P.sleeve : 'classic', mat: P.mat === 'vesuvius' ? 'gang' : P.mat }); if (!P.mat || (typeof P.mat === 'string' && !P.mat.startsWith('my-') && !MATS.some(m => m.id === P.mat))) store.savePrefs({ mat: 'gang' }); if (!P.sleeve) store.savePrefs({ sleeve: 'classic' });
+if (!P.name) store.savePrefs({ name: '' }); if (P.look !== 3) store.savePrefs({ look: 3, sleeve: P.look === 2 && P.sleeve ? P.sleeve : 'classic', mat: P.mat === 'vesuvius' ? 'gang' : P.mat }); if (!P.mat || (typeof P.mat === 'string' && !/^(?:my-|live:)/.test(P.mat) && !MATS.some(m => m.id === P.mat))) store.savePrefs({ mat: 'gang' }); if (!P.sleeve) store.savePrefs({ sleeve: 'classic' });
 const allDecks = async () => { const s = await starters(); return Object.assign([...await store.decks(), ...s.decks], { starters: s.decks, note: s.note }); };
 // A starter deck nobody at the table has yet, for the next practice opponent.
 const rivals = () => ['stormdragon', 'dragonslayer', 'shipwreck', 'avenger'].filter(m => m !== P.mat).slice(0, 3);
@@ -57,7 +58,7 @@ const app = {
   net: null, game: null, tick: 0, at: '', decks: allDecks, cast, pickArt: t => pickArt(t), friends() { friends(this); }, find() { finder(this); },
   async go(name, arg) {
     if (this.net) return; clearTable(); this.leaving?.(); this.leaving = null; const my = ++this.tick, hash = '#' + (name === 'home' ? '' : name === 'deck' ? 'deck-' + arg : name); if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + (hash === '#' ? '' : hash)); backdrop();
-    const v = await ({ home: () => home(this), decks: () => decksView(this), deck: () => builderView(this, arg), cards: () => collectionView(this), setup: () => setupPage(this), gallery: () => communityPage(this), ...(isLeague(name) && { [name]: () => leaguePage(this, name) }) }[name] || (() => home(this)))(); if (my !== this.tick) return; this.at = name; document.body.className = 'v-' + name + (isLeague(name) ? ' v-league' : ''); if (name !== 'home') v.classList.add('enter'); root.replaceChildren(name === 'home' ? '' : bar(this, name === 'deck' ? 'decks' : name, name === 'deck' ? () => this.go('decks') : null), v); scrollTo(0, 0);
+    const v = await ({ home: () => home(this), decks: () => decksView(this), deck: () => builderView(this, arg), cards: () => collectionView(this), setup: () => setupPage(this), prizes: () => prizesPage(this), gallery: () => communityPage(this), ...(isLeague(name) && { [name]: () => leaguePage(this, name) }) }[name] || (() => home(this)))(); if (my !== this.tick) return; this.at = name; document.body.className = 'v-' + name + (isLeague(name) ? ' v-league' : ''); if (name !== 'home') v.classList.add('enter'); root.replaceChildren(name === 'home' ? '' : bar(this, name === 'deck' ? 'decks' : name, name === 'deck' ? () => this.go('decks') : null), v); scrollTo(0, 0);
   },
   async needName() { if (P.name?.trim()) return true; return nameSheet(this); },
   // Starts a table friends can see and join. `call`: a friend to ask over right away.
