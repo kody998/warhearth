@@ -156,7 +156,7 @@ export class Game {
   // A window about the game that's open is drawn again with everything else, so it never lags behind the table.
   follow(el, draw) { (this.open ||= new Map()).set(el, draw); draw(); }
   windows() { for (const [el, draw] of this.open || []) el.isConnected ? draw() : this.open.delete(el); }
-  drawAll() { if (this.sel && !this.view.cards[this.sel]) this.select(null); this.reckon(); this.drawChips(); this.drawMe(); this.drawHand(); this.drawTurn(); this.drawStack(); this.drawTodo(); this.drawBack(); this.drawPanel(); if (this.logOpen) this.drawLog(); this.defend(); this.mulligan(); this.peek(); this.targets(); this.prac?.draw(); this.windows(); this.settle(); this.tipT ||= setInterval(() => this.hints(), 700); if (this.view.status !== 'ended' && this.overEl) { this.overEl.remove(); this.overEl = null; } }
+  drawAll() { if (this.sel && !this.view.cards[this.sel]) this.select(null); this.reckon(); this.drawChips(); this.drawMe(); this.drawHand(); this.drawTurn(); this.drawStack(); this.drawTodo(); this.drawBack(); this.drawPanel(); if (this.logOpen) this.drawLog(); this.defend(); this.mulligan(); this.peek(); this.targets(); this.prac?.draw(); this.windows(); this.settle(); this.tipT ||= setInterval(() => this.hints(), 700); if (this.overEl) { if (this.view.status === 'ended') this.overEl.regroup?.(); else { this.overEl.remove(); this.overEl.gone?.(); this.overEl = null; } } }
 
   // ---- players
   // Every player is their own photo, if they brought one, or else their commander, in a round frame of their color. The hooded wizard stands in until it's known.

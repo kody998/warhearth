@@ -757,3 +757,27 @@ html,body{overscroll-behavior:none}.sheet>.body{overscroll-behavior:contain}
 /* Which rules a test game is played by. */
 .pmode{display:grid;gap:3px;margin-top:10px;padding-top:9px;border-top:1px solid #a97c4255;font-size:13.5px;line-height:1.35}.pmode b{color:#f1cf8f}.pmode .btn{justify-self:start;margin-top:5px}
 .busy.full>span{max-width:34ch;text-align:center;color:#d9c7a4}.busy.full .row{margin-top:8px}
+/* ---- The end of a game, and another one ---- */
+.rmatch{display:grid;justify-items:center;gap:8px;margin-top:6px;max-width:min(680px,100%);animation:rise .8s .8s both}.rmatch .row{animation:none;flex-wrap:wrap;margin-top:0}
+.rmwho{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 8px}.rmwho span{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px 12px 3px 9px;border-radius:16px;background:#150d08c9;box-shadow:inset 0 0 0 1px #a97c4266;font:500 14px/1.2 Figtree,sans-serif;color:#e4d3b2}
+.over .rmwho b{font:600 14px/1.2 Figtree,sans-serif;color:var(--pc);background:none;filter:none;text-shadow:none;-webkit-text-fill-color:currentColor}.rmwho i{font-style:normal}.rmwho svg{width:16px;height:16px}.rmwho em{width:8px;height:8px;margin:0 4px;border-radius:50%;background:#eac27b;animation:rmw 1.4s infinite alternate}@keyframes rmw{to{opacity:.25}}
+.rmwho .in{box-shadow:inset 0 0 0 1px #78d6be99;color:#c9f3e6}.rmwho .left,.rmwho .away{opacity:.6}
+.rmsay{margin:0;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 5px;font:500 15px/1.35 Figtree,sans-serif;color:#e4d3b2}.over .rmsay span{font:inherit;color:inherit}.over .rmsay b{font:600 15px/1.35 Figtree,sans-serif;color:#fbeccb;background:none;filter:none;text-shadow:none;-webkit-text-fill-color:currentColor}.rmsay .link{min-height:44px;padding:0 6px;border:0;background:none;color:#f1cf8f;font:600 15px/1 Figtree,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.over .rmmore .btn{min-height:44px}
+.over .btn.on{box-shadow:inset 0 0 0 2px #78d6be}
+.endrecap{display:grid;gap:3px;max-width:min(560px,100%);margin:4px 0 0;padding:9px 16px 10px;border:0;border-radius:10px;background:#120b07c9;box-shadow:inset 0 0 0 1px #a97c4255;color:#eadbc0;font:500 14.5px/1.35 Figtree,sans-serif;text-align:left;cursor:pointer;animation:rise .8s .75s both}
+.over .endrecap b{font:600 13.5px/1.3 Figtree,sans-serif;color:#f1cf8f;background:none;filter:none;text-shadow:none;-webkit-text-fill-color:currentColor}.over .endrecap span{padding-left:10px;border-left:2px solid var(--pc);font:500 14.5px/1.35 Figtree,sans-serif}
+.backres{position:absolute;z-index:40;left:50%;bottom:calc(16px + var(--sb,0px));translate:-50% 0}.backres .btn{min-height:50px;white-space:nowrap}@media(max-width:600px){.backres{bottom:calc(92px + var(--sb,0px))}}
+@media(max-width:600px){.over:has(.rmatch) .crown{width:min(76vw,21dvh)}.over:has(.rmatch){padding-bottom:calc(18px + var(--sb,0px))}.over:has(.endrecap) .ostats{display:none}.rmwho i{display:none}.rmwho .wait i,.rmwho .left i{display:inline}}
+@media(max-height:480px){.over:has(.rmatch) .ostats,.over:has(.rmatch) .endrecap{display:none}.rmatch{gap:4px}.rmsay{min-height:0}}
+/* The buttons must be on the screen without scrolling, whatever else there is to tell. */
+.over:has(.rmatch) .crown{width:min(400px,80vw,29dvh)}.over:has(.rmatch) h1{font-size:clamp(42px,min(11vw,10dvh),100px)}.over:has(.rmatch) .stand{margin:8px 0 0}.over:has(.rmatch) .ostats{margin:4px 0 6px}
+@media(max-height:1000px){.over:has(.rmatch) .ostats{display:none}}
+@media(max-height:900px){.over:has(.rmatch){gap:8px}.over:has(.rmatch):has(.ovr,.pzrow) .endrecap{display:none}}
+@media(max-width:600px){.over:has(.rmatch) .crown{width:min(76vw,21dvh)}.over:has(.rmatch):has(.ovr) .crown,.over:has(.rmatch):has(.pzrow) .crown{width:min(70vw,17dvh)}}
+@media(max-width:600px) and (max-height:760px){.over:has(.rmatch) .endrecap,.over:has(.rmatch) .osub{display:none}.over:has(.rmatch) .crown{width:min(70vw,17dvh)}.rmatch{gap:5px}}
+.rmatch{position:sticky;bottom:6px;z-index:3}.over.over .rmatch{position:sticky}.rmatch::before{content:"";position:absolute;z-index:-1;inset:-14px -60vw calc(-20px - var(--sb,0px));background:linear-gradient(#0a060900,#0a0609f0 22px)}
+@media(min-width:601px){.rmatch{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px;max-width:min(900px,100%)}.rmatch .row{flex-wrap:nowrap}.rmatch>.rmwho,.rmatch>.rmsay{width:100%}.rmatch>.rmmore{order:1}.rmatch>.rmsay{order:2}.over:has(.rmatch):has(.ovr) .crown{width:min(400px,80vw,20dvh)}}
+@media(max-width:600px){.over:has(.rmatch):has(.ovboth) .osub{display:none}.rmatch .btn.big{padding-inline:20px;font-size:17px}}
+@media(max-width:600px) and (max-height:760px){.over:has(.rmatch):has(.ovboth) .stand{display:none}}
+@media(max-height:480px){.over:has(.rmatch){gap:3px}.rmatch{gap:2px 10px}.over.over:has(.rmatch) .crown{width:52dvh;z-index:4}}

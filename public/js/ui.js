@@ -1,5 +1,7 @@
 // Small DOM toolkit: element builder, icons, toasts and sheets.
 export const $ = (s, r = document) => r.querySelector(s);
+// A browser that's handed nothing to show writes the word “null” on the page. Here, nothing is nothing.
+for (const P of [globalThis.Element, globalThis.DocumentFragment]) if (P?.prototype.append) for (const k of ['append', 'prepend', 'replaceChildren']) { const was = P.prototype[k]; P.prototype[k] = function (...l) { return was.apply(this, l.some(x => x == null || x === false) ? l.filter(x => x != null && x !== false) : l); }; }
 export function h(tag, props, ...kids) {
   const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div'); if (cls.length) e.className = cls.join(' ');
   if (props && (props.nodeType || typeof props !== 'object' || Array.isArray(props))) { kids.unshift(props); props = null; }

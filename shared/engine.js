@@ -102,7 +102,7 @@ export function cleanDef(d = {}) {
     tokens: (Array.isArray(d.tokens) ? d.tokens : []).slice(0, 12).map(t => str(t, 60)), token: !!d.token, art: S(d.art, 40),
   };
 }
-function cleanDeck(d) {
+export function cleanDeck(d) {
   if (!d || !Array.isArray(d.cards)) return null;
   const cards = []; let n = 0;
   for (const c of d.cards) {
@@ -367,7 +367,7 @@ const A = {
   throw(s, p, a, ev) { const no = throwDie(s, p.id, a.v, ev, Date.now(), rnd); if (!no) log(s, `rolls ${ev.at(-1).r} for the first turn`, p.id, 'roll'); return no; },
   toLobby(s, p) {
     if (s.host !== p.id) return 'Only the host can do that.';
-    s.status = 'lobby'; s.first = null; s.cards = {}; s.stack = []; s.combat = []; s.winner = null;
+    s.status = 'lobby'; s.first = null; delete s.next; s.cards = {}; s.stack = []; s.combat = []; s.winner = null;
     for (const q of Object.values(s.players)) { q.ready = q.bot; q.out = false; q.peek = null; q.zones = Object.fromEntries(LISTS.map(z => [z, []])); }
   },
   mulligan(s, p, a, ev) {

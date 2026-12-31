@@ -59,7 +59,7 @@ export class RulesGame {
     if (rope?.pid !== this.rope?.pid || rope?.until !== this.rope?.until) { this.rope = rope; this.refresh(); }
   }
   // Everything stops here except the engine itself, which may be needed for another game.
-  still() { this.closed = true; live.delete(this); clearInterval(this.watch); clearInterval(this.ticks); clearTimeout(this.casting); this.loops.end(); for (const x of this.table?.seats.values() || []) clearTimeout(x.passing), clearTimeout(x.later); }
+  still() { this.closed = true; clearTimeout(this.after); live.delete(this); clearInterval(this.watch); clearInterval(this.ticks); clearTimeout(this.casting); this.loops.end(); for (const x of this.table?.seats.values() || []) clearTimeout(x.passing), clearTimeout(x.later); }
   close() { if (this.closed) return; this.still(); if (this.table) this.table.close(); else this.engine?.stop(); }
   // Cards get names of their own, so nobody can work out a hidden card from the engine's numbering.
   tag(k) { let t = this.tags.get(k); if (!t) { t = 'c' + rid(); this.tags.set(k, t); this.keys.set(t, k); } return t; }
@@ -149,17 +149,22 @@ export class RulesGame {
   // it takes all their cards away on the spot, and a question about cards that are gone can never be answered. When nobody has a move to make, it's in the middle of something too.
   quits(pid) { if (!this.order) return; this.gives(pid); this.refresh(); this.partings(); }
   partings() {
-    const seats = [...this.table.seats.values()], left = this.order.filter(i => !this.gave.includes(i) && !this.down.flat().includes(i)), going = seats.filter(s => this.gave.includes(s.p.id) && !s.gone && s.view && !s.view.players[s.p.id]?.lost); if (!going.length || this.closed || this.over || this.loops.on && !this.loops.on.rest) return; // a repeat gets to the end of its round first
+    const seats = [...this.table.seats.values()], left = this.order.filter(i => !this.gave.includes(i) && !this.down.flat().includes(i)), going = seats.filter(s => this.gave.includes(s.p.id) && !s.gone && s.view && !s.view.players[s.p.id]?.lost); if (this.closed || this.over || this.loops.on && !this.loops.on.rest) return; // a repeat gets to the end of its round first
+    // Only one player is left, so it's over. Goodbyes that crossed inside the engine can leave it waiting all the same, so the last one is said again until it has understood.
+    if (!going.length) { const s = left.length < 2 && this.gave.length && seats.filter(s => s.gone).sort((a, b) => a.gone - b.gone).at(-1); if (!s || (this.pleas = (this.pleas || 0) + 1) > 20) return; if (Date.now() - s.gone > 1500) { s.gone = Date.now(); s.link.send('concede'); this.soon(s, 250); } return this.later(800); }
     const free = s => !s.asks.size && !s.busy && (!s.prompt || ['wait', 'priority', 'attack', 'block'].includes(kindOf(s.prompt))); const live = s => s.prompt && kindOf(s.prompt) !== 'wait'; if (left.length > 1 && !(seats.every(free) && seats.some(live) && !this.room.s.first)) return;
-    // One at a time: two who leave in the same instant could otherwise trip each other up inside the engine.
-    if (seats.some(s => s.gone && !s.view?.players[s.p.id]?.lost && Date.now() - s.gone < 4000)) return; const s = going[0]; s.gone = Date.now(); s.link.send('concede'); this.soon(s, 250); if (going.length > 1) setTimeout(() => this.partings(), 4100).unref();
+    // One at a time: two who leave in the same instant could otherwise trip each other up inside the engine. Whoever is next gets their turn as soon as the first is really gone.
+    if (this.parting()) return this.later(400); const s = going.find(live) || going[0]; s.gone = Date.now(); s.link.send('concede'); this.soon(s, 250); if (going.length > 1 || left.length < 2) this.later(400);
   }
+  later(ms) { clearTimeout(this.after); this.after = setTimeout(() => this.partings(), ms); this.after.unref(); }
+  // Somebody has said goodbye, and the engine hasn't cleared their place yet. It only does so when the player it's waiting for makes a move.
+  parting() { return [...this.table.seats.values()].some(s => s.gone && !s.view?.players[s.p.id]?.lost && Date.now() - s.gone < (this.order.filter(i => !this.gave.includes(i) && !this.down.flat().includes(i)).length > 1 ? 4000 : 900)); } // with one player left it's decided anyway
   // The engine would also wait for the one who left to move the game on, so whatever it still asks them is passed on, called off or answered somehow.
   bows(seat) {
     const id = seat.p.id, out = () => this.closed || this.over || seat.view.players[id]?.lost; if (!this.gave.includes(id)) return false; if (out()) { if (!this.closed && !this.over && !seat.asks.size && seat.promptN !== seat.nudge && (seat.nudges = (seat.nudges || 0) + 1) < 12 && seat.prompt?.ok?.enabled && kindOf(seat.prompt) !== 'wait') { seat.nudge = seat.promptN; seat.link.send('ok'); } return true; } /* in case it had just turned to them */ if (seat.bowing) return true;
     seat.bowing = setTimeout(() => {
       seat.bowing = null; const a = seat.view.ask; if (out() || !a || this.room.s.first) return; if (!seat.asks.size && (a.busy || !a.kind || a.kind === 'wait')) return; const n = seat.bowed = (seat.bowed || 0) + 1; if (n > 80) return; if (n > 40 && !seat.gone) { seat.gone = Date.now(); seat.link.send('concede'); }
-      seat.looks = null; if (seat.asks.size) { const q = [...seat.asks.values()][0]; seat.asks.delete(q.id); this.send(seat, 'reply', { id: q.id, value: q.default ?? null }); return; } if (!seat.gone && ['priority', 'attack', 'block'].includes(a.kind)) return this.partings();
+      seat.looks = null; if (seat.asks.size) { const q = [...seat.asks.values()][0]; seat.asks.delete(q.id); this.send(seat, 'reply', { id: q.id, value: q.default ?? null }); return; } if (!seat.gone && ['priority', 'attack', 'block'].includes(a.kind) && !this.parting()) return this.partings(); // if someone else is on their way out, this one passes first, or both would wait for each other
       const any = [...(a.cards || []), ...(a.stack || [])].filter(i => !a.chosen?.includes(i)).map(i => this.keys.get(i)).find(k => k != null), order = ['pay', 'pick'].includes(a.kind) ? ['cancel', 'ok'] : ['ok', 'cancel'], can = order.filter(k => a[k]?.enabled); seat.let = null; seat.wishes = [];
       if (can.length) this.send(seat, can[n % 4 === 0 ? can.length - 1 : 0]); else if (any != null) this.pick(seat, any); else if (a.players?.length) this.act(id, { a: 'r', do: 'player', pid: a.players[0], n: seat.promptN });
     }, 180); return true;

@@ -70,6 +70,8 @@ export class Local extends Emitter {
   act(a) {
     if (a.a === 'next') return this.next(); this.wait = false; if (a.a === 'start') a = { a: 'start', roll: true };
     if (a.a === 'addBot') { const id = 'b' + ++this.n, r = addPlayer(this.s, id, { name: botName(Object.values(this.s.players).map(p => p.name), a.name), bot: true }); if (r.error) return this.emit('error', r.error); act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; return this.push(); }
+    // Another game against the same computers, with the same deck or a new one, straight away.
+    if (a.a === 'rematch') { if (this.s.status !== 'ended') return; act(this.s, 'me', { a: 'toLobby' }); if (a.deck) { const r = act(this.s, 'me', { a: 'setDeck', deck: a.deck }); if (r.error) return this.emit('error', r.error); } this.push(); return this.act({ a: 'start' }); }
     const r = act(this.s, 'me', unfold(a, this.piles), this.hist); if (r.error) return this.emit('error', r.error, false, r.soft && a); if (a.a === 'start') this.hist.length = 0; this.after(r.events); const old = this.view; this.rest(r.events, old, this.push(r.events));
   }
   // A deck tried out alone, against a dummy. `again` shuffles up and deals a new hand on the spot.
