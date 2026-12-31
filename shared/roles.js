@@ -46,3 +46,8 @@ export function ideas(c, d, ci) {
 export function changes(base, cards) { const n = {}; for (const c of cards) n[c.def.name] = (n[c.def.name] || 0) + c.q; for (const b of base || []) n[b.name] = (n[b.name] || 0) - b.q; const L = Object.entries(n).filter(([, q]) => q).sort((a, b) => a[0].localeCompare(b[0])); return { in: L.filter(([, q]) => q > 0), out: L.filter(([, q]) => q < 0).map(([k, q]) => [k, -q]) }; }
 // Basic lands to fill a deck up, shared out by the mana its cards ask for.
 export function basics(cards, ci, n) { const L = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' }; if (n < 1) return []; if (!ci?.length) return [{ name: 'Wastes', q: n }]; const w = Object.fromEntries(ci.map(k => [k, 1])); for (const c of cards) for (const f of c.def.faces) for (const m of (f.cost || '').matchAll(/[WUBRG]/g)) if (w[m[0]]) w[m[0]] += c.q; const all = Object.values(w).reduce((a, b) => a + b), out = ci.map(k => ({ name: L[k], q: Math.floor(n * w[k] / all), r: n * w[k] / all % 1 })); let left = n - out.reduce((s, x) => s + x.q, 0); for (const x of [...out].sort((a, b) => b.r - a.r)) if (left-- > 0) x.q++; return out.filter(x => x.q).map(({ name, q }) => ({ name, q })); }
+// What's left in a library, by kind: [[what, how many, the chance the next card is one]], the likeliest first and lands always on top.
+export function odds(defs) {
+  const n = {}; for (const d of defs) { const k = isLand(d) ? 'Land' : kind(d); n[k] = (n[k] || 0) + 1; } const all = defs.length || 1, land = n.Land || 0; delete n.Land;
+  return [['Land', land, land / all], ...Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, v / all])];
+}

@@ -14,7 +14,7 @@ import { initCompany, company } from './company.js';
 import { initPower, changers, officialPower, officialCost, officialTypes } from './power.js';
 import { initPrices, keepFresh, pricedAt, prices } from './prices.js';
 import { initHistory, pastOf } from './history.js';
-import { initRooms, createRoom, getRoom, onSocket, machine, lastStart, roomFor, meetAt } from './rooms.js';
+import { initRooms, createRoom, createSolo, getRoom, onSocket, machine, lastStart, roomFor, meetAt } from './rooms.js';
 import { Matcher, seeker } from './match.js';
 import { unknownCards } from './rules/table.js';
 import { grade, bandOf } from '../shared/power.js';
@@ -97,7 +97,7 @@ const api = {
   // What other people's decks with this commander play: how many decks were counted, and in how many of them each card turned up.
   'GET /api/company': async q => (await company(String(q.get('names') || '').slice(0, 200).split('|'))) || { n: 0, cards: {} },
   'GET /api/changers': async () => ({ names: await changers() }),
-  'POST /api/rooms': async (q, req) => ({ code: createRoom((await readJson(req, 1000).catch(() => null))?.open).code }),
+  'POST /api/rooms': async (q, req) => { const b = await readJson(req, 1000).catch(() => null); if (b?.solo) { const r = createSolo(); return r ? { code: r.code } : { busy: true }; } return { code: createRoom(b?.open).code }; },
   'GET /api/room': async q => { const r = await getRoom(q.get('code')); if (!r) throw bad('No table has that code.', 404); return { code: r.code, status: r.s.status, seats: r.s.order.length }; },
   // ---- rankings and friends. A player shows who they are with their key, or what signing in gave them, in a header.
   'POST /api/me': async (q, req, res) => {

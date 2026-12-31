@@ -1,4 +1,5 @@
 // Turns what the engine tells one seat into the view the 3D table draws, and the difference between two views into animations.
+import { odds } from '../../shared/roles.js';
 import { seeRolls } from '../../shared/dice.js';
 const PHASE = { UNTAP: 0, UPKEEP: 1, DRAW: 2, MAIN1: 3, COMBAT_BEGIN: 4, COMBAT_DECLARE_ATTACKERS: 4, COMBAT_DECLARE_BLOCKERS: 4, COMBAT_FIRST_STRIKE_DAMAGE: 4, COMBAT_DAMAGE: 4, COMBAT_END: 4, MAIN2: 5, END_OF_TURN: 6, CLEANUP: 6 };
 export const STEP = { UNTAP: 'Untap', UPKEEP: 'Upkeep', DRAW: 'Draw', MAIN1: 'First main phase', COMBAT_BEGIN: 'Beginning of combat', COMBAT_DECLARE_ATTACKERS: 'Attackers declared', COMBAT_DECLARE_BLOCKERS: 'Blockers declared', COMBAT_FIRST_STRIKE_DAMAGE: 'First strike damage', COMBAT_DAMAGE: 'Combat damage', COMBAT_END: 'End of combat', MAIN2: 'Second main phase', END_OF_TURN: 'End step', CLEANUP: 'Cleanup' };
@@ -8,6 +9,12 @@ const counters = o => { const r = {}; for (const [k, n] of Object.entries(o || {
 // The engine tags names with card numbers, "Sol Ring (178)". People don't need them.
 export const plain = s => String(s || '').replace(/ \((\d{1,4})\)/g, '').replace(/\s*\[(?:Zone Changer|Attackers?|Source|Spell|Card|Activator|Phase|Player)[^\]]*\]/g, '').replace(/\r/g, '').trim();
 
+// Alone with a dummy: what's left in the library by kind, worked out from the deck and the cards seen so far, and turns counted as your own.
+function alone(game, room, me, view, turn) {
+  if (turn.n && turn.n !== game.lastTurn) { game.lastTurn = turn.n; if (turn.active === me) game.mine = (game.mine || 0) + 1; } turn.n = game.mine || 0;
+  const seen = {}, left = []; for (const c of Object.values(view.cards)) if (c.owner === me && c.def && !c.token && !c.copy && !c.ability) seen[c.def] = (seen[c.def] || 0) + 1;
+  for (const c of room.players[me].deck?.cards || []) if (!c.commander) for (let n = c.q - (seen[c.def.id] || 0); n > 0; n--) left.push(c.def); return { ...room.solo, rules: true, left: odds(left) };
+}
 export function buildView(game, seat) {
   const { mirror: M } = seat, g = M.game, me = seat.p.id, room = game.room.s, pid = r => (r == null ? null : game.pidOf(M, r)), cards = {}, need = new Set(), players = {};
   const tag = k => game.tag(k), list = r => M.list(r), nameOf = c => M.at(c.CurrentState) || {};
@@ -24,10 +31,10 @@ export function buildView(game, seat) {
     const id = pid({ ref: p.$key }), r = room.players[id]; if (!id) continue; const zones = { hand: [], graveyard: [], exile: [], command: [], battlefield: [], library: (p.Library || []).length, top: null }, effects = [];
     list(p.Hand).forEach((c, i) => { if (M.visible.has(c.$key)) zones.hand.push(put(c, 'hand').iid); else { const iid = `h-${id}-${i}`; zones.hand.push(iid); } });
     for (const z of ['Graveyard', 'Exile', 'Battlefield']) for (const c of list(p[z])) zones[ZONE[z]].push(put(c, ZONE[z]).iid);
-    for (const c of list(p.Command)) { const s = nameOf(c); if (/^The Monarch/.test(s.Name)) monarch = id; else if (/^The Initiative/.test(s.Name)) initiative = id; if (c.IsCommander) zones.command.push(put(c, 'command').iid); else if (s.Name && !/ Effect$|^Commander/.test(s.Name)) effects.push({ name: plain(s.Name), text: plain(s.AbilityText || s.OracleText || '').slice(0, 500) }); }
+    for (const c of list(p.Command)) { const s = nameOf(c); if (/^The Monarch/.test(s.Name)) monarch = id; else if (/^The Initiative/.test(s.Name)) initiative = id; if (c.IsCommander) { if (!r.dummy) zones.command.push(put(c, 'command').iid); } else if (s.Name && !/ Effect$|^Commander/.test(s.Name)) effects.push({ name: plain(s.Name), text: plain(s.AbilityText || s.OracleText || '').slice(0, 500) }); }
     const top = M.at(p.Library?.[0]); if (top && M.visible.has(top.$key)) zones.top = put(top, 'library').iid;
     const n = counters(p.Counters), pairs = l => Object.fromEntries((l || []).filter(x => x.card).map(x => [tag(x.card.ref), x.value])), mana = Object.fromEntries(Object.entries(p.Mana || {}).filter(([, v]) => v).map(([k, v]) => [COLORS[k] || 'C', v]));
-    players[id] = { id, name: r.name, bot: r.bot, connected: r.connected, color: r.color, mat: r.mat, sleeve: r.sleeve, face: r.face, die: r.die, uid: r.uid, rank: r.rank, ready: true, keep: true, mulls: 0, life: p.Life ?? 0, poison: n.poison || 0, energy: n.energy || 0, experience: n.experience || 0, rad: n.rad || 0, cmdDmg: pairs(p.CommanderDamage), tax: pairs(p.CommanderCast), out: !!p.HasLost || !!game.gave?.includes(id), lost: !!p.HasLost, peek: null, lands: p.NumLandThisTurn || 0, mana, effects, ringed: p.RingLevel || 0, zones, deck: r.deck && { name: r.deck.name, size: r.deck.size, commanders: r.deck.cards.filter(c => c.commander).map(c => ({ name: c.def.name, img: c.def.faces[0].img, small: c.def.faces[0].small, ci: c.def.ci })) }, priority: !!p.HasPriority };
+    players[id] = { id, name: r.name, bot: r.bot, connected: r.connected, color: r.color, mat: r.mat, sleeve: r.sleeve, face: r.face, die: r.die, uid: r.uid, rank: r.rank, ready: true, keep: true, mulls: 0, ...(r.dummy && { dummy: true }), life: p.Life ?? 0, poison: n.poison || 0, energy: n.energy || 0, experience: n.experience || 0, rad: n.rad || 0, cmdDmg: pairs(p.CommanderDamage), tax: pairs(p.CommanderCast), out: !!p.HasLost || !!game.gave?.includes(id), lost: !!p.HasLost, peek: null, lands: p.NumLandThisTurn || 0, mana, effects, ringed: p.RingLevel || 0, zones, deck: r.deck && !r.dummy && { name: r.deck.name, size: r.deck.size, commanders: r.deck.cards.filter(c => c.commander).map(c => ({ name: c.def.name, img: c.def.faces[0].img, small: c.def.faces[0].small, ci: c.def.ci })) }, priority: !!p.HasPriority };
   }
   // Someone who has lost stays at the table, with nothing left on their side.
   const order = game.order; for (const id of order) if (!players[id]) { const r = room.players[id], was = seat.view?.players[id]; players[id] = { ...(was || { id, name: r.name, bot: r.bot, color: r.color, mat: r.mat, sleeve: r.sleeve, face: r.face, die: r.die, uid: r.uid, life: 0, poison: 0, energy: 0, experience: 0, rad: 0, cmdDmg: {}, tax: {}, mana: {}, effects: [], deck: null }), connected: r.connected, rank: r.rank, out: true, zones: { hand: [], graveyard: [], exile: [], command: [], battlefield: [], library: 0, top: null } }; }
@@ -38,6 +45,7 @@ export function buildView(game, seat) {
   }
   const combat = []; for (const b of g.CombatView || []) for (const a of b.attackers || []) if (cards[tag(a.ref)]) combat.push({ iid: tag(a.ref), target: isPlayer(b.defender?.ref) ? pid(b.defender) : b.defender ? tag(b.defender.ref) : null, blocks: (b.blockers || b.plannedBlockers || []).map(r => tag(r.ref)).filter(i => cards[i]) });
   const ph = g.Phase, view = { rules: true, code: room.code, status: game.over ? 'ended' : 'playing', ...(game.over && game.why && { why: game.why }), host: room.host, order, players, cards, stack, turn: { n: g.Turn || 0, active: pid(g.PlayerTurn) || order[0], phase: PHASE[ph] ?? 0, step: STEP[ph] || '', raw: ph }, combat, log: seat.log.slice(-160), monarch, initiative, day: seat.controls?.dayTime?.toLowerCase() || null, settings: room.settings, ...(room.match && { match: room.match }), ...(game.rope && !game.over && { rope: { pid: game.rope.pid, left: Math.max(0, game.rope.until - Date.now()) } }), winner: game.over ? game.winner : null, startedAt: room.startedAt, result: game.over ? room.result : null, me, first: seeRolls(room.first, me) };
+  if (room.solo) view.solo = alone(game, room, me, view, view.turn);
   // An old question means nothing to someone who is out.
   view.ask = game.over || room.first ? null : buildAsk(game, seat, view, put); if (view.players[seat.p.id]?.lost && view.ask) Object.assign(view.ask, { kind: 'wait', request: undefined, playable: [], cards: [], players: [], stack: [], chosen: [] }); for (const c of Object.values(cards)) if (c.def) need.add(c.def); for (const o of view.ask?.request?.options || []) if (o.def) need.add(o.def); return { view, need };
 }

@@ -73,3 +73,9 @@ export function tell(events, old, v, defs, me, mem = {}) {
   return out;
 }
 export const letters = lines => lines.reduce((n, l) => n + (l.quiet || l.small ? 0 : l.t.length + Math.min(110, (l.s || '').length)), 0);
+// A line of the log, said to the player it's about: "casts Sol Ring" becomes "You cast Sol Ring", and "Sai triggers" becomes "Your Sai triggers". Returns [who, text].
+const ODD = { has: 'have', is: 'are', was: 'were', does: 'do', goes: 'go', 'doesn’t': 'don’t', 'doesn\'t': 'don’t' }, one = v => ODD[v] || (/ies$/.test(v) ? v.slice(0, -3) + 'y' : /(?:ch|sh|ss|x|zz|o)es$/.test(v) ? v.slice(0, -2) : /[^s]s$/.test(v) ? v.slice(0, -1) : v);
+export function toYou(text) {
+  const t = String(text || ''), m = /^([a-z’']+)(?=[ :]|$)/.exec(t); if (!m) return ['Your', t]; if (m[1] === 'it') return ['', t];
+  return ['You', (one(m[1]) + t.slice(m[1].length)).replace(/ and ([a-z]+s) /g, (x, v) => ` and ${one(v)} `).replace(/\btheir own\b/g, 'your own').replace(/\btheir\b/g, 'your')];
+}

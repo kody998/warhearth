@@ -1,0 +1,46 @@
+// Testing a deck alone in a real browser with the real engine, on a Mac and on a phone: from the button on the deck's page to beating the dummy.
+// It needs Playwright and the rules engine (./rules, or RULES_HOME). Pictures go to $SHOT when that's set.
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mishaps } from '../../server/mishap.js';
+const HOME = process.env.RULES_HOME || join(import.meta.dirname, '../../rules'), z = ms => new Promise(r => setTimeout(r, ms)), SIZE = { mac: [1280, 800], phone: [390, 844], land: [844, 390] }, PORT = 21000 + Math.floor(Math.random() * 20000), url = `http://127.0.0.1:${PORT}`;
+const pw = (() => { for (const at of [import.meta.url, '/']) try { return createRequire(at)('playwright'); } catch { /* not here */ } return null; })(), skip = !pw ? 'Playwright isn’t installed' : !existsSync(join(HOME, 'engine.jar')) && 'the rules engine isn’t here'; let S, dir, chrome;
+before(async () => {
+  if (skip) return; dir = mkdtempSync(join(tmpdir(), 'wh-alone-')); Object.assign(process.env, { PORT: String(PORT), DATA_DIR: dir, QUIET: '1', RULES_HOME: HOME, RULES_TABLES: '7' }); const { server } = await import('../../server/index.js'), { getRoom } = await import('../../server/rooms.js'); S = { server, getRoom }; if (!server.listening) await new Promise(r => server.once('listening', r));
+  chrome = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+});
+after(async () => { if (skip) return; if (mishaps.length) { console.error('MISHAPS', mishaps); process.exitCode = 1; } await chrome?.close(); S.server.close(); S.server.closeAllConnections?.(); rmSync(dir, { recursive: true, force: true }); setTimeout(() => process.exit(), 1500); });
+async function page(kind, prefs = {}) {
+  const touch = kind !== 'mac', [width, height] = SIZE[kind], c = await chrome.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await c.newPage(), bad = []; p.on('pageerror', e => bad.push(e.message));
+  await p.addInitScript(o => { if (!localStorage.getItem('warhearth')) localStorage.setItem('warhearth', JSON.stringify(o)); }, { name: 'Umbra', quality: 'low', toyed: true, look: 3, tips: ['fling', 'play', 'hold', 'seats', 'views', 'log', 'tidy'], ...prefs }); await p.goto(url); await p.waitForFunction(() => globalThis.warhearth);
+  const o = { p, bad, kind, touch, tap: (x, y) => (touch ? p.touchscreen.tap(x, y) : p.mouse.click(x, y)), view: f => p.evaluate(`(${f})(warhearth.net.view)`), shot: n => process.env.SHOT && p.screenshot({ path: join(process.env.SHOT, `${kind}-${n}.png`) }),
+    stuck: async at => { await o.shot('stuck'); throw new Error(`Stuck at ${at}: ` + JSON.stringify(await o.view(v => ({ turn: v.turn, ask: [v.ask?.kind, v.ask?.busy, v.ask?.text, v.ask?.ok], life: v.order.map(i => v.players[i].life), board: v.order.map(i => v.players[i].zones.battlefield.length), solo: v.solo.n, status: v.status, log: v.log.slice(-4).map(l => l.text || l) })))); },
+    mid: re => p.evaluate(re => { const e = [...document.querySelectorAll('button')].filter(e => e.offsetWidth && !e.closest('.phasebar') && new RegExp(re, 'i').test(e.getAttribute('aria-label') || e.textContent.trim())).at(-1); e?.scrollIntoView({ block: 'nearest', behavior: 'instant' }); const r = e?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; }, re),
+    press: async re => { for (let i = 0; i < 60; i++) { const m = await o.mid(re); if (m) { await o.tap(...m); return; } await z(100); } throw new Error(`Nothing to press: ${re} among ${await p.evaluate(() => [...document.querySelectorAll('button')].filter(e => e.offsetWidth).map(e => e.textContent.trim() || e.ariaLabel).join(' | ').slice(-500))}`); },
+    ready: async (rules = true) => { await p.waitForFunction(r => warhearth.game?.ready && !warhearth.game.prep && !document.querySelector('.gates') && !!warhearth.net.view.rules === r && [...document.querySelectorAll('.mull button')].some(b => /^Keep/.test(b.textContent.trim())), rules, { timeout: 30000 }); await z(900); },
+    keep: async () => { await o.press('^Keep'); await p.waitForFunction(() => (warhearth.net.view.rules ? warhearth.net.view.turn.raw === 'MAIN1' : warhearth.net.view.turn.n === 1) && warhearth.net.view.turn.active === warhearth.net.view.me && !document.querySelector('.mull') && !warhearth.net.gated, null, { timeout: 25000 }); await z(900); } };
+  return o;
+}
+const start = async (kind, prefs) => { const o = await page(kind, prefs); await o.p.evaluate(async () => { const d = (await (await import('/js/official.js')).starters()).decks.find(d => /Reign of Dragons/i.test(d.name)); await warhearth.go('deck', d.id); }); await z(700); await o.press('^Test it alone'); return o; };
+// Lays out a board on the engine itself, which no player can do.
+const board = async (o, mine, theirs) => { const { rules } = await S.getRoom(await o.p.evaluate(() => warhearth.net.code)), { link } = rules.table.host, i = rules.order.indexOf('dummy'); link.send('setSetting', { key: 'devMode', value: 'true' }); await z(200); link.send('dev', { action: 'setupGameState', text: [`activeplayer=p${1 - i}`, 'activephase=DRAW', 'removesummoningsickness=true', `p${1 - i}life=40`, ...['hand', 'graveyard', 'exile', 'command'].flatMap(k => [0, 1].map(n => `p${n}${k}=`)), ...mine.map(l => `p${1 - i}${l}`), ...theirs.map(l => `p${i}${l}`)].join('\n') }); await z(1200); };
+const check = (name, f) => test(name, { skip, timeout: 100000 }, f);
+
+for (const kind of ['mac', 'phone', 'land']) check(`alone with the full rules, from the first hand to beating the dummy (${kind})`, async () => {
+  const o = await start(kind), { p } = o; await o.ready(); assert.equal(await o.view(v => v.players[v.me].zones.hand.length), 7); assert.ok(await o.mid('^Mulligan.*free'), 'the first one is free'); await o.press('^Mulligan'); await p.waitForFunction(() => warhearth.net.view.solo.n === 2); await o.ready(); assert.equal(await o.view(v => v.players[v.me].zones.hand.length), 7, 'and costs no card'); assert.ok(await o.mid('^Mulligan again'));
+  await o.keep(); assert.equal(await o.view(v => v.turn.n), 1); if (kind !== 'mac') await o.press('^Turn 1'); await z(800); const text = await p.evaluate(() => (document.querySelector('.pwin') || document.querySelector('.prac')).textContent); assert.match(text, /Your next card, from 91 left/); assert.match(text, /Full rules/); await o.shot('practice'); if (kind !== 'mac') await o.press('^Close'); await z(400);
+  await board(o, ['battlefield=Grizzly Bears;Grizzly Bears', 'library=Mountain;Mountain;Mountain'], ['life=3', 'library=Mountain;Mountain']); await p.waitForFunction(() => warhearth.net.view.players.dummy.life === 3 && warhearth.net.view.ask?.kind === 'priority', null, { timeout: 9000 }).catch(() => o.stuck('the board')) 
+  await o.press('^Go to combat'); await p.waitForFunction(() => warhearth.net.view.ask?.kind === 'attack', null, { timeout: 9000 }).catch(() => o.stuck('attacking')); await z(700); await o.shot('attack'); await o.press('^(All in|Attack with all)'); await z(500); await o.press('^Attack'); await p.waitForFunction(() => document.querySelector('.pend'), null, { timeout: 25000 }); await z(700); await o.shot('won');
+  assert.match(await p.evaluate(() => document.querySelector('.pend').textContent), /Won on turn/); assert.ok(!await o.mid('^Keep going')); await o.press('^Start over'); await p.waitForFunction(() => warhearth.net.view.solo.n === 3, null, { timeout: 15000 }); await o.ready(); assert.ok(!await p.evaluate(() => document.querySelector('.pend'))); assert.equal(await o.view(v => v.players.dummy.life), 40); assert.deepEqual(o.bad, []); await p.context().close();
+});
+check('to the free table and back, and the choice is remembered (mac)', async () => {
+  const o = await start('mac'), { p } = o; await o.ready(); await o.keep(); await o.press('^Use the free table'); await o.ready(false); await o.keep(); assert.equal(await p.evaluate(() => JSON.parse(localStorage.warhearth).alone), 'free'); await o.press('^Use the full rules'); await o.ready(); assert.equal(await p.evaluate(() => JSON.parse(localStorage.warhearth).alone), 'rules'); assert.deepEqual(o.bad, []); await p.context().close();
+});
+check('a deck the full rules can’t use goes to the free table, and says why (phone)', async () => {
+  const o = await page('phone'), { p } = o; await p.evaluate(async () => { const d = (await (await import('/js/official.js')).starters()).decks.find(d => /Reign of Dragons/i.test(d.name)); await (await import('/js/store.js')).saveDeck({ ...d, id: 'short', name: 'Half a deck', cards: d.cards.slice(0, 30) }); await warhearth.go('deck', 'short'); }); await z(700);
+  await o.press('^Test it alone'); await o.ready(false); assert.match(await p.evaluate(() => document.querySelector('.mull').textContent), /can’t use the full rules yet: .{12,}you move the cards yourself/); await o.shot('short'); assert.deepEqual(o.bad, []); await p.context().close();
+});

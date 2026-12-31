@@ -506,7 +506,7 @@ body:not(.v-home):not(.v-game):not(.v-meet) .mpill{top:auto;bottom:calc(14px + v
 .prac header{display:flex;align-items:center;gap:2px}.ptog{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 4px 6px 14px;border:0;background:none;color:inherit;font:600 14.5px/1.2 Figtree,sans-serif;text-align:left;cursor:pointer}.ptog b{font:700 17px/1 var(--btn);color:#f3dcae}.ptog span{flex:1;white-space:nowrap}.ptog .ic{width:18px;height:18px;color:#d9ab63;transition:rotate .2s}.prac:not(.shut) .ptog .ic{rotate:180deg}.pagain{flex:none;width:46px;height:46px;color:#f4cf8c}.prac:not(.shut) .pagain{display:none}
 .pbody{display:grid;gap:9px;padding:2px 14px 14px}.pbody h4{margin:0;font:600 13.5px/1.3 Figtree,sans-serif;color:#cbb08a}.pbody p{margin:0;font-size:14px;line-height:1.35}.podds{display:grid;gap:6px}.podds>div{display:grid;grid-template-columns:92px 1fr 38px 22px;align-items:center;gap:7px;font:600 14px/1.1 Figtree,sans-serif}.podds i{height:8px;border-radius:5px;background:linear-gradient(90deg,#b67d37,#f0c878) 0/calc(var(--v)*100%) 100% no-repeat #0009;box-shadow:inset 0 0 0 1px #0008}.podds>div:first-child i{background-image:linear-gradient(90deg,#4f7a34,#a5d26c)}.podds b{text-align:right;font-variant-numeric:tabular-nums}.podds small{text-align:right;color:#b39a78;font-size:13px}.pbody .row{flex-wrap:nowrap;gap:8px;margin-top:3px}.pbody .btn{flex:1;white-space:nowrap;justify-content:center;padding-inline:8px}
 .pend{position:absolute;z-index:70;left:50%;top:42%;translate:-50% -50%;width:min(640px,calc(100% - 28px));padding:24px 22px 22px;border-radius:16px;text-align:center;background:linear-gradient(#251916f7,#120b0bf7);box-shadow:inset 0 0 0 1px #c9964c,0 24px 70px #000d;animation:scin2 .35s both cubic-bezier(.2,.9,.3,1.2)}@keyframes scin2{0%{opacity:0;transform:scale(.86)}}.pend h2{margin:0 0 6px;font:700 34px/1.1 var(--btn);color:#f6dca6}.pend p{margin:0 auto 18px;max-width:44ch;font-size:16px;line-height:1.4}
-.game:has(.mull) .prac,.game.asking .prac{visibility:hidden}
+.game:has(.mull) .prac,.game.asking .prac,.game:has(.cardpanel:not([hidden])) .prac,.game:has(.log:not([hidden])) .prac{visibility:hidden}
 @media(max-width:600px),(max-height:480px){.prac{right:6px;top:calc(6px + var(--st,0px));z-index:26}.solo .chips{margin-right:138px}.prac.shut{width:134px}.prac.shut .ptog{gap:1px 6px;display:grid;grid-template-columns:auto auto;min-height:48px;padding:5px 0 5px 11px}.prac.shut .ptog span{grid-row:2;font-size:13px}.prac.shut .pagain{width:42px}.prac.shut .ptog .ic{width:15px;height:15px}.pend .btn{flex:1 1 100%}}
 /* a smaller window: room for your whole life total and the three quick buttons */
 @media(min-width:601px) and (max-width:1180px) and (min-height:481px){.lifebox:not(.plain){padding-inline:8px;gap:4px}.lifebox:not(.plain) .pface{width:62px;height:62px;margin:-6px 0 -2px -2px}.quick .btn .ic{display:none}}
@@ -713,3 +713,47 @@ html,body{overscroll-behavior:none}.sheet>.body{overscroll-behavior:contain}
 /* On the narrowest phones the step of the fight has the bar to itself. */
 @media(max-width:350px){.phasebar:has(.sub) .pr{display:none}}
 @media(max-height:480px){.chip .inb,.chip .inb.dire{left:calc(100% - 12px);right:auto}}
+/* The size of a creature stays whole, and its damage stands beside it. */
+.cl b i{font-style:normal;margin-left:4px;padding:0 4px;border-radius:4px;background:#8f1f16;color:#fff;font-size:.78em}
+/* Choosing something on the stack: what can't be chosen steps back. */
+.si.cant{opacity:.42}
+/* ---- Fingers ---- On a touch screen everything that can be pressed is at least 44 px high, and the button that does the thing is bigger than the ones beside it. */
+@keyframes here{from{opacity:0;transform:translateY(5px)}}
+@media(pointer:coarse){
+  .game .btn,.game .btn.sm{min-height:44px}
+  .game .tools .ibtn,.game .tools .tb{width:44px;height:44px;min-width:44px;min-height:44px;margin:0}
+  .game .tools:has(.mic) .ibtn,.game .tools:has(.mic) .tb{width:40px;min-width:40px}
+  .game .tools{gap:3px;padding:3px}
+  .game .cardpanel .x{width:44px;height:44px}
+  .chip{position:relative}
+  .chip::before{content:"";position:absolute;inset:-5px 0}
+  .stackbox .sth{min-height:44px}
+  .stackbox .sf .btn{min-height:44px}
+  .stackbox .sf .btn.go{min-height:48px}
+  /* The card's panel stands where it opens. What the card is for comes first, full width; the rest share rows. */
+  .cardpanel{animation:here .12s}
+  .cardpanel .grp{display:flex;flex-wrap:wrap;gap:8px}
+  .cardpanel .grp .btn{flex:1 1 40%;min-height:44px;justify-content:flex-start;padding-inline:12px}
+  .cardpanel .grp .btn.go{flex:1 1 100%;min-height:50px;justify-content:center;font-size:18px}
+  .cardpanel .grp:has(.btn.go) .btn:not(.go){flex-grow:1}
+  .ovl .btn.sm,.sheet .btn.sm,.sheet .btn{min-height:44px}
+  .lp .ibtn,.lifegrid .ibtn{width:46px;height:46px}
+}
+@media(pointer:coarse) and (max-height:480px){
+  .turnbox .row .btn.go,.turnbox .row .btn.fight{min-height:48px}
+  .warring .modebar .btn{min-height:44px}
+  .modebar .btn.btn{min-height:44px}
+  .chip::before{inset:-4px 0}
+}
+@media(pointer:coarse){
+  .cardpanel .grp .btn{font-size:15px;text-align:left;line-height:1.12}
+  .cardpanel .grp .btn.go{text-align:center}
+  .prac.shut .pagain{width:44px}
+  .game .lifebox .life{min-height:44px}
+}
+@media(pointer:coarse) and (max-height:480px){.turnbox .row .btn.btn:not(.go,.fight){min-height:44px}.game:has(.stackbox.on):not(:has(.chip:nth-child(4))) .crier{right:auto;left:8px;top:106px}}
+/* Testing a deck alone on a phone: two players at the top, and the practice panel beside them, not over them. */
+@media(max-width:600px){.solo .chips{margin-right:134px}.solo .chips .chip{min-width:0;flex:1 1 0}}
+/* Which rules a test game is played by. */
+.pmode{display:grid;gap:3px;margin-top:10px;padding-top:9px;border-top:1px solid #a97c4255;font-size:13.5px;line-height:1.35}.pmode b{color:#f1cf8f}.pmode .btn{justify-self:start;margin-top:5px}
+.busy.full>span{max-width:34ch;text-align:center;color:#d9c7a4}.busy.full .row{margin-top:8px}

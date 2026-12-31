@@ -8,6 +8,7 @@ import { exact } from './brief.js';
 import { shade } from './shades.js';
 import { grade, brief } from './power.js';
 import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
+import { star, arrival, counters, stubborn, pick } from './count.js';
 import { paceOf } from './pace.js';
 import { forecast } from './fight.js';
 import { SETS } from './rewards.js';
@@ -52,6 +53,8 @@ export function log(s, text, pid = null, kind = 'sys') {
   if (s.log.length > 250) s.log.splice(0, s.log.length - 250);
 }
 
+// The first mulligan costs nothing at a table of three or more. Between two players every one does. A deck tried out alone is tried out for a full table.
+export const gift = s => (s.solo || s.order.length > 2 ? 1 : 0);
 // A dummy is somebody to aim at when you try a deck by yourself: it has a life total and no deck, and never gets a turn.
 export function addPlayer(s, id, { name, bot = false, dummy = false } = {}) {
   if (s.players[id]) { s.players[id].connected = true; return { ok: true }; }
@@ -131,7 +134,8 @@ export function numericPT(s, c) {
   const b = s.cards && s.settings?.guide !== false ? boosts(s, c) : { p: 0, t: 0 };
   if (c.down) return { p: 2 + add + b.p, t: 2 + add + b.t };
   if (f?.p == null) return null;
-  return { p: base(f.p) + add + b.p + (k.power || 0), t: base(f.t) + add + b.t + (k.toughness || 0) };
+  const x = s.cards && s.settings?.guide !== false ? star(s, c) : null; /* a printed star, when the card's own words can be counted */
+  return { p: (x?.p ?? base(f.p)) + add + b.p + (k.power || 0), t: (x?.t ?? base(f.t)) + add + b.t + (k.toughness || 0) };
 }
 
 // What just happened, for the abilities that watch for it. Read and cleared at the end of every action.
@@ -162,6 +166,13 @@ function moveTo(s, c, zone, o = {}) {
   }
   return { from, wasCtrl };
 }
+
+// How a permanent comes in, by its own text and by everyone's cards: tapped, with counters on it, or after a question for its controller.
+function comeIn(s, c, how) {
+  const p = s.players[c.ctrl]; if (how.tapped) c.tapped = true; for (const [k, n] of Object.entries(how.put)) c.counters[k] = (c.counters[k] || 0) + n;
+  if (how.ask && p) (p.todo ||= []).push({ id: uid(6), src: c.iid, def: c.def, face: c.face, name: nameOf(s, c), enters: true, tapped: how.tapped, life: how.ask.life, text: tell(s, c, how.ask.text) });
+}
+const wayIn = (s, c, xv) => { recount(s); return arrival(s, c.ctrl, c, xv); };
 
 function drawN(s, p, n, ev, step) {
   const got = [];
@@ -226,6 +237,7 @@ function settle(s, ev) {
 function toStack(s, by, { src, def, face = 0, name, text, does, about, trigger, x }) { const c = { iid: uid(), def, owner: by, ctrl: by, zone: 'stack', token: true, ability: true, trigger: !!trigger, src, name, text: lines(text, 900), does: lines(does, 900), about, commander: false, x: 0, y: 0, z: 0 }; resetCard(c); c.face = face; c.cast = { by, holds: [], xv: x }; s.cards[c.iid] = c; s.stack.push(c.iid); return c.iid; }
 function bury(s, c, ev, why, how = 'destroy') { const from = { x: c.x, y: c.y, ctrl: c.ctrl, zone: c.zone, owner: c.owner }, type = typeOf(s, c), nm = nameOf(s, c), pid = c.ctrl, r = moveTo(s, c, 'graveyard'); ev.push({ e: 'move', iid: c.iid, how, from, to: 'graveyard', gone: r.gone, pid, type, late: true }); if (why) log(s, `${nm} ${why}`, pid, 'combat'); }
 function tidyUp(s, ev) {
+  recount(s); // what counts creatures, lands or life counts them again
   for (const c of Object.values(s.cards)) {
     if (c.zone !== 'battlefield' || c.down) continue; const T = typeOf(s, c), pt = /Creature/.test(T) ? numericPT(s, c) : null, base = parseInt(faceOf(s, c)?.t, 10);
     if (pt && base > 0 && pt.t <= 0) bury(s, c, ev, 'has no toughness left, so it dies', 'none'); else if (pt && c.dmg > 0 && pt.t > 0 && c.dmg >= pt.t && !hasKw(s, c, 'Indestructible')) bury(s, c, ev, 'takes lethal damage and dies');
@@ -241,11 +253,21 @@ function payFor(s, p, r, ev) {
 const spellText = t => String(t || '').replace(/\([^)]*\)/g, '').split('\n').map(l => l.trim()).filter(l => l && !/^(?:[A-Z][\w ]+ (?:\{|—\{)|(?:As an additional cost|This spell (?:costs|can)|You may cast|Cast this|If this spell was))/.test(l) && !/^[A-Z][a-z]+(?: [a-z]+)?(?:, [a-z ]+)*$/.test(l)).join('\n');
 // Carries out a text the table fully understands. Anything else becomes a reminder for its controller.
 function carryOut(s, p, o, ev) {
-  const def = s.defs[o.def], src = s.cards[o.src], text = countX(s, p.id, src, o.does, o.xv), self = src?.zone === 'battlefield' ? src.iid : null, acts = effects(text, def, s.defs, self);
+  recount(s); const def = s.defs[o.def], src = s.cards[o.src], text = countX(s, p.id, src, o.does, o.xv), self = src?.zone === 'battlefield' ? src.iid : null, acts = effects(text, def, s.defs, self);
   if (acts) { for (const a of acts) { const x = { ...a, src: o.src }; if (x.n === 0 || x.d === 0) continue; if (x.iids === 'creatures') x.iids = p.zones.battlefield.filter(i => /Creature/.test(typeOf(s, s.cards[i]))); if (x.iids && !x.iids.filter(Boolean).length) continue; A[x.a](s, p, x, ev); } return; }
   // A hundred of the same reminder is one reminder that says how many.
   const say = !p.out && tell(s, src || { def: o.def, face: o.face }, text), twin = say && p.todo?.find(t => t.text === say && t.def === o.def && t.src === self && !t.cost && !t.legend); if (twin) { twin.n = (twin.n || 1) + 1; return; }
   if (!p.out) (p.todo ||= []).push({ id: uid(6), src: self, def: o.def, face: o.face || 0, name: o.name, text: say });
+}
+// A counterspell reaches the spell it was aimed at. If that one is gone, or can't be countered, nothing else is hit instead.
+function stopSpell(s, c, by, aim, f, o, ev) {
+  recount(s); const p = s.players[by], q = s.cards[aim], no = counters(s, by, c, f), after = () => { if (no?.rest) carryOut(s, p, { ...o, does: no.rest }, ev); };
+  if (!no?.sure) return carryOut(s, p, { ...o, does: spellText(f.text) }, ev);
+  if (!q || q.zone !== 'stack' || no.sure && !no.list.includes(q)) return log(s, `${f.name} has nothing left to counter, so it does nothing`, by, 'cast');
+  const nm = q.ability ? `${q.name}’s ability` : nameOf(s, q); if (stubborn(s, q)) { log(s, `${nm} can’t be countered`, by, 'cast'); return after(); }
+  const x = o.xv ?? 0, toll = no.unless?.replace(/\{X\}/, `{${x}}`), foe = s.players[q.cast.by];
+  if (toll && foe && !foe.out && pay(s, foe.id, toll).ok) { (foe.todo ||= []).unshift({ id: uid(6), src: null, def: c.def, face: 0, name: f.name, saves: q.iid, toll, by, what: nm, exile: no.exile, text: `Pay ${toll}, or ${f.name} counters ${nm}.` }); return after(); }
+  A.counterSpell(s, p, { iid: q.iid, to: no.exile ? 'exile' : undefined }, ev); after();
 }
 function untapAll(s, p, ev) {
   const ids = p.zones.battlefield.filter(i => s.cards[i].tapped);
@@ -356,7 +378,7 @@ const A = {
   },
   keep(s, p, a, ev) {
     if (p.keep) return;
-    const need = Math.max(0, p.mulls - 1), ids = [...new Set(a.bottom || [])].filter(i => p.zones.hand.includes(i)); // first multiplayer mulligan is free
+    const need = Math.max(0, p.mulls - gift(s)), ids = [...new Set(a.bottom || [])].filter(i => p.zones.hand.includes(i));
     if (ids.length !== need) return `Choose ${need} card${need === 1 ? '' : 's'} to put on the bottom.`;
     ids.forEach(i => moveTo(s, s.cards[i], 'library', { pos: 'bottom' }));
     p.keep = true; log(s, `keeps ${p.zones.hand.length} cards`, p.id);
@@ -381,7 +403,7 @@ const A = {
       if (a.to === 'battlefield' && a.x != null && a.iids.length > 1) { const k = at++ % 6; o.x = Number(a.x) + k * .022; o.y = Number(a.y) + k * .01; }
       if (a.to === 'battlefield' && f !== 'battlefield' && !a.ctrl && how === 'reanimate') o.ctrl = p.id;
       const wasDown = c.down; if (how === 'sacrifice' && f === 'battlefield' || how === 'discard' && f === 'hand') news.push({ k: how === 'discard' ? 'discard' : 'sac', pid: p.id, c: { ...c } });
-      const r = moveTo(s, c, a.to, o); if (a.mix && a.to === 'library') { shuffleLib(s, s.players[c.owner]); ev.push({ e: 'shuffle', pid: c.owner }); }
+      const r = moveTo(s, c, a.to, o); if (a.to === 'battlefield' && f !== 'battlefield' && s.turn.n && s.settings.guide !== false && !a.tapped) comeIn(s, c, wayIn(s, c)); if (a.mix && a.to === 'library') { shuffleLib(s, s.players[c.owner]); ev.push({ e: 'shuffle', pid: c.owner }); }
       if (f === 'battlefield' && a.to === 'battlefield' && !a.how) { ev.push({ e: 'slide', iid }); if (snap.ctrl !== c.ctrl) log(s, `gives ${nm} to ${s.players[c.ctrl].name}`, p.id); continue; }
       if (a.to === 'battlefield' && /Land/.test(type) && f === 'hand') p.lands++;
       ev.push({ e: 'move', iid, how, from: snap, to: a.to, gone: r.gone, pid: p.id, ...(PRIVATE.has(f) && PRIVATE.has(a.to) || wasDown ? {} : { type }), pos: a.pos });
@@ -396,10 +418,11 @@ const A = {
   cast(s, p, a, ev) {
     const c = s.cards[a.iid]; if (!c || !mayTouch(s, p, c) || c.zone === 'battlefield' || c.zone === 'stack') return 'You can’t cast that.';
     const from = c.zone; if (s.settings.guide !== false && !a.free && (from === 'hand' || from === 'command')) { const q = price4(s, p.id, c, a); payFor(s, p, pay(s, p.id, q.cost, q), ev); } pull(s, c); c.zone = 'stack'; c.ctrl = p.id; c.face = int(a.face, 0, 1, 0); if (!s.defs[c.def].faces[c.face]) c.face = 0;
-    c.cast = { by: p.id, x: a.at?.x, y: a.at?.y, holds: [], down: !!a.down, xv: a.x ? int(a.x, 0, 99) : undefined }; c.down = !!a.down; s.stack.push(c.iid);
+    const no = s.settings.guide !== false && !a.down && counters(s, p.id, c, faceOf(s, c)), aim = no?.sure && (no.list.find(q => q.iid === a.aim) || (no.list.length === 1 ? no.list[0] : null));
+    c.cast = { by: p.id, x: a.at?.x, y: a.at?.y, holds: [], down: !!a.down, xv: a.x ? int(a.x, 0, 99) : undefined, aim: aim?.iid }; for (const i of s.stack) { const h = s.cards[i].cast.holds; if (h.includes(p.id)) h.splice(h.indexOf(p.id), 1); } /* this was the answer they were waiting to give */ c.down = !!a.down; s.stack.push(c.iid);
     if (from === 'command') p.tax[c.iid] = (p.tax[c.iid] || 0) + 1; p.casts = (p.casts || 0) + 1; news.push({ k: 'cast', pid: p.id, c, nth: p.casts });
     ev.push({ e: 'cast', iid: c.iid, pid: p.id, from, commander: !!c.commander });
-    log(s, `casts ${nameOf(s, c)}${from !== 'hand' ? ` from ${WHERE[from]}` : ''}${from === 'command' && p.tax[c.iid] > 1 ? ` (tax was ${(p.tax[c.iid] - 1) * 2})` : ''}`, p.id, 'cast');
+    log(s, `casts ${nameOf(s, c)}${from !== 'hand' ? ` from ${WHERE[from]}` : ''}${from === 'command' && p.tax[c.iid] > 1 ? ` (tax was ${(p.tax[c.iid] - 1) * 2})` : ''}${aim ? `, aimed at ${aim.ability ? `${aim.name}’s ability` : nameOf(s, aim)}` : ''}`, p.id, 'cast');
   },
   hold(s, p, a, ev) {
     const c = s.cards[a.iid]; if (!c || c.zone !== 'stack') return;
@@ -407,11 +430,11 @@ const A = {
   },
   resolve(s, p, a, ev) {
     const c = s.cards[a.iid]; if (!c || c.zone !== 'stack') return;
-    if (a.auto && c.cast.holds.length) return; if (s.settings.guide !== false && s.stack.at(-1) !== c.iid && !a.force) return 'The newest thing on the stack resolves first.';
+    if (a.auto && c.cast.holds.length) return; if (s.settings.guide !== false && s.stack.at(-1) !== c.iid && !a.force) return 'The newest thing on the stack resolves first.'; const owes = !a.force && s.order.find(i => !s.players[i].out && s.players[i].todo?.some(t => t.saves === c.iid)); if (owes) return `${s.players[owes].name} decides first whether to pay for ${nameOf(s, c)}.`;
     if (c.ability) { s.stack.splice(s.stack.indexOf(c.iid), 1); delete s.cards[c.iid]; ev.push({ e: 'done', iid: c.iid, src: c.src, pid: c.cast.by, ok: true }); carryOut(s, s.players[c.cast.by], { ...c, xv: c.cast.xv }, ev);
       // The same trigger many times over: all of them go at once, unless someone wants to respond.
       const t = a.all && s.cards[s.stack.at(-1)]; if (t?.ability && t.def === c.def && t.text === c.text && t.src === c.src && t.cast.by === c.cast.by && !t.cast.holds.length && !s.players[t.cast.by].peek) A.resolve(s, p, { ...a, iid: t.iid }, ev); return; }
-    const xv = c.cast.xv;
+    const xv = c.cast.xv, aim = c.cast.aim;
     const t = typeOf(s, c), by = c.cast.by, perm = c.down || !/Instant|Sorcery/.test(t);
     if (perm) {
       const spot = c.cast.x != null ? c.cast : autoSpot(s, by, t, c.def), face = c.face, down = c.down;
@@ -419,12 +442,12 @@ const A = {
       const loy = parseInt(faceOf(s, c)?.loy, 10); if (loy) c.counters.loyalty = loy;
     } else { const face = c.face; if (c.token) delete s.cards[c.iid], s.stack.splice(s.stack.indexOf(c.iid), 1); else moveTo(s, c, 'graveyard'); c.face = c.token ? face : 0; }
     delete c.cast; ev.push({ e: 'resolve', iid: c.iid, def: c.def, face: c.face, pid: by, perm, type: t, commander: !!c.commander });
-    if (s.settings.guide === false) return; const f0 = s.defs[c.def].faces[perm ? c.face : 0]; if (!perm) carryOut(s, s.players[by], { does: spellText(f0.text), def: c.def, face: 0, src: null, name: f0.name, xv }, ev); else if (/Aura/.test(t) && !c.down) s.players[by].todo.push({ id: uid(6), src: c.iid, def: c.def, face: c.face, name: f0.name, attach: true, text: (f0.text || '').split('\n')[0] });
-    if (perm && xv && /enters with X/.test(f0.text || '')) c.counters['+1/+1'] = xv;
+    if (s.settings.guide === false) return; const f0 = s.defs[c.def].faces[perm ? c.face : 0]; if (!perm) { const o = { def: c.def, face: 0, src: null, name: f0.name, xv }; if (!aim) return carryOut(s, s.players[by], { ...o, does: spellText(f0.text) }, ev); return stopSpell(s, c, by, aim, f0, o, ev); } else if (/Aura/.test(t) && !c.down) s.players[by].todo.push({ id: uid(6), src: c.iid, def: c.def, face: c.face, name: f0.name, attach: true, text: (f0.text || '').split('\n')[0] });
+    comeIn(s, c, wayIn(s, c, xv));
   },
   counterSpell(s, p, a, ev) {
-    const c = s.cards[a.iid]; if (!c || c.zone !== 'stack') return;
-    const nm = c.ability ? `${c.name}’s ability` : nameOf(s, c); if (c.ability) { s.stack.splice(s.stack.indexOf(c.iid), 1); delete s.cards[c.iid]; } else moveTo(s, c, a.to === 'exile' ? 'exile' : 'graveyard'); delete c.cast;
+    const c = s.cards[a.iid]; if (!c || c.zone !== 'stack') return; if (s.settings.guide !== false && !a.force && stubborn(s, c)) return `${nameOf(s, c)} can’t be countered.`;
+    for (const q of Object.values(s.players)) q.todo = (q.todo || []).filter(t => t.saves !== c.iid); const nm = c.ability ? `${c.name}’s ability` : nameOf(s, c); if (c.ability) { s.stack.splice(s.stack.indexOf(c.iid), 1); delete s.cards[c.iid]; } else moveTo(s, c, a.to === 'exile' ? 'exile' : 'graveyard'); delete c.cast;
     ev.push({ e: 'countered', iid: c.iid, pid: p.id }); log(s, `counters ${nm}`, p.id, 'cast');
   },
   tap(s, p, a, ev) {
@@ -455,8 +478,9 @@ const A = {
   },
   tax(s, p, a) { const c = s.cards[a.iid]; if (c?.commander && c.owner === p.id) p.tax[c.iid] = Math.max(0, (p.tax[c.iid] || 0) + int(a.d, -20, 20)); },
   counter(s, p, a, ev) {
-    const kind = str(a.kind, 18) || 'counter', d = int(a.d, -HUGE, HUGE, 1), ids = [];
-    for (const i of a.iids || []) { const c = s.cards[i]; if (c?.zone !== 'battlefield' || !mayTouch(s, p, c)) continue; const v = clamp((c.counters[kind] || 0) + d, 0, HUGE); if (v) c.counters[kind] = v; else delete c.counters[kind]; ids.push(i); }
+    const kind = str(a.kind, 18) || 'counter', d = int(a.d, -HUGE, HUGE, 1), ids = [], from = s.cards[a.src] || { iid: '-' };
+    // "Each artifact creature you control": every one that fits gets them once. Nothing is chosen.
+    for (const i of typeof a.each === 'string' ? (pick(s, p.id, from, a.each.slice(0, 120)) || []).map(c => c.iid) : a.iids || []) { const c = s.cards[i]; if (c?.zone !== 'battlefield' || !mayTouch(s, p, c)) continue; const v = clamp((c.counters[kind] || 0) + d, 0, HUGE); if (v) c.counters[kind] = v; else delete c.counters[kind]; ids.push(i); }
     if (ids.length) { ev.push({ e: 'counter', iids: ids, kind, d, pid: p.id }); log(s, `${d > 0 ? 'adds' : 'removes'} ${exact(Math.abs(d))} ${kind} on ${ids.length > 2 ? ids.length + ' permanents' : ids.map(i => nameOf(s, s.cards[i])).join(', ')}`, p.id); }
   },
   proliferate(s, p, a, ev) {
@@ -465,11 +489,11 @@ const A = {
   },
   token(s, p, a, ev) {
     let def = s.defs[a.defId]; if (!def && a.def) { def = { ...cleanDef(a.def), token: true }; s.defs[def.id] = def; } if (!def) return 'That token isn’t available.';
-    const room = MOST - Object.values(s.cards).filter(c => c.token).length, n = Math.min(room, int(a.n, 1, 1000, 1)), iids = []; if (room < 1) return `The table is full. It holds ${MOST.toLocaleString('en-US')} tokens at most.`; let spot = null;
+    const room = MOST - Object.values(s.cards).filter(c => c.token).length, n = Math.min(room, int(a.n, 1, 1000, 1)), iids = []; if (room < 1) return `The table is full. It holds ${MOST.toLocaleString('en-US')} tokens at most.`; let spot = null, way = null;
     for (let i = 0; i < n; i++) {
-      const c = { iid: uid(), def: def.id, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); s.cards[c.iid] = c;
+      const c = { iid: uid(), def: def.id, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); s.cards[c.iid] = c; if (!i && s.settings.guide !== false) way = wayIn(s, c);
       const at = a.x != null && !i ? a : i && n > 6 ? { x: spot.x + i % 6 * .022, y: spot.y + i % 6 * .01 } : autoSpot(s, p.id, 'Token ' + def.faces[0].type, def.id, n > 6); spot ||= at;
-      Object.assign(c, { x: clamp(at.x, 0.03, 0.97), y: clamp(at.y, 0.05, 0.95), z: ++s.z, tapped: !!a.tapped, sick: true }); p.zones.battlefield.push(c.iid); iids.push(c.iid); news.push({ k: 'enter', pid: p.id, c });
+      Object.assign(c, { x: clamp(at.x, 0.03, 0.97), y: clamp(at.y, 0.05, 0.95), z: ++s.z, tapped: !!a.tapped, sick: true }); if (way) comeIn(s, c, way); p.zones.battlefield.push(c.iid); iids.push(c.iid); news.push({ k: 'enter', pid: p.id, c });
     }
     recount(s); ev.push({ e: 'token', iids, pid: p.id, src: a.src }); log(s, `creates ${n > 1 ? n.toLocaleString('en-US') + '× ' : ''}${def.name}${n > 1 ? '' : ' token'}`, p.id);
   },
@@ -477,7 +501,7 @@ const A = {
     const src = s.cards[a.iid]; if (!src || !visible(s, p.id, src) || !['battlefield', 'stack', 'graveyard', 'exile'].includes(src.zone)) return;
     if (a.n > 1) { const room = MOST - Object.values(s.cards).filter(c => c.token).length, n = Math.min(room, int(a.n, 1, 1000, 1)), got = []; if (n < 1) return `The table is full. It holds ${MOST.toLocaleString('en-US')} tokens at most.`; let at; for (let i = 0; i < n; i++) { const e = []; A.copy(s, p, { iid: a.iid, at: at && n > 6 ? { x: at.x + i % 6 * .022, y: at.y + i % 6 * .01 } : null, lot: n > 6 }, e); got.push(e[0].iids[0]); at ||= s.cards[got[0]]; } ev.push({ e: 'token', iids: got, pid: p.id, src: src.iid }); return; }
     const c = { iid: uid(), def: src.def, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); c.face = src.face; s.cards[c.iid] = c; recount(s);
-    Object.assign(c, a.at || autoSpot(s, p.id, typeOf(s, c), c.def, a.lot), { z: ++s.z, sick: /Creature/.test(typeOf(s, c)) }); p.zones.battlefield.push(c.iid); news.push({ k: 'enter', pid: p.id, c }); ev.push({ e: 'token', iids: [c.iid], pid: p.id, src: src.iid }); log(s, `copies ${nameOf(s, src)}`, p.id);
+    Object.assign(c, a.at || autoSpot(s, p.id, typeOf(s, c), c.def, a.lot), { z: ++s.z, sick: /Creature/.test(typeOf(s, c)) }); p.zones.battlefield.push(c.iid); if (s.settings.guide !== false && s.turn.n) comeIn(s, c, wayIn(s, c)); news.push({ k: 'enter', pid: p.id, c }); ev.push({ e: 'token', iids: [c.iid], pid: p.id, src: src.iid }); log(s, `copies ${nameOf(s, src)}`, p.id);
   },
   attach(s, p, a, ev) {
     const c = s.cards[a.iid], t = s.cards[a.to]; if (!c || c.zone !== 'battlefield' || !mayTouch(s, p, c)) return;
@@ -525,7 +549,12 @@ const A = {
     const iid = toStack(s, p.id, { src: c.iid, def: c.def, face: c.face, name: nm, text: tell(s, c, `${k.cost}: ${k.text}`), does: k.text, x: xv || undefined }); ev.push({ e: 'trigger', iid, src: c.iid, pid: p.id, active: true }); log(s, `uses ${nm}: ${tell(s, c, k.text)}`, p.id, 'cast');
     if (k.sac) { news.push({ k: 'sac', pid: p.id, c: { ...c } }); bury(s, c, ev, null, 'sacrifice'); } if (k.also) p.todo.push({ id: uid(6), src: k.sac ? null : c.iid, def: c.def, face: c.face, name: nm, cost: true, text: `Pay the rest of the cost: ${tell(s, c, k.cost)}` });
   },
-  did(s, p, a) { const t = p.todo?.find(t => t.id === a.id); if (t?.n > 1 && !a.all) { t.n--; t.id = uid(6); return; } p.todo = (p.todo || []).filter(t => t.id !== a.id); },
+  did(s, p, a, ev) {
+    const t = p.todo?.find(t => t.id === a.id), c = t && s.cards[t.src];
+    if (t?.enters) { p.todo = p.todo.filter(x => x !== t); if (c?.zone !== 'battlefield') return; c.tapped = !a.yes; if (a.yes && t.life) setLife(s, p, -t.life, ev, c.iid); log(s, `${t.name} comes in ${a.yes ? 'untapped' : 'tapped'}${a.yes && t.life ? ` for ${t.life} life` : ''}`, p.id); return; }
+    if (t?.saves) { const q = s.cards[t.saves], r = a.yes && pay(s, p.id, t.toll); if (a.yes && !r.ok) return `You can’t pay ${t.toll}.`; p.todo = p.todo.filter(x => x !== t); if (a.yes) { payFor(s, p, r, ev); log(s, `pays ${t.toll}, so ${t.what} stays on the stack`, p.id); } else if (q?.zone === 'stack') A.counterSpell(s, s.players[t.by] || p, { iid: t.saves, to: t.exile ? 'exile' : undefined }, ev); return; }
+    if (t?.n > 1 && !a.all) { t.n--; t.id = uid(6); return; } p.todo = (p.todo || []).filter(t => t.id !== a.id);
+  },
   nextTurn(s, p, a, ev) { if (s.turn.active !== p.id && !s.settings.openTable && s.host !== p.id) return 'It isn’t your turn.'; log(s, 'ends the turn', s.turn.active); const t = s.turn; if (s.settings.guide === false || t.phase === 6 || t.ending || t.active !== p.id && a.force) { if (t.phase === 6 && !t.ending && t.active === p.id) s.players[t.active].todo = []; return nextTurn(s, ev); } t.go = false; enter(s, 6, ev); t.ending = true; },
   attack(s, p, a, ev) {
     const list = []; if (s.turn.phase < 4) enter(s, 4, ev);

@@ -1,5 +1,6 @@
 // Reads a card's printed text and works out (1) which animation suits it and (2) which one-tap
 // actions to offer. It assists the players; it is not a rules engine.
+import { kind } from './count.js';
 const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, thirteen: 13, twenty: 20 };
 const n = w => (w == null ? 1 : NUM[w.toLowerCase()] ?? (parseInt(w, 10) || 1));
 const W = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|thirteen|twenty|\\d+)';
@@ -34,7 +35,7 @@ export function quickActions(def, face = 0, defs = {}) {
   if (/destroy (target|up to|another target)/.test(low)) add('Destroy target', 'shatter', { target: { kind: 'destroy' } });
   if (/attach (~|it|this \w+|[\w ,'’-]{2,40}) to target|^enchant \w+$/m.test(String(f.text).toLowerCase())) add('Choose what to attach it to', 'link', { target: { kind: 'attach' } });
   if (/exile (target|up to|another target)/.test(low)) add('Exile target', 'mote', { target: { kind: 'exile' } });
-  if (/counter (target|that) .{0,40}(spell|ability)/.test(low)) add('Counter a spell', 'ward', { counter: true });
+  if ((m = /counter (target [^.]*?(?:spell|ability)[^.]*|that spell)/i.exec(t))) add(/abilit/.test(m[1]) ? 'Counter it' : 'Counter a spell', 'ward', { counter: `Counter ${/^that/.test(m[1]) ? 'target spell' : m[1]}.` });
   if (/return (target|up to|another target).{0,60}owner's hand/.test(low)) add('Return target to hand', 'swirl', { target: { kind: 'bounce' } });
   if (/gain control of/.test(low)) add('Take control of target', 'hand', { target: { kind: 'control' } });
   if ((m = low.match(re(`(each player|each opponent|target player|you|,|\\.|^|then|may|and|:)\\s*(?:may )?draws? ${W} cards?`)))) { const k = n(m[2]); if (/each player/.test(m[1])) add(`Everyone draws ${k}`, 'cards', { act: { a: 'drawEach', n: k } }); else if (!/each opponent/.test(m[1])) add(`Draw ${k}`, 'cards', { act: { a: 'draw', n: k } }); }
@@ -42,7 +43,9 @@ export function quickActions(def, face = 0, defs = {}) {
   if ((m = low.match(re(`(?:you lose|pay) ${W} life`)))) add(`Lose ${n(m[1])} life`, 'skull', { act: { a: 'life', d: -n(m[1]) } });
   const tm = [...low.matchAll(re(`create ${W} ([^.]{0,90}?)tokens?`, 'g'))];
   for (const [i, id] of (def.tokens || []).entries()) { const d = defs[id]; if (!d) continue; const hit = tm.find(x => x[2].includes(d.name.toLowerCase())) || tm[i]; const k = hit ? n(hit[1]) : 1; add(`Create ${k > 1 ? k + ' ' : ''}${d.name}`, 'portal', { act: { a: 'token', defId: id, n: k, tapped: !!hit && /tapped/.test(hit[2]) } }); }
-  if ((m = low.match(re(`put ${W} \\+1/\\+1 counters? on (each creature you control)?`)))) add(m[2] ? `+${n(m[1])} counter on all my creatures` : `Add ${n(m[1])} +1/+1`, 'up', m[2] ? { mine: { kind: '+1/+1', d: n(m[1]) } } : { target: { kind: 'counter', ck: '+1/+1', n: n(m[1]) } });
+  /* "each … you control" is all of them at once. Only a card that says so asks for a target. */
+  if ((m = t.match(re(`put ${W} \\+1/\\+1 counters? on each ((?:other )?[^.,;]+? you control)(?=[.,;]|$| and )`))) && kind(m[2])) { const who = m[2].replace(/ you control$/, '').replace(/creature$/, 'creatures'), k = n(m[1]); add(`${k > 1 ? `${k} +1/+1 counters` : 'A +1/+1 counter'} on ${who === 'creatures' ? 'all my creatures' : `each ${m[2].replace(/ you control$/, '')}`}`, 'up', { act: { a: 'counter', each: m[2], kind: '+1/+1', d: k } }); }
+  else if ((m = low.match(re(`put ${W} \\+1/\\+1 counters? on (?!each (?!of ))`)))) add(`Add ${n(m[1])} +1/+1`, 'up', { target: { kind: 'counter', ck: '+1/+1', n: n(m[1]) } });
   if ((m = low.match(/scry (\d+)/))) add(`Scry ${m[1]}`, 'eye', { act: { a: 'peek', mode: 'scry', n: +m[1] } });
   if ((m = low.match(/surveil (\d+)/))) add(`Surveil ${m[1]}`, 'eye', { act: { a: 'peek', mode: 'surveil', n: +m[1] } });
   if ((m = low.match(re(`look at the top ${W} cards`)))) add(`Look at top ${n(m[1])}`, 'eye', { act: { a: 'peek', mode: 'look', n: n(m[1]) } });

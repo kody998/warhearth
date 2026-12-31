@@ -7,7 +7,7 @@ const FACE = { name: 'Bear', type: 'Creature — Bear', p: '2', t: '2' }, table 
 test('in the last chapter of the lesson Overrun shows on every creature, and is gone when the turn ends', async () => {
   const net = new Lesson(structuredClone(defs), { name: 'Test' }, { quick: true }), seen = []; net.on('coach', l => l.next && setTimeout(() => net.read(), 0)); let asked = 0;
   net.on('state', v => {
-    const rs = { ...v, defs: net.defs }, now = {}; for (const p of Object.values(v.players)) for (const i of p.zones.battlefield) { const c = v.cards[i], f = net.defs[c.def].faces[c.face || 0]; if (!/Creature/.test(c.type || f.type)) continue; const pt = numericPT(rs, c), b = badge(rs, c, f), shown = b?.text || `${f.p}/${f.t}`; assert.equal(shown, `${pt.p}/${pt.t - (c.dmg || 0)}`, `${f.name} on the table and in its panel`); now[f.name] = { shown, plus: c.counters?.['+1/+1'] || 0 }; }
+    const rs = { ...v, defs: net.defs }, now = {}; for (const p of Object.values(v.players)) for (const i of p.zones.battlefield) { const c = v.cards[i], f = net.defs[c.def].faces[c.face || 0]; if (!/Creature/.test(c.type || f.type)) continue; const pt = numericPT(rs, c), b = badge(rs, c, f), shown = b?.text || `${f.p}/${f.t}`; assert.equal(shown, `${pt.p}/${pt.t}`, `${f.name} on the table and in its panel`); now[f.name] = { shown, plus: c.counters?.['+1/+1'] || 0 }; }
     seen.push({ n: v.turn.n, ch: net.chapter, now }); const a = v.ask; if (!a || a.kind === 'wait' || a.n === asked) return; asked = a.n;
     setTimeout(() => { const good = [{ do: 'ok' }, { do: 'endTurn' }, ...[...a.playable, ...a.cards].map(iid => ({ do: 'card', iid }))].filter(x => net.allows(x)); net.act({ a: 'r', n: a.n, ...(good.find(x => x.do === 'card' && !v.combat.some(c => c.iid === x.iid || c.blocks.includes(x.iid)) && a.kind !== 'pay') || good.find(x => x.do !== 'card') || good[0]) }); }, 0);
   });
@@ -19,7 +19,7 @@ test('an equipment, an aura, a boost or a curse shows without any counter, and g
   assert.equal(says({ type: 'Creature — Bear', pt: [2, 2] }), null); const on = says({ pt: [5, 4] }), worse = says({ pt: [1, 1] }); assert.equal(on.text, '5/4'); assert.equal(worse.text, '1/1'); assert.notEqual(on.sig, worse.sig); assert.equal(says({ pt: [0, 0] }).text, '0/0'); assert.equal(says({ pt: [-1, 2] }).text, '-1/2');
 });
 test('the numbers changing is enough to redraw, with the same counters and the same damage', () => {
-  const o = { counters: { '+1/+1': 3 }, dmg: 1 }, a = says({ ...o, pt: [4, 4] }), b = says({ ...o, pt: [7, 7] }), c = says({ ...o, pt: [4, 4] }); assert.notEqual(a.sig, b.sig); assert.equal(a.sig, c.sig); assert.deepEqual([a.text, b.text, a.hurt], ['4/3', '7/6', true]); assert.deepEqual(b.ks, [['+1/+1', 3]]);
+  const o = { counters: { '+1/+1': 3 }, dmg: 1 }, a = says({ ...o, pt: [4, 4] }), b = says({ ...o, pt: [7, 7] }), c = says({ ...o, pt: [4, 4] }); assert.notEqual(a.sig, b.sig); assert.equal(a.sig, c.sig); assert.deepEqual([a.text, b.text, a.hurt], ['4/4', '7/7', true]); assert.deepEqual(b.ks, [['+1/+1', 3]]);
   for (let i = 0; i < 400; i++) { const r = () => ({ pt: [Math.floor(Math.random() * 4), 1 + Math.floor(Math.random() * 4)], dmg: Math.floor(Math.random() * 2), counters: Math.random() < .5 ? {} : { '+1/+1': 1 + Math.floor(Math.random() * 2) } }), x = says(r()), y = says(r()); if (x && y) assert.equal(x.sig === y.sig, x.text === y.text && x.hurt === y.hurt && JSON.stringify(x.ks) === JSON.stringify(y.ks)); }
 });
 test('power that is counted, animated lands and face-down cards', () => {
@@ -28,6 +28,12 @@ test('power that is counted, animated lands and face-down cards', () => {
   assert.equal(says({ down: true, pt: [2, 2] }), null); assert.equal(says({ down: true, hidden: true, pt: [5, 5] }).text, '5/5'); assert.equal(says({ hidden: true, zone: 'battlefield' }), null);
 });
 test('a table without the rules engine agrees too', () => {
-  const g = says({ counters: { '+1/+1': 2, '-1/-1': 1 } }); assert.equal(g.text, '3/3'); assert.equal(says({ dmg: 1 }).text, '2/1'); assert.equal(says({ note: 'chosen: Elf' }).note, 'chosen: Elf'); assert.equal(says({ counters: { charge: 2 } }, { name: 'Vial', type: 'Artifact' }).text, '');
+  const g = says({ counters: { '+1/+1': 2, '-1/-1': 1 } }); assert.equal(g.text, '3/3'); assert.equal(says({ dmg: 1 }).text, '2/2', 'damage doesn’t make it smaller'); assert.equal(says({ dmg: 1 }).hit, '−1'); assert.equal(says({ note: 'chosen: Elf' }).note, 'chosen: Elf'); assert.equal(says({ counters: { charge: 2 } }, { name: 'Vial', type: 'Artifact' }).text, '');
 });
 test('the table really uses it', () => { const s = readFileSync(new URL('../public/js/hud.js', import.meta.url), 'utf8'); assert.match(s, /badge\(this\.rs, c,/); });
+// The full-rules table is the ordinary one with some parts of its own. A part that takes over another by accident, because the two share a name, leaves something empty or dead.
+test('the full-rules table only takes over what it means to', () => {
+  const of = f => new Set([...readFileSync(new URL('../public/js/' + f, import.meta.url), 'utf8').matchAll(/^  (?:async |get |set |static )?([a-zA-Z_$][\w$]*)\([^)]*(?:\([^)]*\)[^)]*)*\) \{/gm)].map(m => m[1])), base = of('hud.js'), own = of('ruled.js'); base.delete('constructor');
+  const meant = 'act drawBack drawTodo steps away tuckKey defend mustBlock why canMove canFling source valid fling setMode army marched charge aim peek update drawAll pick type tap tapHand play dropCard library targets drawHand drawMe drawChips playerSheet combat stepTap drawTurn fight clashTap clashBack clashDrop mulligan stackFoot groups zoneCard danger over menu tableSet help keys if'.split(' ');
+  assert.ok(own.size > 60); assert.deepEqual([...own].filter(n => base.has(n) && !meant.includes(n)), []);
+});

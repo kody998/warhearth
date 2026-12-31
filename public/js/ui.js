@@ -31,7 +31,12 @@ export const ibtn = (label, ic, onclick, cls = '', p = {}) => h('button.ibtn', {
 let tray; export function toast(msg, bad, act) { tray ||= document.body.appendChild(h('div.toasts', { role: 'status', 'aria-live': 'polite' })); const t = h('div.toast', { class: bad ? 'bad' : '' }, msg, act && h('button', { type: 'button', onclick: () => { t.remove(); act[1](); } }, act[0])); if (act) for (const x of tray.querySelectorAll('.toast button')) x.closest('.toast').remove(); tray.append(t); while (tray.children.length > 3) tray.firstChild.remove(); setTimeout(() => { t.classList.add('off'); setTimeout(() => t.remove(), 300); }, act ? 7000 : bad ? 4600 : 2800); }
 // Bottom sheet on phones, centred panel on larger screens. Returns {el, close}.
 // A touch that opens something also sends a click to whatever is now under the finger. Swallow that one.
-export const noGhost = el => { const until = performance.now() + 380; el.addEventListener('click', e => { if (performance.now() < until) { e.stopPropagation(); e.preventDefault(); } }, true); };
+export const noGhost = el => {
+  const from = window.event, at = from?.clientX != null ? [from.clientX, from.clientY] : null, t0 = performance.now(), stop = e => { e.stopPropagation(); e.preventDefault(); };
+  /* A new touch somewhere else is meant. One in the same place right away is the second half of a double tap. */
+  const next = e => { if (!at || Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 26 || performance.now() - t0 > 320) end(); }, end = () => { clearTimeout(t); el.removeEventListener('click', stop, true); removeEventListener('pointerdown', next, true); }, t = setTimeout(end, 380);
+  el.addEventListener('click', stop, true); addEventListener('pointerdown', next, true);
+};
 // Tapping beside a window closes it, and that's all the tap does: whatever lies under the finger, like End turn, doesn't get it as well.
 export function swallow() { const stop = e => { e.stopPropagation(); e.preventDefault(); off(); }, off = () => { removeEventListener('click', stop, true); removeEventListener('pointerup', up, true); }, up = () => setTimeout(off, 380); addEventListener('click', stop, true); addEventListener('pointerup', up, true); setTimeout(off, 5000); }
 export function sheet(title, content, { cls = '', onclose, wide } = {}) {

@@ -2,7 +2,7 @@
 // and sends back your choices. Everything else about the table is the same as Game.
 import { brief, exact, stats } from '../shared/brief.js';
 import { h, $, btn, ibtn, toast, sheet, ask, cost, icon, rich } from './ui.js';
-import { Game, small } from './hud.js';
+import { Game, small, mullSays } from './hud.js';
 import { howMany, num, count } from './many.js';
 import { cardImg, backImg } from './art.js';
 import { gameMenu, tog } from './menu.js';
@@ -10,7 +10,7 @@ import { Repeat, askRepeat } from './loops.js';
 import * as audio from './audio.js';
 import * as cmdr from './cmdr.js';
 import { whyNot, has } from '../shared/rules.js';
-import { numericPT } from '../shared/engine.js';
+import { numericPT, gift } from '../shared/engine.js';
 import * as pick from '../shared/pick.js';
 import { Army } from '../shared/army.js';
 const coarse = () => matchMedia('(pointer:coarse)').matches, plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -51,10 +51,11 @@ export class RuledGame extends Game {
   canFling(i) { const a = this.ask, v = this.view, c = v.cards[i]; if (this.army) return this.mine(c) && !!this.army.part(i) && !this.army.going ? 'attack' : null; if (!this.mine(c) || a.request || a.busy || this.net.behind || !/Creature/.test(this.type(c)) || c.tapped) return null; if (a.kind === 'block') return this.incoming().length ? 'block' : null; if (this.net.lesson && a.kind !== 'attack') return null; if (a.kind === 'attack') return this.crew().some(x => x[0] === i) ? 'attack' : null; return a.kind === 'priority' && this.myTurn && v.turn.raw === 'MAIN1' && !v.stack.length && !(c.sick && !has(this.rs, c, 'haste')) ? 'attack' : null; }
   source() { const a = this.ask; return !a.request && !a.busy && a.kind === 'pick' && a.card && this.view.cards[a.card] && (a.players?.length || a.cards?.some(i => this.view.cards[i]?.zone === 'battlefield') || a.stack?.length) ? { iid: a.card, kind: 'aim' } : null; }
   valid(id) { const a = this.ask; return !!(a.players?.includes(id) || a.cards?.includes(id) || a.stack?.includes(id)); }
-  fling(kind, iid, at) { if (kind === 'attack' && this.army) return this.enter(iid, at); this.plan = { kind, iid, at, until: performance.now() + 9000, turn: this.view.turn.n }; this.follow(); }
+  fling(kind, iid, at) { if (kind === 'attack' && this.army) return this.enter(iid, at); this.plan = { kind, iid, at, until: performance.now() + 9000, turn: this.view.turn.n }; this.pursue(); }
   // One creature, or a whole pile, pulled at somebody.
   enter(iid, at) { const h = this.army, p = h.part(iid, this.sending({ army: h }).find(x => x.iid === iid)?.target), one = p && !(this.view.cards[iid]?.n > 1); if (p) this.command(h => { if (p.take || !one) return h.drop(p.key, at); const n = h.move(p.g, p.to, at, 1); return { n, no: n || p.to === at ? null : h.bars(p.g, at) }; }); }
-  follow() {
+  // A creature pulled at somebody before it was time: this sees it through, prompt by prompt.
+  pursue() {
     const p = this.plan, a = this.ask, v = this.view; if (!p || a.busy || p.n === a.n) return; const stop = () => { this.plan = null; }, go = o => { p.n = a.n; this.r(o); }; if (performance.now() > p.until || v.turn.n !== p.turn || a.request || this.my.out) return stop(); const target = v.players[p.at] ? p.at : v.cards[p.at]?.ctrl;
     if (p.kind === 'attack') {
       if (a.kind === 'priority') return this.myTurn && !v.stack.length && /^(MAIN1|COMBAT_BEGIN)$/.test(v.turn.raw) ? go({ do: 'ok' }) : stop(); if (a.kind === 'wait' || !a.kind) return; if (a.kind !== 'attack') return stop(); if (this.army) { stop(); return this.enter(p.iid, p.at); } if (v.combat.find(x => x.iid === p.iid)?.target === p.at) return stop();
@@ -85,7 +86,7 @@ export class RuledGame extends Game {
   aim() {}
   peek() {}
   zoneName(z) { return { library: 'library', hand: 'hand', graveyard: 'graveyard', exile: 'exile', command: 'command zone', battlefield: 'battlefield', stack: 'stack' }[z]; }
-  update(v, ev, lines) { const a = v.ask || {}; if (a.n !== this.askN) { this.askN = a.n; this.askAt = performance.now(); } if (a.n !== this.sent && !a.busy) this.turn.classList.remove('sent'); this.mode = !a.request && (a.kind === 'attack' || a.kind === 'pick' && a.players?.length) ? { players: true } : null; super.update(v, ev, lines); if (ev.some(e => e.e === 'draw-game')) this.over(null); this.follow(); this.mean(); if (!this.source() && !this.flying) this.arrow?.hide(); }
+  update(v, ev, lines) { const a = v.ask || {}; if (a.n !== this.askN) { this.askN = a.n; this.askAt = performance.now(); } if (a.n !== this.sent && !a.busy) this.turn.classList.remove('sent'); this.mode = !a.request && (a.kind === 'attack' || a.kind === 'pick' && a.players?.length) ? { players: true } : null; super.update(v, ev, lines); if (ev.some(e => e.e === 'draw-game')) this.over(null); this.pursue(); this.mean(); if (!this.source() && !this.flying) this.arrow?.hide(); }
   // A creature that didn't step in front says why.
   expect(iid, at, n = 0) { clearTimeout(this.expT); this.expT = setTimeout(() => { const v = this.view, a = this.ask; if (!this.root.isConnected || a.kind !== 'block' && !a.busy || !v.cards[iid] || !v.cards[at] || v.combat.some(x => x.blocks.includes(iid))) return; if ((a.busy || this.plan) && n < 8) return this.expect(iid, at, n + 1); const why = this.clash.bar(iid, at) || `${this.name(v.cards[iid])} can’t block ${this.name(v.cards[at])}.`; this.clash.nope(iid, why) || this.refused(why); }, n ? 250 : 480); }
   drawAll() { this.enlist(); super.drawAll(); this.drawAsk(); this.request(); this.settle(); }
@@ -278,7 +279,7 @@ export class RuledGame extends Game {
     const v = this.view, a = this.ask, p = this.my, on = v.status === 'playing' && v.turn.n === 0 && !p.out && !this.net.lesson && !v.first && !this.roller.busy && !this.prep && !this.board?.mixing(v.me); this.root.classList.toggle('mixing', v.turn.n === 0 && !!this.board?.mixing(v.me)); if (!on) { this.mull?.remove(); this.mull = null; return; } const sig = JSON.stringify([p.zones.hand, a.kind, a.opening, a.first, a.chosen, a.ok?.enabled, a.text]); if (this.mull?.dataset.sig === sig) return; const old = this.mull, el = this.mull = h('div.mull', { dataset: { sig } }), hand = tap => (p.zones.hand.length ? h('div.mh', p.zones.hand.map((i, n) => h('button.gc', { type: 'button', style: { '--i': n }, class: a.chosen?.includes(i) ? 'on' : '', 'aria-label': this.name(v.cards[i]), onclick: () => (tap ? this.choose(i) : (this.zoom(i), this.zoomEl.onclick = () => this.zoom(null))) }, cardImg(this.def(v.cards[i]), 0, { eager: true })))) : null), go = (l, i, o, c = 'go big', d) => btn(l, i, () => this.press(o), c, { disabled: d });
     if (a.first && a.kind === 'pick') el.append(h('h2', 'You won the roll'), h('p', 'Who takes the first turn?'), h('div.list.first', a.players.map(i => btn(i === v.me ? 'I’ll go first' : v.players[i].name, null, () => this.choose(i), i === v.me ? 'go big' : 'big'))));
     else if (a.kind === 'starter') el.append(h('h2', 'You won the roll'), h('div.row.mid', go('Go first', 'check', { do: 'ok' }), go('Go second', null, { do: 'cancel' }, 'big')));
-    else if (a.opening === 'keep') el.append(h('h2', 'Your opening hand'), hand(), h('div.row.mid', go('Keep', 'check', { do: 'ok' }), a.cancel?.enabled && go(this.mulled ? 'Mulligan again' : small() ? 'Mulligan (free)' : 'Mulligan (first is free)', 'shuffle', { do: 'cancel' }, 'big')), h('p.dim', (a.text.split('\n')[0] || '').replace(/^.+?, you are/, 'You’re')));
+    else if (a.opening === 'keep') el.append(h('h2', 'Your opening hand'), hand(), h('div.row.mid', go('Keep', 'check', { do: 'ok' }), a.cancel?.enabled && (v.solo && !this.prac?.freed ? btn(mullSays(0, true), 'shuffle', () => this.prac.again(true), 'big') : go(mullSays(this.mulled || v.solo ? 1 : 0, gift(v)), 'shuffle', { do: 'cancel' }, 'big'))), h('p.dim', v.solo ? 'Just you and a dummy, which goes first. Start over as often as you like.' : (a.text.split('\n')[0] || '').replace(/^.+?, you are/, 'You’re')));
     else if (a.opening === 'bottom' || a.kind === 'pick') { const n = a.min || +(/\d+/.exec(a.text)?.[0] || 1); el.append(h('h2', `Put ${plural(n, 'card')} on the bottom`), hand(true), h('div.row.mid', go('Done', 'check', { do: 'ok' }, 'go big', !a.ok?.enabled))); }
     else el.append(h('h2', 'Getting ready'), hand() || '', h('p', /^Waiting/.test(a.text || '') ? a.text.replace('...', '…') : 'Waiting for the others…')); old ? old.replaceWith(el) : this.root.append(el);
   }

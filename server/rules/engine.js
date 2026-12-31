@@ -14,11 +14,13 @@ const OPEN = ['java.util', 'java.lang', 'java.lang.reflect', 'java.text', 'java.
 export const MEMORY = Math.min(totalmem(), process.constrainedMemory?.() || Infinity) / 2 ** 20;
 // How many games with full rules fit beside each other.
 export const TABLES = Number(process.env.RULES_TABLES) || Math.min(8, Math.max(1, Math.floor((MEMORY - 600) / 900)));
+// Trying a deck alone takes a place as well, but only while enough stay free for people who want to play each other.
+export const SPARE = TABLES > 3 ? 2 : TABLES > 1 ? 1 : 0, SOLOS = Math.ceil(TABLES / 2);
 // How much of it one game's engine gets. A six-player game fits in a small free host's 512 MB, with a leaner Java.
 // While other tables stand empty, a game gets some of what they'd need too, since thousands of tokens take room. What's promised to the rest is never touched.
 const awake = new Set(), JAVA = 250, MOST = 1500;
-export function heapFor(players) {
-  const fixed = Number(process.env.RULES_MEMORY); if (fixed) return fixed; const base = Math.max(260, Math.min(players > 4 ? 800 : 650, MEMORY - 450)); let used = 0; for (const e of awake) used += e.memory + JAVA;
+export function heapFor(players, solo) {
+  const fixed = Number(process.env.RULES_MEMORY); if (fixed) return fixed; if (solo) return 460; const base = Math.max(260, Math.min(players > 4 ? 800 : 650, MEMORY - 450)); let used = 0; for (const e of awake) used += e.memory + JAVA;
   return Math.round(Math.max(base, Math.min(MOST, MEMORY - 600 - used - 900 * Math.max(0, TABLES - awake.size - 1) - JAVA)));
 }
 const LEAN = ['-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=48m', '-XX:MaxMetaspaceSize=140m'];
@@ -40,7 +42,7 @@ export async function findEngine(home) {
 }
 
 export class Engine {
-  constructor({ home, jar, java, dir, memory = 900, log = process.env.RULES_LOG ? l => console.log('[rules]', l) : () => {}, pick = freePort }) { Object.assign(this, { home, jar, java, dir, memory, log, pick, tail: [], dead: false, token: randomBytes(16).toString('hex') }); }
+  constructor({ home, jar, java, dir, memory = 900, lean = memory < 400, log = process.env.RULES_LOG ? l => console.log('[rules]', l) : () => {}, pick = freePort }) { Object.assign(this, { home, jar, java, dir, memory, lean, log, pick, tail: [], dead: false, token: randomBytes(16).toString('hex') }); }
   // Another program can take the port in the moment between choosing it and using it. Then the engine is started again on a new one.
   async start(timeout = 120000) {
     for (let go = 1; ; go++) try { return await this.launch(timeout); } catch (e) { const p = this.proc; if (go === 3 || this.stopped || !this.taken()) { this.stop(); throw e; } this.proc = null; this.dead = false; this.tail = []; if (p && p.exitCode === null && p.signalCode === null) await new Promise(ok => { p.once('exit', ok); p.kill('SIGKILL'); }); }
@@ -57,7 +59,7 @@ export class Engine {
     await writeFile(join(prefs, 'server.preferences'), `WEB_JOIN_TOKEN=${this.token}\nUPnP=NEVER\nWEB_OPEN_BROWSER=false\nWEB_QUIT_WHEN_EMPTY=false\n`);
     const opts = { 'java.awt.headless': true, 'file.encoding': 'UTF-8', 'io.netty.tryReflectionSetAccessible': true, 'forge.web.port': this.port, 'forge.web.noBrowser': true, 'forge.web.noConsole': true, 'forge.web.keepOpen': true, 'user.home': this.dir };
     // A game that outgrows its memory stops at once, instead of grinding on and slowing the others.
-    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Xlog:gc:stdout:uptime', ...(this.memory < 400 ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
+    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Xlog:gc:stdout:uptime', ...(this.lean ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
     // If the machine ever runs short, one game's engine goes before the server that runs them all, and the server always gets its turn first.
     awake.add(this); if (p.pid) { try { setPriority(p.pid, 5); } catch { /* not allowed here */ } if (process.platform === 'linux') writeFile(`/proc/${p.pid}/oom_score_adj`, '700').catch(() => {}); }
     const hear = b => { for (const l of String(b).split('\n')) if (/^\[[\d.]+s\] /.test(l)) this.breath(l); else if (l.trim()) { this.tail.push(l); if (this.tail.length > 400) this.tail.shift(); this.log(l); } };

@@ -51,7 +51,7 @@ export async function finale(g, pid) {
 }
 const stat = (n, l) => h('div', h('b', String(n)), h('span', l));
 // ---- a commander arrives
-export function herald(g, d, p, img, tint) { const e = h('div.cmdshow', { style: { '--pc': p.color, '--gc': tint } }, h('div.hrays'), h('div.hcard', img), h('div.htxt', h('span', `${p.name} calls their commander`), h('b', d.faces[0].name))); g.root.append(e); setTimeout(() => e.remove(), 2700); }
+export function herald(g, d, p, img, tint) { const e = h('div.cmdshow', { style: { '--pc': p.color, '--gc': tint } }, h('div.hrays'), h('div.hcard', img), h('div.htxt', h('span', p.id === g.view.me ? 'You call your commander' : `${p.name} calls their commander`), h('b', d.faces[0].name))); g.root.append(e); setTimeout(() => e.remove(), 2700); }
 
 // ---- the feel of every button: a tick as you pass over it, a latch as you press it
 let over = null;

@@ -12,7 +12,7 @@ export class Watcher {
 
   // ---- the camera
   // Whose chair to stand behind, if anyone's.
-  who() { const g = this.g, v = g.view, id = v?.turn?.active; return !follows() || !g.ready || g.net.lesson || g.stage.calm || v.status !== 'playing' || !v.turn.n || id === v.me || !v.players[id] || v.players[id].out || this.stay === v.turn.n || (g.net.pace === 'fast' && v.players[id].bot) ? null : id; }
+  who() { const g = this.g, v = g.view, id = v?.turn?.active; return !follows() || !g.ready || g.net.lesson || v?.solo || g.stage.calm || v.status !== 'playing' || !v.turn.n || id === v.me || !v.players[id] || v.players[id].out || this.stay === v.turn.n || (g.net.pace === 'fast' && v.players[id].bot) ? null : id; }
   // Is there something for me to do at my own side of the table?
   called() { const g = this.g, v = g.view, a = v.rules && !g.net.behind && v.ask; return !!g.mode || g.mustBlock() || !!g.my.todo?.length || !!a && !a.busy && ['block', 'pick', 'pay', 'attack', 'starter'].includes(a.kind); }
   look(turned) {

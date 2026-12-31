@@ -8,7 +8,8 @@ import { someDie } from '../shared/dice.js';
 import { mayWear } from '../shared/rewards.js';
 import { botMove, botName } from '../shared/bot.js';
 import { dwell, paceOf, stops, mixing } from '../shared/pace.js';
-import { MEMORY, TABLES } from './rules/engine.js';
+import { MEMORY, TABLES, SPARE, SOLOS } from './rules/engine.js';
+import { idle } from './rules/dummy.js';
 import { totalmem, freemem, availableParallelism } from 'node:os';
 import { RulesGame, rulesOn } from './rules/game.js';
 import { unknownCards } from './rules/table.js';
@@ -24,13 +25,16 @@ import { grade, bandOf } from '../shared/power.js';
 import { SAYINGS } from '../shared/seasons.js';
 const rooms = new Map(), called = new Map(), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let dir;
 // Each rules game is a program of its own, so the memory at hand sets how many can run side by side.
-const AWAY = Number(process.env.RULES_AWAY_MS) || 18e4, SIT = Number(process.env.MATCH_SIT_MS) || 25e3; let running = 0;
+const AWAY = Number(process.env.RULES_AWAY_MS) || 18e4, SIT = Number(process.env.MATCH_SIT_MS) || 25e3, IDLE = Number(process.env.SOLO_IDLE_MS) || 5 * 6e4; let running = 0;
+// A game that can make room for others: everybody has been gone from it for a while, or it's somebody alone with a dummy who hasn't touched it for minutes.
+const yields = (now = Date.now()) => [...rooms.values()].filter(r => r.rules && (!r.socks.size && now - r.left > AWAY || r.s.solo && now - (r.did || 0) > IDLE)).sort((a, b) => !!b.s.solo - !!a.s.solo || a.left - b.left);
 // How the latest enforced game's start went, step by step, so a slow or failing host can be understood from outside. No names in it.
 export let lastStart = null; const mb = n => Math.round(n / 2 ** 20);
 const note = (g, t, e) => { lastStart = { ok: !e, seconds: (Date.now() - t) / 1000, engine: g.up, heap: g.engine?.memory, steps: g.table?.steps, error: e?.message }; };
 export const machine = () => ({ limit: Math.round(MEMORY), total: mb(totalmem()), free: mb(freemem()), node: mb(process.memoryUsage().rss), cpus: availableParallelism(), tables: TABLES, running, played: [...rooms.values()].filter(r => r.rules && r.socks.size).length }); // running: games open. played: the ones somebody is sitting at right now.
+const SLEPT = 'This test game was closed because nothing had happened in it for a while.';
 // Closes games everybody has walked away from. It goes by when the last person left, not by the last move, because a game can carry on for a while without them.
-export function tidy(now = Date.now()) { for (const [k, r] of rooms) { if (r.socks.size) continue; if (r.rules && now - r.left > 27 * 6e4) { if (r.alone()) r.settle(r.rules, true); r.end('Everyone left, so the game was closed.'); } if (now - r.at > 6 * 36e5) { clearInterval(r.timer); rooms.delete(k); } } }
+export function tidy(now = Date.now()) { for (const [k, r] of rooms) { if (r.s.solo && r.rules && (r.socks.size ? now - r.did > 30 * 6e4 : now - r.left > 5 * 6e4)) r.end(SLEPT); if (r.socks.size) continue; if (r.rules && now - r.left > 27 * 6e4) { if (r.alone()) r.settle(r.rules, true); r.end('Everyone left, so the game was closed.'); } if (now - r.at > 6 * 36e5) { clearInterval(r.timer); rooms.delete(k); } } }
 export async function initRooms(dataDir) {
   dir = join(dataDir, 'rooms'); await mkdir(dir, { recursive: true });
   for (const f of await readdir(dir)) if (Date.now() - (await stat(join(dir, f))).mtimeMs > 3 * 864e5) await unlink(join(dir, f)).catch(() => {});
@@ -66,18 +70,28 @@ class Room {
   async rule(pid) {
     const s = this.s, fail = m => { s.starting = false; delete s.match; s.problems = [].concat(m); this.send(); };
     if (s.host !== pid) return 'Only the host can start the game.'; if (s.starting) return; if (s.order.length < 2) return 'Commander needs at least two players. Add a practice opponent, or invite someone.'; if (s.order.some(i => !s.players[i].deck)) return 'Everyone needs a deck first.'; // A game everyone has walked away from gives up its place when somebody else wants to play.
-    const left = running >= TABLES && [...rooms.values()].filter(r => r !== this && r.rules && !r.socks.size && Date.now() - r.left > AWAY).sort((a, b) => a.left - b.left)[0];
-    if (running >= TABLES && !left) return 'This server is already running as many enforced games as it can. Try again when one finishes, or turn off “Enforce the rules”.'; if (left) left.end('Everyone had left, so this game made room for another table.');
+    const left = running >= TABLES && yields().find(r => r !== this);
+    if (running >= TABLES && !left) return 'This server is already running as many enforced games as it can. Try again when one finishes, or turn off “Enforce the rules”.'; if (left) left.end(left.s.solo ? 'People were waiting to play each other, so this test game made room for them.' : 'Everyone had left, so this game made room for another table.');
     s.starting = true; travel(s.settings); s.problems = []; s.result = null; this.send(); if (left) await new Promise(r => setTimeout(r, 1500)); const lost = []; for (const id of s.order) for (const n of await unknownCards(s.players[id].deck)) lost.push(`${s.players[id].name}: the rules engine doesn’t have “${n}” yet. Swap it, or turn off “Enforce the rules”.`); if (lost.length) return void fail(lost.slice(0, 8));
-    running++; const g = this.rules = new RulesGame(this, { find: resolveCards, search }), done = () => { if (!g.counted) { g.counted = true; running--; } }, close = g.close.bind(g); g.close = () => { close(); done(); }; const t0 = Date.now();
+    running++; const g = this.rules = this.place(), t0 = Date.now();
     try { await g.start(); note(g, t0); if (this.rules !== g) return; s.starting = false; s.status = 'playing'; this.send(); } catch (e) { note(g, t0, e); g.close(); if (this.rules === g) this.rules = null; if (!e.decks) console.error('rules:', e.message, e.notes || '', g.engine?.tail.slice(-25).join('\n') || ''); fail(e.decks ? e.decks.map(d => `${d.name}: ${friendly(d.problem)}`) : 'The rules engine couldn’t start. Try again, or turn off “Enforce the rules”.'); }
+  }
+  // One place among the games that can run beside each other. It's free again once the game in it closes.
+  place() { const g = new RulesGame(this, { find: resolveCards, search }), close = g.close.bind(g); g.close = () => { close(); if (!g.counted) { g.counted = true; running--; } }; return g; }
+  // Somebody trying out a deck alone, against a dummy that never does a thing. The first time the engine has to wake up; after that it deals again at once.
+  async solo(pid, a) {
+    const s = this.s, no = m => { s.problems = [m]; this.send(); }; if (s.starting) return; if (a.deck) { const r = act(s, pid, { a: 'setDeck', deck: a.deck }); if (r.error) return no(r.error); act(s, pid, { a: 'settings', arena: a.arena, table: a.table, rules: true, ranked: false }); s.solo.deck = typeof a.id === 'string' ? a.id.slice(0, 80) : null; } if (!s.players[pid].deck) return no('Choose a deck first.');
+    if (!s.players.dummy) { addPlayer(s, 'dummy', { name: 'Dummy', bot: true }); act(s, 'dummy', { a: 'profile', mat: { id: 'gang' } }); Object.assign(s.players.dummy, { name: 'Dummy', dummy: true, face: 'wiz:dummy', ready: true, deck: await idle(resolveCards) }); }
+    const old = this.rules; if (!old) { if (!soloFree()) return no(FULL); return this.rule(pid); }
+    s.starting = true; const g = this.rules = this.place(); old.counted = true;
+    try { await g.start(old); s.starting = false; s.status = 'playing'; this.send(); } catch { s.starting = false; old.close(); g.close(); if (this.rules !== g || this.gone()) return; this.rules = null; s.status = 'lobby'; return this.rule(pid); }
   }
   end(reason) { const g = this.rules; this.rules = null; delete this.s.match; g?.close(); if (this.s.status === 'playing' || this.s.starting) { this.s.starting = false; act(this.s, this.s.host, { a: 'toLobby' }); if (this.s.status !== 'lobby') this.s.status = 'lobby'; if (reason) this.s.problems = [reason]; } this.send(); }
   // Who sat down here: their id in the rankings, and what they've earned so far. Others see the id, never the key.
   seat(pid, key) { const p = this.s.players[pid], id = whoIs(key), known = p && id && touch(id, { name: p.name, face: p.face }); if (!p) return; if (!known) { p.name = guest(p.name); return; } p.name = known.name; this.who[pid] = id; p.uid = id; p.rank = ranks(id); }
   // A game is over, or its last person walked out of it. Works out who came where and has it written down.
   settle(g, walked) {
-    if (!g?.began || g.settled) return; g.settled = true; const s = this.s, order = g.order.filter(i => s.players[i]), people = order.filter(i => !s.players[i].bot), board = people.length > 1 ? 'real' : 'npc', ids = people.map(i => this.who[i]), down = g.down.map(l => [...l]); if (!people.length) return;
+    if (!g?.began || g.settled || this.s.solo) return; g.settled = true; const s = this.s, order = g.order.filter(i => s.players[i]), people = order.filter(i => !s.players[i].bot), board = people.length > 1 ? 'real' : 'npc', ids = people.map(i => this.who[i]), down = g.down.map(l => [...l]); if (!people.length) return;
     if (walked) for (const i of [...g.gave, ...people]) if (!down.flat().includes(i)) down.push([i]); const won = walked ? null : g.winner, out = down.flat(), groups = [[won], order.filter(i => i !== won && !out.includes(i)), ...down.reverse().map(l => l.filter(i => i !== won))].filter(l => l[0]), place = {}; let n = 1; for (const l of groups) { for (const i of l) place[i] = n; n += l.length; }
     const why = board === 'npc' && Date.now() - called.get(ids[0]) < 12e4 ? 'match' : s.settings.ranked === false ? 'off' : ids.some(i => !i) ? 'guest' : new Set(ids).size < ids.length ? 'same' : !s.match && !counts(g.turnN || 0, order.length, g.gave.length) ? 'short' : null; if (why) { s.result = { board, place, why }; return; }
     s.result = { board, place, players: record({ board, league: this.league(order), winner: won, turn: g.turnN || 0, mins: Math.max(1, Math.round((Date.now() - s.startedAt) / 6e4)), seats: order.map(i => { const p = s.players[i], c = p.deck?.cards.find(x => x.commander)?.def; return { pid: i, id: this.who[i], name: p.name, bot: p.bot, place: place[i], cmd: c?.name, pic: c?.faces[0].img }; }) }) }; for (const i of people) s.players[i].rank = ranks(this.who[i], s.match?.band);
@@ -96,6 +110,7 @@ class Room {
   fair(id, a) { const r = feat(id); for (const k of ['mat', 'sleeve', 'die']) if (a[k] && !mayWear(k, a[k], r)) { a = { ...a }; delete a[k]; } return a; }
   act(pid, a) {
     if (a?.a === 'profile') a = this.fair(this.who[pid], a);
+    if (this.s.solo) { this.did = Date.now(); if (a?.a === 'solo') return void this.solo(pid, a).catch(e => console.error('solo:', e.message)); if (!this.rules || !['r', 'auto', 'roll', 'profile', 'settings'].includes(a?.a)) return; }
     if (this.s.match) { if (a?.a === 'chat' && !SAYINGS.includes(a.text)) return 'In a match you can use the phrases in the log.'; if (this.s.status === 'lobby' && !['chat', 'profile', 'ready'].includes(a?.a) && !a?.met) return 'The game set this table up, so it stays as it is.'; if (this.s.status !== 'lobby' && (a?.a === 'eliminate' || a?.a === 'toLobby' && this.s.status !== 'ended')) return 'Nobody can call off a match. You can leave it, which counts as a loss.'; }
     if (a?.a === 'addBot') { if (this.s.host !== pid || this.s.status !== 'lobby') return 'Only the host can add practice opponents.'; const id = 'b' + uid(6), used = Object.values(this.s.players).map(p => p.name), r = addPlayer(this.s, id, { name: botName(used, a.name), bot: true }); if (r.error) return r.error; act(this.s, id, { a: 'setDeck', deck: a.deck }); act(this.s, id, { a: 'profile', mat: { id: a.mat }, die: someDie() }); this.s.players[id].ready = true; this.send(); return; }
     if (a?.a === 'start' && this.s.settings.rules !== false && rulesOn() && this.s.status === 'lobby') { this.rule(pid).then(e => { if (!e) return; this.tell(pid, e, 'bad'); if (this.s.match) { delete this.s.match; this.s.problems = [e]; this.send(); } }); return; }
@@ -121,11 +136,14 @@ class Room {
       const pace = paceOf(this.s.settings.pace); this.wait = pace === 'step' && stops(r.events, this.s); this.due = Date.now() + Math.max(pace === 'fast' ? 1100 : 1500, dwell(r.events, pace, 60), mixing(r.events, pace, null, this.s.turn.n)); this.send(r.events); return; }
   }
 }
+// Is there room for one more person alone with a deck? The last places are for people who want to play each other.
+const FULL = 'All the places with the full rules are taken right now.'; const soloFree = () => rulesOn() && running < TABLES - SPARE && [...rooms.values()].filter(r => r.s.solo && r.rules).length < SOLOS;
+export function createSolo() { if (!soloFree()) return null; const r = createRoom(false); r.s.solo = { deck: null, n: 0 }; r.did = Date.now(); return r; }
 export function createRoom(open) { let code; do code = Array.from({ length: 5 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join(''); while (rooms.has(code)); const r = new Room(code, createState(code), {}, {}, !!open); rooms.set(code, r); return r; }
 // The table somebody is sitting at right now.
 setWhere(id => { for (const r of rooms.values()) for (const pid of new Set(r.socks.values())) if (r.who[pid] === id && r.s.players[pid]) return { code: r.code, status: r.s.status, n: r.s.order.length, open: r.open && !r.s.match && r.s.status === 'lobby' && r.s.order.length < 6 }; return null; });
 // A table for people who were matched. Null when the server has no room for another game.
-export const roomFor = extra => running + extra < TABLES || [...rooms.values()].some(r => r.rules && !r.socks.size && Date.now() - r.left > AWAY);
+export const roomFor = extra => running + extra < TABLES || yields().length > 0;
 export function meetAt(group) { for (const e of group) called.set(e.id, Date.now()); for (const [k, t] of called) if (Date.now() - t > 6e5) called.delete(k); return createRoom(false).meet(group); }
 export async function getRoom(code) {
   code = String(code || '').toUpperCase(); if (!/^[A-Z2-9]{5}$/.test(code)) return null; if (rooms.has(code)) return rooms.get(code);
@@ -141,14 +159,14 @@ export async function onSocket(ws) {
       const r = await getRoom(m.code); if (!r) return err('No table has that code. Check it with whoever invited you.', true);
       const token = typeof m.token === 'string' && /^[a-z0-9]{16,40}$/.test(m.token) ? m.token : uid(24); let id = r.tokens[token];
       if (id && r.s.players[id]) { r.s.players[id].connected = true; r.quit?.delete(id); if (m.profile && r.s.status === 'lobby') act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); log(r.s, 'is back', id); }
-      else { if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(whoIs(m.key))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); }
+      else { if (r.s.solo && Object.keys(r.tokens).length) return err('That’s somebody trying out a deck alone, so there’s no seat there.', true); if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(whoIs(m.key))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); }
       if (r.s.status === 'lobby' || !r.who[id]) r.seat(id, m.key); if (r.due2) r.came(id, m.key); if (ws.readyState !== 1) return; room = r; pid = id; const words = lastWords(m.died); if (words) console.warn('a page died mid-game', JSON.stringify(words)); r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); if (r.voice.on.size) r.voice.tell(ws); return r.send();
     }
     if (m.t === 'act' && room) { const e = room.act(pid, m.act); if (e?.soft) ws.send(JSON.stringify({ t: 'error', message: e.error, soft: true, act: e.a })); else if (e) err(e); }
     if (m.t === 'voice' && room && !room.s.match) room.voice.set(ws, pid, m);
     // Somebody played with a thing on the table: the others see it too. Two a second are plenty.
     if (m.t === 'poke' && room && room.s.status !== 'lobby') { const p = played(m), now = Date.now(); ws.pokes = (ws.pokes || []).filter(x => now - x < 2000); if (!p || ws.pokes.length >= 4) return; ws.pokes.push(now); const s = JSON.stringify({ t: 'poke', pid, ...p }); for (const [o, id] of room.socks) if (id !== pid && o.readyState === 1) o.send(s); }
-    if (m.t === 'leave' && room) { room.voice.drop(ws); if (room.rules && room.s.status === 'playing') room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); (room.quit ||= new Set()).add(pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); if (!room.socks.size) room.left = room.gone() ? 0 : Date.now(); if (!room.socks.size && room.rules && room.gone()) { room.settle(room.rules, true); room.end(); } else room.send(); room = null; }
+    if (m.t === 'leave' && room) { room.voice.drop(ws); if (room.rules && room.s.status === 'playing' && !room.s.solo) room.rules.act(pid, { a: 'concede' }); removePlayer(room.s, pid); (room.quit ||= new Set()).add(pid); if (room.s.status === 'lobby') for (const [k, v] of Object.entries(room.tokens)) if (v === pid) delete room.tokens[k]; room.socks.delete(ws); if (!room.socks.size) room.left = room.gone() ? 0 : Date.now(); if (!room.socks.size && room.rules && room.gone()) { room.settle(room.rules, true); room.end(); } else room.send(); room = null; }
   }));
   ws.on('close', () => { clearInterval(refill); if (!room) return; room.voice.drop(ws); room.socks.delete(ws); if (!room.socks.size) room.left = Date.now(); if (![...room.socks.values()].includes(pid) && room.s.players[pid]) { room.s.players[pid].connected = false; room.send(); } });
   ws.on('error', () => {});
