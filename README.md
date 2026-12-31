@@ -146,6 +146,8 @@ Winning gets you things: eight paintings that come alive, each as a playmat, a c
 
 ## If you run the game
 
+**Report a problem** is in the game menu, in the game's history and on every card's page. A report says what went wrong in the player's own words and adds the public side of the table: turn, life, what's on the battlefield and the last lines everybody could see. It never holds names, chat or hidden cards. The sender gets a number such as MM-7K2QF, and the report lands on the owner's desk.
+
 **Owner's desk**, at the bottom of **Settings**, then **About**, opens with the owner's code. It shows shared pictures waiting for approval and pictures people reported, and it holds the TCGplayer affiliate link. While a link is saved there, every buy link in the game goes through it and says **Affiliate link** beside the button.
 
 The code itself isn't in this repository, only a fingerprint of the one used on the original server. For your own server, choose a long random code of letters and numbers and set `OWNER_CODE_HASH` to its fingerprint:
@@ -158,7 +160,7 @@ Write the code in capitals without spaces or dashes in that command. Two more se
 
 ## For developers
 
-`npm install`, `npm start` (port 3000), `npm test`. The rules-free game engine in `shared/` runs both on the server and in the browser. `blender/` holds the Python scripts that build the table and props with Blender. `voice/` lists every spoken line. The recordings are already in `public/assets`, so the game itself needs no key. To record new lines, put `ELEVENLABS_API_KEY=...` in a file named `.env` (never committed) and run `npm run voices`; `npm run voices -- name` records one line again. A test fails if a line in the lesson has no recording. Settings: `PORT`, `DATA_DIR`, `PUBLIC_URL`, `RULES_MEMORY` (MB per game) and `RULES_TABLES` (enforced games at once).
+`npm install`, `npm start` (port 3000), `npm test`, and `npm run test:rules`, which plays out exact situations with the real rules engine (put it in `rules/`, or point `RULES_HOME` at it). The rules-free game engine in `shared/` runs both on the server and in the browser. `blender/` holds the Python scripts that build the table and props with Blender. `voice/` lists every spoken line. The recordings are already in `public/assets`, so the game itself needs no key. To record new lines, put `ELEVENLABS_API_KEY=...` in a file named `.env` (never committed) and run `npm run voices`; `npm run voices -- name` records one line again. A test fails if a line in the lesson has no recording. Settings: `PORT`, `DATA_DIR`, `PUBLIC_URL`, `RULES_MEMORY` (MB per game) and `RULES_TABLES` (enforced games at once).
 
 Each enforced game is a separate Forge process that the server starts and talks to over a local socket (`server/rules/`). `rules/README.md` says where the engine comes from and how to rebuild it.
 

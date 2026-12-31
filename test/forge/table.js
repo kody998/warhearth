@@ -1,0 +1,90 @@
+// A real table for checking the rules: our own server, the real engine, and people who do exactly as they're told.
+// The engine can set up any board for a test. The game itself never passes that on, so nobody can do it at a real table.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import WebSocket from 'ws';
+import { toss } from '../../shared/dice.js';
+export const HOME = process.env.RULES_HOME || join(import.meta.dirname, '../../rules'), wait = ms => new Promise(r => setTimeout(r, ms));
+const PORT = 21000 + Math.floor(Math.random() * 20000), base = `http://127.0.0.1:${PORT}`; let S, dir;
+export async function open() { dir = mkdtempSync(join(tmpdir(), 'wh-forge-')); Object.assign(process.env, { PORT: String(PORT), DATA_DIR: dir, QUIET: '1', RULES_HOME: HOME, RULES_TABLES: '2' }); const { server } = await import('../../server/index.js'), { getRoom } = await import('../../server/rooms.js'); await new Promise(r => (server.listening ? r() : server.once('listening', r))); S = { server, getRoom }; }
+export function shut() { S?.server.close(); S?.server.closeAllConnections?.(); rmSync(dir, { recursive: true, force: true }); setTimeout(() => process.exit(), 300).unref(); }
+
+class Seat {
+  constructor(T, name) { Object.assign(this, { T, name, defs: {}, view: null, notes: [], at: 0 }); }
+  join(code) { return new Promise((ok, no) => { const ws = this.ws = new WebSocket(base.replace('http', 'ws') + '/ws'); ws.on('error', no); ws.on('open', () => ws.send(JSON.stringify({ t: 'join', code, name: this.name, token: this.token }))); ws.on('message', b => { const m = JSON.parse(b); if (m.t === 'joined') { this.pid = m.pid; this.token = m.token; ok(this); } if (m.message) this.notes.push(m.message); if (m.t === 'state') this.take(m); }); }); }
+  take(m) {
+    Object.assign(this.defs, m.defs); if (m.delta && this.view) { const c = { ...this.view.cards }; for (const g of m.delta.gone) delete c[g]; Object.assign(c, m.view.cards); m.view.cards = c; m.view.log = [...this.view.log, ...m.view.log]; } this.view = m.view; this.at = Date.now();
+    const f = m.view.first; if (f) { if (this.sat !== f.id) { this.sat = f.id; this.act({ a: 'tray' }); } if (!f.wait && f.who.includes(this.pid) && !f.got[this.pid] && this.rolled !== f.id + '.' + f.k) { this.rolled = f.id + '.' + f.k; setTimeout(() => this.act({ a: 'throw', v: toss() }), f.k ? 1300 : 50); } }
+  }
+  act(a) { this.ws.send(JSON.stringify({ t: 'act', act: a })); }
+  r(o) { this.act({ a: 'r', n: this.view.ask.n, ...o }); }
+  get ask() { return this.view?.ask; }
+  name1(i) { const c = this.view.cards[i]; return c && this.defs[c.def]?.faces[c.face || 0]?.name || null; }
+  // Everything of that name in a zone, whoever owns it unless `of` says so.
+  all(name, zone = 'battlefield', of) { return this.view.order.filter(i => !of || i === of.pid).flatMap(i => this.view.players[i].zones[zone]).filter(i => this.name1(i) === name); }
+  card(name, zone, of) { const i = this.all(name, zone, of)[0]; return i && this.view.cards[i]; }
+  me(p = this) { return this.view.players[p.pid]; }
+  asks(k, ms = 9000) { return this.T.until(() => this.ask && !this.ask.busy && (k instanceof Function ? k(this.ask) : this.ask.kind === k), ms, () => `${this.name} waiting for ${k}; has ${this.ask?.kind} ${this.ask?.request?.kind || ''} "${this.ask?.text || ''}"`); }
+  async does(o, ms = 9000) { const n = this.ask.n, r = this.ask.request?.id; this.r(o); await this.T.until(() => !this.ask || this.ask.n !== n || this.ask.request?.id !== r, ms, () => `${this.name}: nothing came of ${JSON.stringify(o)} at ${this.ask?.kind} "${this.ask?.text}" ${this.notes.at(-1) || ''}`); await this.T.calm(); }
+  // Plays or uses a card, pays for it, and picks what it's asked about: names of cards or people for targets, a function for a question.
+  async play(name, { zone = 'hand', pick = [], choose = [] } = {}) {
+    await this.asks('priority'); const i = this.all(name, zone, zone === 'hand' || zone === 'command' ? this : null).find(i => zone === 'battlefield' || this.ask.playable.includes(i)); if (!i) throw new Error(`${this.name} can’t play ${name} from ${zone}: ${this.ask.playable.map(x => this.name1(x))}`); const size = this.view.stack.length; await this.does({ do: 'card', iid: i }); await this.settle({ pick, choose, until: () => this.view.stack.length > size || this.ask?.kind === 'priority' });
+  }
+  async settle({ pick = [], choose = [], until, most = 30, used }) {
+    if (!used) { pick = [...pick]; choose = [...choose]; } for (let k = 0; k < most; k++) {
+      await this.T.calm(); const a = this.ask; if (!a || a.busy) { await wait(60); continue; } if (a.request) { const q = a.request, c = choose.shift(); await this.does({ do: 'reply', id: q.id, value: typeof c === 'function' ? c(q) : c ?? q.default ?? (q.kind === 'choices' ? [...Array(Math.max(q.min, 1)).keys()] : 0) }); continue; }
+      if (a.kind === 'pay') { if (!a.ok?.enabled && used && a.cancel?.enabled) { await this.does({ do: 'cancel' }); continue; } if (!a.ok?.enabled) throw new Error(`${this.name} can’t pay: ${a.text}`); await this.does({ do: 'ok' }); continue; }
+      if (a.kind === 'pick' && a.ok?.enabled && ![...a.cards, ...a.players, ...a.stack].length) { await this.does({ do: 'ok' }); continue; } // yes or no
+      if (a.kind === 'pick') { const want = pick.shift(); if (want == null) { if (a.ok?.enabled) { await this.does({ do: 'ok' }); continue; } throw new Error(`${this.name} is asked to pick: ${a.text} from ${a.cards.map(x => this.name1(x))} ${a.players}`); } if (want === 'done') { await this.does({ do: 'ok' }); continue; } const p = want instanceof Seat ? want.pid : null, x = p || [...a.stack, ...a.cards].find(i => (typeof want === 'function' ? want(this.view.cards[i], this.name1(i)) : this.name1(i) === want) && !a.chosen?.includes(i)); if (!x) throw new Error(`${this.name} can’t pick ${want}: ${a.cards.map(x => this.name1(x))}`); await this.does(p ? { do: 'player', pid: p } : a.stack.includes(x) ? { do: 'stack', iid: x } : { do: 'card', iid: x }); continue; }
+      if (!until || until()) return; await wait(50);
+    }
+  }
+}
+
+export class Table {
+  static async of(...names) { const T = new Table(); await T.start(names); return T; }
+  async until(f, ms, why) { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error('Took too long: ' + (why?.() || f)); await wait(12); } }
+  // Nothing has moved for a moment, on any screen.
+  async calm(ms = 90) { await this.until(() => this.seats.every(s => Date.now() - s.at > ms), 9000, () => 'the table never settled'); }
+  async start(names) {
+    const { code } = await (await fetch(base + '/api/rooms', { method: 'POST' })).json(); this.code = code; this.room = await S.getRoom(code); this.seats = [];
+    const lines = [{ q: 1, name: 'Isamaru, Hound of Konda', commander: true }, { q: 99, name: 'Plains' }], got = await (await fetch(base + '/api/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines }) })).json(); const defs = (got.cards || got.defs || []).map(c => c?.def || c), tokens = got.tokens; if (defs.length < 2 || !defs.every(d => d?.faces)) throw new Error('The test cards couldn’t be looked up: ' + JSON.stringify(got).slice(0, 300)); const deck = { name: 'Test', cards: lines.map((l, i) => ({ q: l.q, commander: l.commander, def: defs[i] })), tokens: tokens || [] };
+    for (const n of names) { const s = new Seat(this, n); await s.join(code); s.act({ a: 'setDeck', deck }); s.act({ a: 'ready', v: true }); this.seats.push(s); } await wait(200); this.seats[0].act({ a: 'start' }); await this.until(() => this.seats.every(s => s.view?.rules && !s.view.first && s.ask), 60000, () => 'the game never started: ' + this.seats[0].view?.problems);
+    const ready = () => this.seats.some(s => s.ask?.kind === 'priority' && !s.ask.busy && !s.ask.opening) && !this.seats.some(s => ['opening', 'starter'].includes(s.ask?.kind));
+    for (let k = 0; k < 90 && !ready(); k++) { for (const s of this.seats) if (s.ask && !s.ask.busy && ['opening', 'starter'].includes(s.ask.kind) && s.ask.ok?.enabled) s.r({ do: 'ok' }); await wait(150); } if (!ready()) throw new Error('The first turn never came: ' + this.seats.map(s => s.ask?.kind)); await this.calm();
+    this.rules = this.room.rules; this.host = this.rules.table.host; this.host.link.send('setSetting', { key: 'devMode', value: 'true' }); for (const s of this.seats) s.act({ a: 'auto', v: false }); return this;
+  }
+  // Lays out a board. `o` has a line for each player, in the order they sit: { life, hand, battlefield, graveyard, library, exile, command, mana }.
+  async board(players, { active = 0 } = {}) {
+    // The engine hands the turn over properly only when the player it goes to is the one to act.
+    const hero = this.seats[active]; for (let k = 0; k < 60 && !(hero.ask?.kind === 'priority' && !hero.ask.busy); k++) { const s = this.seats.find(s => s !== hero && s.ask && !s.ask.busy && s.ask.ok?.enabled); if (s) await s.does({ do: 'ok' }); else await wait(60); }
+    const sit = this.rules.order, at = sit.map(id => players[this.seats.findIndex(s => s.pid === id)] || {}), lines = [`activeplayer=p${sit.indexOf(hero.pid)}`, 'activephase=DRAW', 'removesummoningsickness=true']; const z = { hand: 'hand', battlefield: 'battlefield', graveyard: 'graveyard', library: 'library', exile: 'exile', command: 'command' };
+    at.forEach((p, i) => { lines.push(`p${i}life=${p.life ?? 40}`); for (const k in z) lines.push(`p${i}${z[k]}=${(p[k] ?? (k === 'library' ? ['Plains', 'Plains', 'Plains', 'Plains', 'Plains'] : [])).join(';')}`); if (p.more) lines.push(...p.more.map(x => `p${i}${x}`)); }); const told = this.seats.map(s => s.notes.length);
+    this.host.link.send('dev', { action: 'setupGameState', text: lines.join('\n') }); await wait(350);
+    // It's laid out in the draw step, and the engine goes on to the main phase by itself, so every question on the screens is a fresh one.
+    for (let k = 0; k < 40 && !(hero.view.turn.raw === 'MAIN1' && hero.ask?.kind === 'priority' && !hero.ask.busy); k++) { const s = this.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s && s.view.turn.raw !== 'MAIN1') await s.does({ do: 'ok' }); else await wait(60); }
+    const names = players.flatMap(p => p.battlefield || []).map(x => x.split('|')[0]).filter(n => !/^t:/i.test(n)); await this.until(() => names.every(n => this.seats[0].card(n)), 5000, () => `the board was never laid out: ${names.filter(n => !this.seats[0].card(n))} missing; ${this.seats.flatMap((s, i) => s.notes.slice(told[i]))}`); await this.calm(250);
+  }
+  // From the main phase to combat. `to` is who gets attacked.
+  async toAttack(by) { await by.asks('priority'); await by.does({ do: 'ok' }); for (let k = 0; k < 40 && by.ask?.kind !== 'attack'; k++) { const s = this.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s) await s.does({ do: 'ok' }); else await wait(50); } await by.asks('attack'); }
+  async attack(names, to, by = this.seats[0]) {
+    await this.toAttack(by);
+    if (to && this.seats.length > 2) { by.r({ do: 'player', pid: to.pid }); await this.calm(200); } for (const n of names) { const i = by.ask.playable.find(i => by.name1(i) === n) || by.view.combat.map(c => c.iid).find(i => by.name1(i) === n); if (!i) throw new Error(`${n} can’t attack: ${JSON.stringify(by.ask).slice(0, 700)}`); if (!by.view.combat.some(c => c.iid === i)) await by.does({ do: 'card', iid: i }); } await by.does({ do: 'ok' });
+  }
+  // Each pair is a blocker and what it blocks. Goes on until the fight is over.
+  async block(by, pairs = [], o) {
+    if (!pairs.length) return this.fight(o); // with nobody who could block, the engine doesn't ask
+    for (let k = 0; k < 40 && by.ask?.kind !== 'block'; k++) { const s = this.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s && !this.over()) await s.does({ do: 'ok' }); else await wait(50); } await by.asks('block');
+    for (const [b, a] of pairs) { const at = by.view.combat.map(c => c.iid).find(i => by.name1(i) === a); if (by.ask.attacker !== at) await by.does({ do: 'card', iid: at }); await by.does({ do: 'card', iid: [...by.ask.playable, ...by.ask.cards].find(i => by.name1(i) === b && by.view.cards[i].ctrl === by.pid && !by.view.combat.some(c => c.blocks.includes(i))) }); } await by.does({ do: 'ok' }); await this.fight(o);
+  }
+  over() { return ['MAIN2', 'END_OF_TURN', 'CLEANUP', 'COMBAT_END'].includes(this.seats[0].view.turn.raw) || this.seats[0].view.status !== 'playing'; }
+  async fight(o) { for (let k = 0; k < 60 && !this.over(); k++) { const s = this.seats.find(s => s.ask && !s.ask.busy && (s.ask.request || ['priority', 'pick', 'block', 'attack'].includes(s.ask.kind))); if (!s) { await wait(50); continue; } if (s.ask.request || s.ask.kind === 'pick') await s.settle({ ...o, most: 1 }); else await s.does({ do: 'ok' }); } await this.calm(); }
+  // On to somebody's next main phase.
+  async turn(of) { const n = this.seats[0].view.turn.n; for (let k = 0; k < 160 && !(this.seats[0].view.turn.n > n && of.view.turn.raw === 'MAIN1' && of.view.turn.active === of.pid && of.ask?.kind === 'priority'); k++) { const s = this.seats.find(s => s.ask && !s.ask.busy && (s.ask.request || ['priority', 'attack', 'block', 'pick'].includes(s.ask.kind))); if (!s) { await wait(40); continue; } if (s.ask.request || s.ask.kind === 'pick') await s.settle({ most: 1 }); else await s.does({ do: 'ok' }); } await this.calm(); }
+  // Everybody lets the top of the stack happen.
+  async resolve(n = 1, o = {}) { for (let k = 0; k < n; k++) { const size = this.seats[0].view.stack.length; if (!size) return; for (let g = 0; g < 40 && this.seats[0].view.stack.length >= size && this.seats[0].view.stack.length; g++) { const s = this.seats.find(s => s.ask && !s.ask.busy && s.ask.kind !== 'wait' && (s.ask.request || ['priority', 'pick', 'pay'].includes(s.ask.kind))); if (!s) { await wait(60); continue; } if (s.ask.kind === 'priority' && !s.ask.request) await s.does({ do: 'ok' }); else await s.settle({ ...o, most: 1 }); } } await this.calm(); }
+  // ... until nothing is left on the stack and nobody has a question open.
+  async clear(o = {}) { const asked = () => this.seats.find(s => s.ask && !s.ask.busy && (s.ask.request || ['pick', 'pay'].includes(s.ask.kind))); o = { pick: [...(o.pick || [])], choose: [...(o.choose || [])] }; const live = () => this.seats[0].view.status !== 'playing' || this.seats.some(s => s.ask && !s.ask.busy && s.ask.kind && (s.ask.request || s.ask.kind !== 'wait')); for (let k = 0; k < 40 && (await this.until(live, 6000, () => 'nobody is asked anything'), this.seats[0].view.stack.length || asked()); k++) { const s = asked(); if (s) await s.settle({ ...o, most: 1, used: o }); else await this.resolve(1, { ...o, used: o }); } }
+  close() { for (const s of this.seats) s.ws.close(); this.room.end(); }
+}

@@ -1,4 +1,5 @@
 // Online rooms: each one owns a game state, its connected sockets and any practice bots.
+import { scene } from './reports.js';
 import { mkdir, readFile, writeFile, readdir, unlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createState, addPlayer, removePlayer, act, view, uid, log, rolling } from '../shared/engine.js';
@@ -55,6 +56,8 @@ class Room {
     }
   }
   post(ws, view, need, all, events, delta) { const defs = {}; for (const id of need) if (!ws.known.has(id) && all[id]) { defs[id] = all[id]; ws.known.add(id); } if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'state', view, defs, events, delta })); }
+  // What the table looks like to everyone, for a report about something that went wrong. The seat's own key opens it.
+  scene(token) { const pid = this.tokens[token]; if (!pid || !this.s.players[pid]) return null; const seats = this.rules?.table?.seats, v = this.s.status === 'lobby' ? null : seats ? seats.get(pid)?.view : view(this.s, pid).view; return v ? scene(v, seats ? this.rules.names.defs : this.s.defs, seats ? [...seats].filter(([i]) => i !== pid && !this.s.players[i]?.bot).map(([, x]) => x.log) : []) : null; }
   tell(pid, message, kind) { for (const [ws, id] of this.socks) if (id === pid && ws.readyState === 1) ws.send(JSON.stringify({ t: 'note', message, kind })); }
   // Hands the table to the rules engine.
   async rule(pid) {
@@ -102,9 +105,12 @@ class Room {
   // Everyone pressed Leave, so nobody is coming back. A dropped connection doesn't count: a phone may just have locked.
   gone() { return Object.values(this.s.players).every(p => p.bot || this.quit?.has(p.id)); }
   alone() { return Object.values(this.s.players).filter(p => !p.bot).length === 1; }
+  // A table needs somebody who can start the next game. If the host leaves, or has been gone for a minute, the next person there takes over.
+  handOn(now = Date.now()) { const s = this.s, h = s.players[s.host]; if (h?.connected) { this.away = 0; return; } this.away ||= now; const next = s.order.find(i => !s.players[i].bot && s.players[i].connected); if (!next || s.starting || h && !this.quit?.has(s.host) && now - this.away < 6e4) return; s.host = next; this.away = 0; const say = 'looks after the table now'; log(s, say, next); for (const x of this.rules?.table?.seats.values() || []) this.rules.line(x, { pid: next, kind: 'sys', text: say }); this.rules?.refresh(); this.send(); }
   known(pid) { const p = this.s.players[pid]; p.name = (this.who[pid] && touch(this.who[pid], { name: p.name, face: p.face })?.name) || guest(p.name); } // a name is changed in the player's own record first, and the table only repeats it
   after(events) { for (const e of [...events]) if (e.e === 'danger' && this.s.players[e.pid]?.bot && !this.s.players[e.pid].out) events.push(...act(this.s, e.pid, { a: 'concede' }, this.hist).events); }
   bots() { // practice opponents only move while someone is watching
+    this.handOn();
     if (this.due2 && Date.now() > this.due2.until) this.off();
     if (this.s.first && this.s.status === 'playing' && this.socks.size) { if (this.rules) return this.rules.rolling(); const ev = rolling(this.s); if (ev) { this.due = Date.now() + 1500; this.after(ev); this.send(ev); } return; }
     if (this.rules || !this.socks.size || this.s.status !== 'playing' || this.wait || Date.now() < this.due) return;
@@ -131,7 +137,7 @@ export async function onSocket(ws) {
     if (m.t === 'join' && !room) {
       const r = await getRoom(m.code); if (!r) return err('No table has that code. Check it with whoever invited you.', true);
       const token = typeof m.token === 'string' && /^[a-z0-9]{16,40}$/.test(m.token) ? m.token : uid(24); let id = r.tokens[token];
-      if (id && r.s.players[id]) { r.s.players[id].connected = true; if (m.profile && r.s.status === 'lobby') act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); log(r.s, 'is back', id); }
+      if (id && r.s.players[id]) { r.s.players[id].connected = true; r.quit?.delete(id); if (m.profile && r.s.status === 'lobby') act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); log(r.s, 'is back', id); }
       else { if (r.s.match && r.s.status === 'lobby' && !r.due2?.who.has(whoIs(m.key))) return err('Those seats are for the players who were matched.', true); id = uid(8); const a = addPlayer(r.s, id, { name: m.name }); if (a.error) return err(a.error, true); r.tokens[token] = id; if (m.profile) act(r.s, id, { ...r.fair(whoIs(m.key), m.profile), a: 'profile' }); }
       if (r.s.status === 'lobby' || !r.who[id]) r.seat(id, m.key); if (r.due2) r.came(id, m.key); if (ws.readyState !== 1) return; room = r; pid = id; r.socks.set(ws, id); ws.send(JSON.stringify({ t: 'joined', code: r.code, pid: id, token })); if (r.voice.on.size) r.voice.tell(ws); return r.send();
     }

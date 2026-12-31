@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as r from '../server/reports.js';
+import { tidyLine } from '../server/rules/words.js';
+let dir; test.before(async () => { dir = await mkdtemp(join(tmpdir(), 'wh-')); await r.initReports(dir); }); test.after(() => rm(dir, { recursive: true, force: true }));
+const c = (iid, def, o = {}) => [iid, { iid, def, owner: 'a', zone: 'battlefield', counters: {}, ...o }], defs = { d1: { name: 'Sol Ring' }, d2: { name: 'Grizzly Bears' }, d3: { name: 'My Secret Card' }, d4: { name: 'Morph Thing' } }, z = o => ({ hand: [], library: 80, graveyard: [], exile: [], battlefield: [], command: [], ...o });
+const V = { me: 'a', order: ['a', 'b'], rules: true, turn: { n: 5, active: 'b', step: 'Combat damage' }, stack: ['s1'], settings: { pace: 'normal' }, cards: Object.fromEntries([c('c1', 'd1', { tapped: true }), c('c2', 'd2', { pt: [4, 4], counters: { '+1/+1': 2 } }), c('h1', 'd3', { zone: 'hand' }), c('c4', 'd4', { down: true, pt: [2, 2] }), c('s1', 'd1', { zone: 'stack', text: 'Ann Lee makes mana' })]), players: { a: { name: 'Ann', life: 33, zones: z({ hand: ['h1'], battlefield: ['c1', 'c2', 'c4'] }), deck: { commanders: [{ name: 'Marwyn' }] } }, b: { name: 'Ann Lee', life: 40, bot: true, zones: z() } },
+  log: [{ pid: 'a', kind: 'cast', text: 'cast Sol Ring' }, { pid: 'b', kind: 'chat', text: 'my phone number is 555' }, { pid: null, kind: 'dmg', text: 'Grizzly Bears deals 4 damage to Ann Lee. Annoying!' }, { pid: 'a', kind: 'sys', text: 'draws My Secret Card' }] };
+
+test('a report holds what everybody at the table could see, and nothing else', () => {
+  const s = r.scene(V, defs, [V.log.slice(0, 3)]), j = JSON.stringify(s); for (const no of ['Secret', 'phone', 'Lee', '"Ann"', 'Morph']) assert.ok(!j.includes(no), no + ' stays out'); assert.deepEqual(s.players[0].battlefield, ['Sol Ring, tapped', 'Grizzly Bears, 4/4, 2 +1/+1', 'a face-down card, 2/2']); assert.equal(s.players[0].hand, 1); assert.equal(s.players[0].me, true); assert.equal(s.players[1].computer, true);
+  assert.deepEqual(s.log, ['Player 1 cast Sol Ring', 'Grizzly Bears deals 4 damage to Player 2. Annoying!']); assert.equal(s.turn, 5); assert.equal(s.active, 'Player 2'); assert.deepEqual(s.stack, ['Sol Ring: Player 2 makes mana']);
+});
+test('every report gets a number, stays after a restart, and goes when it’s dealt with', async () => {
+  const { ref } = await r.add('u1', 'ip1', { kind: 'number', text: 'It said <b>4/4</b>\nnot 7/7', mode: 'table', card: { name: 'Marwyn', id: 'd9' }, on: { w: 390, h: 844, touch: true, key: 'secret' } }, r.scene(V, defs), 'abc1234'); assert.match(ref, /^MM-[A-Z2-9]{5}$/); await r.initReports(dir); const [one] = r.list(); assert.equal(one.id, ref); assert.equal(one.what, 'A number was wrong'); assert.equal(one.text, 'It said  b 4/4 /b \nnot 7/7'); assert.equal(one.build, 'abc1234'); assert.deepEqual(one.on, { w: 390, h: 844, touch: true, quality: '' });
+  const raw = await readFile(join(dir, 'reports.json'), 'utf8'); for (const no of ['u1', 'ip1', 'secret']) assert.ok(!raw.includes(no), 'who sent it isn’t kept'); await r.done(ref); assert.equal(r.count(), 0); await assert.rejects(r.done(ref), /isn’t here/);
+});
+test('nobody can flood it, and it wants to know what went wrong', async () => {
+  await assert.rejects(r.add('u2', 'ip2', { kind: 'nonsense' }, null, 'x'), /Choose what went wrong/); for (let i = 0; i < 7; i++) await r.add('u2', 'ip2', { kind: 'other' }, null, 'x'); await assert.rejects(r.add('u2', 'ip2', { kind: 'other' }, null, 'x'), /plenty for today/); await r.add('u3', 'ip2', { kind: 'other' }, null, 'x'); await r.add('u2', 'ip2', { kind: 'other' }, null, 'x', Date.now() + 9e7);
+});
+test('the engine’s notes are said in plain words, and never say more than it did', () => {
+  for (const [type, from, to] of [['LIFE', 'Life: Ana 40 > 42', 'Ana goes from 40 to 42 life'], ['STACK_RESOLVE', 'Sol Ring', 'Sol Ring resolves'], ['STACK_RESOLVE', 'Terrian, World Tyrant - Creature 9 / 7', 'Terrian, World Tyrant resolves as a 9/7'], ['STACK_RESOLVE', 'Big One - Creature 8 / 8', 'Big One resolves as an 8/8'], ['STACK_RESOLVE', 'Tamiyo’s Safekeeping - Terrian gains hexproof.', 'Tamiyo’s Safekeeping resolves: Terrian gains hexproof.'], ['STACK_RESOLVE', 'Whenever a Vampire you control deals combat damage to a player, put a +1/+1 counter on it. [Damage Source: Rakish Heir, Damaged: Ana, Amount: 3]', 'Resolves: Whenever a Vampire you control deals combat damage to a player, put a +1/+1 counter on it.'],
+    ['STACK_ADD', 'Ana cast Ram Through targeting [Elder Gargaroth] [Vampire Token]', 'Ana cast Ram Through targeting Elder Gargaroth and Vampire Token'], ['ZONE_CHANGE', 'Vampire Token was put into Graveyard from Battlefield.', 'Vampire Token goes from the battlefield to the graveyard'], ['MANA', 'Ben picked {B}', 'Ben chose {B}'], ['STACK_RESOLVE2', 'Ben scried 1 card(s) to the top of the library', 'Ben scried 1 card to the top of the library'], ['COMBAT', 'Ben assigned Rakish Heir to attack Ana.', 'Ben attacks Ana with Rakish Heir'], ['COMBAT', 'Ana assigned Wall to block Rakish Heir.', 'Ana blocks Rakish Heir with Wall'], ['X', 'Something new the engine says.', 'Something new the engine says.'], ['X', '', '']]) assert.equal(tidyLine(type, from), to);
+});

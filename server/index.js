@@ -27,6 +27,7 @@ import * as saves from './saves.js';
 import { newKey } from '../shared/ranks.js';
 import * as gallery from './gallery.js';
 import * as owner from './owner.js';
+import * as reports from './reports.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PORT = Number(process.env.PORT) || 3000, DATA = process.env.DATA_DIR || join(ROOT, 'data');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.gz': 'application/gzip', '.txt': 'text/plain; charset=utf-8' };
@@ -35,7 +36,7 @@ const files = new Map(), buckets = new Map();
 let publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
 const rules = await rulesReady(process.env.RULES_HOME || join(ROOT, 'rules'));
 const box = await bundled(); ship(box?.cards); league.setKept(accounts.isAccount); accounts.initAccounts(DATA, league.byName); saves.initSaves();
-await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initPrices(DATA), owner.initOwner(DATA), gallery.initGallery(DATA, { nameOf: league.nameOf, showNow: () => owner.settings().open })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold), initLeaders(DATA)]);
+await Promise.all([initCards(DATA), initPrecons(DATA, box), initRooms(DATA), league.initLeague(DATA), mkdir(join(DATA, 'uploads'), { recursive: true }), mkdir(join(DATA, 'sync'), { recursive: true })]); await Promise.all([initPrices(DATA), owner.initOwner(DATA), reports.initReports(DATA), gallery.initGallery(DATA, { nameOf: league.nameOf, showNow: () => owner.settings().open })]); await Promise.all([initUploads(join(DATA, 'uploads')), initPower(DATA), initCompany(DATA, sold), initLeaders(DATA)]);
 // A transfer holds somebody's whole player, so it goes as soon as its day is over.
 const tidySync = async () => { for (const f of await readdir(join(DATA, 'sync')).catch(() => [])) if (/^[A-Z2-9]{12}\.json$/.test(f)) { const p = join(DATA, 'sync', f), s = await stat(p).catch(() => null); if (s && Date.now() - s.mtimeMs > 864e5) await unlink(p).catch(() => {}); } }; tidySync(); setInterval(tidySync, 36e5).unref();
 setInterval(() => buckets.clear(), 60000).unref();
@@ -51,8 +52,10 @@ const keyOf = req => accounts.cleanPass(req.headers['x-player']), idIf = req => 
 
 // A cookie keeps a copy of who you are, because phones clear a site's own storage after a while.
 const cookie = (req, res, key) => res.setHeader('Set-Cookie', `wizard=${key || ''}; Path=/; Max-Age=${key ? 34560000 : 0}; HttpOnly; SameSite=Lax${/https/.test(req.headers['x-forwarded-proto'] || '') ? '; Secure' : ''}`);
+// Which version of the game this is, so a report says what it is about.
+const BUILD = (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) || 'local', office = () => ({ ...owner.settings(), ...gallery.desk(), reports: reports.list() });
 // Everything a device needs to know about who's using it.
-const mine = id => ({ ...league.stamp(id), ...league.home(id), looking: matcher.counts(), acct: accounts.isAccount(id) ? { rev: saves.revOf(id) } : null, ...(owner.isOwner(id) && { boss: gallery.waiting() }) });
+const mine = id => ({ ...league.stamp(id), ...league.home(id), looking: matcher.counts(), acct: accounts.isAccount(id) ? { rev: saves.revOf(id) } : null, ...(owner.isOwner(id) && { boss: gallery.waiting() + reports.count() }) });
 
 export function lanUrl() { for (const l of Object.values(networkInterfaces())) for (const a of l) if (a.family === 'IPv4' && !a.internal && /^(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))/.test(a.address)) return `http://${a.address}:${PORT}`; return `http://localhost:${PORT}`; }
 export const setPublicUrl = u => { publicUrl = u; };
@@ -71,7 +74,7 @@ async function buildDeck(lines, meta) {
   return { ...meta, cards, tokens: Object.values(first), missing };
 }
 const api = {
-  'GET /api/health': async () => ({ ok: true, rules, machine: machine(), league: league.keeps(), lastStart }),
+  'GET /api/health': async () => ({ ok: true, build: BUILD, rules, machine: machine(), league: league.keeps(), lastStart }),
   'GET /api/info': async () => ({ lan: lanUrl(), url: publicUrl, rules }),
   'GET /api/names': async () => ({ names: await allNames() }),
   'GET /api/search': async q => search(String(q.get('q') || '').slice(0, 300), Math.max(1, +q.get('page') || 1), ['edhrec', 'name', 'cmc', 'usd', 'released'].includes(q.get('order')) ? q.get('order') : 'edhrec'),
@@ -128,8 +131,9 @@ const api = {
   // ---- the community's pictures, and what only the owner can do
   'GET /api/gallery': async (q, req) => gallery.browse({ kind: q.get('kind'), sort: q.get('sort'), page: +q.get('page') || 1, me: idIf(req) }),
   'POST /api/gallery': async (q, req) => { const j = await readJson(req, 4000), id = who(req); return j.what === 'use' ? gallery.use(j.id, id) : j.what === 'tell' ? gallery.tell(j.id, id, j.why) : j.what === 'back' ? gallery.takeBack(j.id, id) : gallery.share(id, ipOf(req), j); },
-  'GET /api/owner': async (q, req) => { boss(req); return { ...owner.settings(), ...gallery.desk() }; },
-  'POST /api/owner': async (q, req) => { const j = await readJson(req, 4000); if (j.code) { await owner.claim(who(req), j.code); return { ...owner.settings(), ...gallery.desk() }; } boss(req); if (j.id) await gallery.judge(j.id, j.what); else await owner.change(j); return { ...owner.settings(), ...gallery.desk() }; },
+  'GET /api/owner': async (q, req) => { boss(req); return office(); },
+  'POST /api/report': async (q, req) => { const j = await readJson(req, 6000), r = j.code ? await getRoom(j.code) : null; return reports.add(idIf(req), ipOf(req), j, r?.scene(String(j.seat || '')), BUILD); },
+  'POST /api/owner': async (q, req) => { const j = await readJson(req, 4000); if (j.code) { await owner.claim(who(req), j.code); return office(); } boss(req); if (j.fixed) await reports.done(j.fixed); else if (j.id) await gallery.judge(j.id, j.what); else await owner.change(j); return office(); },
   // Carries decks and collection from one of your devices to another. The code is the only key, so it is long and random.
   'POST /api/sync': async (q, req) => { const b = await body(req, 12e6); JSON.parse(b); const code = Array.from(randomBytes(12), x => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x % 31]).join(''); await writeFile(join(DATA, 'sync', code + '.json'), b); return { code: code.replace(/(.{4})(?=.)/g, '$1-') }; },
   'GET /api/sync': async q => { const c = (q.get('code') || '').toUpperCase().replace(/[^A-Z2-9]/g, ''); if (c.length !== 12) throw bad('That transfer code should have 12 characters.'); const f = join(DATA, 'sync', c + '.json'); try { if (Date.now() - (await stat(f)).mtimeMs > 864e5) throw 0; return JSON.parse(await readFile(f, 'utf8')); } catch { throw bad('That transfer code has expired or doesn’t exist.', 404); } },
