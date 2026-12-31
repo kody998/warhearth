@@ -9,6 +9,7 @@ import { wear, wearDeck, pickLook, faceSheet, lookSheet } from './look.js';
 import { builderView } from './builder.js';
 import { identity, problems, size, finder, addDeck } from './decks.js';
 import { paceSet } from './crier.js';
+import { arenaButton, arenaSheet, favorite } from './places.js';
 import { art, tile, plusTile, bossName, tog, backdrop } from './menu.js';
 import * as audio from './audio.js';
 import { speaks } from './voice.js';
@@ -53,9 +54,10 @@ export class Lobby {
   }
   mark() { const now = this.deck; for (const t of this.shelf.querySelectorAll('.tile')) if (t.deck) { const on = t.deck === now; t.classList.toggle('on', on); t.setAttribute('aria-pressed', String(on)); } }
   drawGo() {
+    if (this.host && this.v.settings.arena == null && !this.asked && !this.v.match) { this.asked = true; this.net.act({ a: 'settings', arena: favorite() }); }
     const v = this.v, me = this.me, need = v.order.filter(i => !v.players[i].deck), wait = v.order.filter(i => !v.players[i].ready && i !== v.me), ruled = v.canRule && v.settings.rules !== false, bots = v.order.some(i => v.players[i].bot), names = l => { const w = [...l].sort((a, b) => (b === v.me) - (a === v.me)).map(i => (i === v.me ? 'you' : v.players[i].name)); return w.length < 3 ? w.join(' and ') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`; };
     const sum = [ruled ? 'Full Magic rules' : `Open table, ${v.settings.life} life`, ruled && this.net.online && (v.settings.ranked === false ? 'not ranked' : 'ranked'), bots && PACE[P.pace || 'normal']].filter(Boolean).join(' · ');
-    this.go.replaceChildren(h('button.lsum', { type: 'button', onclick: () => this.options() }, icon('gear'), h('span', sum)), v.starting ? h('span.starting', h('div.ember'), 'Shuffling up…') : this.host ? h('div.startb', h('button.btn.go', { type: 'button', disabled: !!need.length || v.order.length < 2, onclick: () => this.net.act({ a: 'start' }) }, h('span', 'Play'))) : h('div.startb', h('button.btn', { type: 'button', class: me.ready ? 'on' : 'go', disabled: !me.deck, onclick: () => this.net.act({ a: 'ready', v: !me.ready }) }, h('span', me.ready ? 'Ready!' : 'I’m ready'))), h('p.lnote', { role: 'status' }, v.starting ? '' : v.order.length < 2 ? 'Add a player or invite a friend.' : need.length ? `Waiting for ${names(need)} to pick a deck` : this.host ? (wait.length ? `${names(wait)} ${wait.length > 1 ? 'aren’t' : 'isn’t'} ready yet` : bots ? 'Tap a computer player to change their name or deck.' : '') : `${v.players[v.host]?.name || 'The host'} starts the game`));
+    this.go.replaceChildren(h('div.lset', arenaButton(v.settings, () => arenaSheet(this.net)), h('button.lsum', { type: 'button', onclick: () => this.options() }, icon('gear'), h('span', sum))), v.starting ? h('span.starting', h('div.ember'), 'Shuffling up…') : this.host ? h('div.startb', h('button.btn.go', { type: 'button', disabled: !!need.length || v.order.length < 2, onclick: () => this.net.act({ a: 'start' }) }, h('span', 'Play'))) : h('div.startb', h('button.btn', { type: 'button', class: me.ready ? 'on' : 'go', disabled: !me.deck, onclick: () => this.net.act({ a: 'ready', v: !me.ready }) }, h('span', me.ready ? 'Ready!' : 'I’m ready'))), h('p.lnote', { role: 'status' }, v.starting ? '' : v.order.length < 2 ? 'Add a player or invite a friend.' : need.length ? `Waiting for ${names(need)} to pick a deck` : this.host ? (wait.length ? `${names(wait)} ${wait.length > 1 ? 'aren’t' : 'isn’t'} ready yet` : bots ? 'Tap a computer player to change their name or deck.' : '') : `${v.players[v.host]?.name || 'The host'} starts the game`));
   }
   // A computer player: what it's called and what it plays.
   rival(id) {

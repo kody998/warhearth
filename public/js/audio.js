@@ -37,9 +37,9 @@ export function useOwn(v) { savePrefs({ own: v }); turnOf = {}; play(); }
 
 // ---- effects
 const last = {}, was = {};
-export function sfx(n, { v = 1, at = 0, rate = 1 } = {}) {
-  if (muted || !buf || !volume.sfx || ctx.state !== 'running') return; const l = map[n]; if (!l) return; const t = ctx.currentTime; if (n === 'click' && t - Math.max(last.press || -1, last.great || -1) < .45) return; if (t - (last[n] || -1) < .05) return; last[n] = t;
-  let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === was[n]) i = (i + 1) % l.length; was[n] = i; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate * (.96 + Math.random() * .08); g.gain.value = v * (.88 + Math.random() * .12); s.connect(g).connect(fx); s.start(t + at, l[i][0], l[i][1]);
+export function sfx(n, { v = 1, at = 0, rate = 1, still } = {}) {
+  if (muted || !buf || !volume.sfx || ctx.state !== 'running') return; const l = map[n] || amap?.[n]; if (!l) return; const t = ctx.currentTime; if (n === 'click' && t - Math.max(last.press || -1, last.great || -1) < .45) return; if (t - (last[n] || -1) < .05) return; last[n] = t;
+  let i = Math.floor(Math.random() * l.length); if (l.length > 1 && i === was[n]) i = (i + 1) % l.length; was[n] = i; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = map[n] ? buf : abuf; s.playbackRate.value = rate * (still ? 1 : .96 + Math.random() * .08); g.gain.value = v * (.88 + Math.random() * .12); s.connect(g).connect(fx); s.start(t + at, l[i][0], l[i][1]);
 }
 
 // ---- loose things on the menu's table: dice, coins, wood and glass. Real knocks, cut one by one from recordings and played as hard as things really hit.
@@ -74,8 +74,12 @@ export async function voice(n, first) {
 }
 
 // ---- the vault itself: a quiet room tone under everything at the table
-let room, rload;
-async function hall(on) { if (!ctx) return; if (on && !room) { rload ||= fetch(DIR + 'sfx/hall.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).catch(() => null); const b = await rload; if (!b || room) return; const s = ctx.createBufferSource(); room = ctx.createGain(); room.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = 1; s.loopEnd = 29; s.connect(room).connect(fx); s.start(0, 1); on = scene !== 'menu'; } if (room) ramp(room, on ? .5 : 0, 2.5); }
+let room, rload, place = 'vault', wind = null; const airs = new Map();
+// Every other place has an air of its own, over that same quiet room: lava, deep water, night insects.
+let abuf, amap, aload;
+const things = () => (aload ||= Promise.all([fetch(DIR + 'sfx/arena.json').then(r => r.json()), fetch(DIR + 'sfx/arena.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no)))]).then(([m, b]) => { amap = m; abuf = b; }).catch(() => { aload = null; }));
+export async function air(id = place) { place = id; if (!ctx) return; const want = scene && scene !== 'menu' && id !== 'vault' ? id : null; if (want) things(); if (wind?.id === want) return; if (wind) { const w = wind; wind = null; ramp(w.g, 0, 1.6); setTimeout(() => { try { w.s.stop(); } catch { /* it is over already */ } }, 1800); } if (!want) return; if (!airs.has(want)) airs.set(want, fetch(`${DIR}arena/${want}/air.mp3`).then(r => (r.ok ? r.arrayBuffer() : Promise.reject())).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).catch(() => null)); const b = await airs.get(want); if (!b || place !== id || wind || scene === 'menu') return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = .1; s.loopEnd = b.duration - .1; s.connect(g).connect(fx); s.start(0, .1); wind = { id: want, s, g }; ramp(g, .55, 3); }
+async function hall(on) { if (!ctx) return; if (on && !room) { rload ||= fetch(DIR + 'sfx/hall.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).catch(() => null); const b = await rload; if (!b || room) return; const s = ctx.createBufferSource(); room = ctx.createGain(); room.gain.value = 0; s.buffer = b; s.loop = true; s.loopStart = 1; s.loopEnd = 29; s.connect(room).connect(fx); s.start(0, 1); on = scene !== 'menu'; } if (room) ramp(room, on ? .5 : 0, 2.5); air(); }
 
 // The guide in the lesson reads each line aloud. One line at a time, over quieter music.
 let guide = null;

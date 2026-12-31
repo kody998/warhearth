@@ -10,6 +10,7 @@ import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana
 import { paceOf } from './pace.js';
 import { forecast } from './fight.js';
 import { SETS } from './rewards.js';
+import { choice, travel } from './arenas.js';
 import { cleanDie, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
 
 export const MAX_PLAYERS = 6;
@@ -315,6 +316,7 @@ const A = {
     if (s.host !== p.id) return 'Only the host can change table settings.';
     if (a.life != null) s.settings.life = int(a.life, 1, 999, 40);
     for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide', 'ranked']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
+    if (a.arena != null) { s.settings.arena = choice(a.arena); if (s.status !== 'lobby') travel(s.settings, rnd); }
   },
   // The host names the computer players and hands them their decks.
   editBot(s, p, a) {
@@ -330,7 +332,7 @@ const A = {
   start(s, p, a, ev) {
     if (s.host !== p.id) return 'Only the host can start the game.';
     if (s.order.some(i => !s.players[i].deck && !s.players[i].dummy)) return 'Everyone needs a deck first.';
-    setupDecks(s); s.status = 'playing'; s.startedAt = Date.now(); shuffleArr(s.order).sort((a, b) => !!s.players[a].dummy - !!s.players[b].dummy);
+    setupDecks(s); if (!s.solo?.n) travel(s.settings, rnd); s.status = 'playing'; s.startedAt = Date.now(); shuffleArr(s.order).sort((a, b) => !!s.players[a].dummy - !!s.players[b].dummy);
     s.turn = { n: 0, active: s.order[0], phase: 0 };
     ev.push({ e: 'start', order: [...s.order] });
     if (a.roll && s.order.filter(i => !s.players[i].dummy).length > 1) openRolls(s, null, Date.now(), rnd); else deal(s, ev);

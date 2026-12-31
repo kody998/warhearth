@@ -97,7 +97,7 @@ if WHAT in ('hall', 'floor'):
             A = c+q*((x0-.4)*w)+inn*.6+Vector((0, 0, z0+h*.86)); B = c+q*((x0+.4)*w)+inn*.6+Vector((0, 0, z0+h*.86)); d = inn*21+Vector((0, 0, -26)); f = mesh('shaft', [tuple(A+d), tuple(B+d), tuple(B), tuple(A)], [(0, 1, 2, 3)], m2); uv = f.data.uv_layers.new(); 
             for li, u in zip(range(4), ((0, 0), (1, 0), (1, 1), (0, 1))): uv.data[li].uv = u
             f.visible_shadow = False; f.visible_diffuse = False; f.visible_glossy = False
-    crest = picture('crest', GANG+'crest.webp', .45, .35)
+    crest = picture('crest', GANG+'mark.webp', .45, .35)
     def banner(a, r=46.4, w=2.9, z1=22, h=17):
         q = Vector((-math.sin(a), math.cos(a), 0)); c = Vector((r*math.cos(a), r*math.sin(a), 0)); inn = Vector((-math.cos(a), -math.sin(a), 0)); nx, nz = 24, 30; v = []
         for k in range(nz+1):

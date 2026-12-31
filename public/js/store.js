@@ -9,7 +9,7 @@ export const set = async (k, v) => { mem.set(k, v); heard(k); await kv('readwrit
 let P; try { P = JSON.parse(localStorage.getItem('warhearth') || '{}'); } catch { P = {}; }
 export const prefs = P; export const savePrefs = o => { Object.assign(P, o); try { localStorage.setItem('warhearth', JSON.stringify(P)); } catch { /* private mode */ } if (Object.keys(o).some(k => LOOK.includes(k) || k === 'looks' || SET.includes(k))) heard('prefs'); };
 // How you look at the table, and the settings that are about you rather than about this device.
-export const LOOK = ['mat', 'sleeve', 'face', 'die'], SET = ['rivals', 'perDeck', 'handDice', 'pace', 'menu', 'learn', 'tips', 'toyed', 'watch', 'calls', 'follow', 'prices'];
+export const LOOK = ['mat', 'sleeve', 'face', 'die'], SET = ['rivals', 'perDeck', 'handDice', 'pace', 'menu', 'learn', 'tips', 'toyed', 'watch', 'calls', 'follow', 'prices', 'arena', 'pokes'];
 // With an account, throwing something out is written down, so your other devices throw it out too. Something that's merely missing here is fetched again instead.
 export const threwOut = (...ks) => { if (P.acct) savePrefs({ gone: [...new Set([...P.gone || [], ...ks])].slice(-600) }); };
 export const newId = () => Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
