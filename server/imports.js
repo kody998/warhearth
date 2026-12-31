@@ -2,6 +2,7 @@
 import { parseDecklist } from '../shared/decklist.js';
 import { grade, brief } from '../shared/power.js';
 import { fromTags, typeOf } from '../shared/types.js';
+import { total, pricedAt } from './prices.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 const HEAD = { 'User-Agent': 'warhearth-tabletop/1.0', Accept: 'application/json' };
@@ -41,12 +42,12 @@ export async function discover({ commander, name, type, bracket, page = 1 }) {
   return { decks: (j.results || []).filter(d => d.size >= 60 && d.size <= 130).map(d => { const had = led[d.id]; if (had && Date.parse(d.updatedAt) > had.t) delete led[d.id]; return { id: d.id, name: d.name, by: d.owner?.username, size: d.size, views: d.viewCount, types: fromTags(d.tags), colors: Object.entries(d.colors || {}).filter(([, v]) => v).map(([k]) => k), updated: d.updatedAt, bracket: d.edhBracket, pic: String(d.featured || '').match(/\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})[._]/)?.[1] }; }), more: !!j.next, message: j.message };
 }
 // Who leads each of these decks, and how strong it is. The list of search results doesn't say, so the decks themselves are asked, a few at a time.
-// The answers are kept for ten days, or until the owner changes the deck: { t: when, who, power }.
+// The answers are kept for ten days, or until the owner changes the deck: { t: when, who, power, usd }.
 const KEEP = 10 * 864e5, MOST = 12000, on = new Map(); let led = {}, file, late, busy = 0;
 export async function initLeaders(dir) { file = join(dir, 'decks.json'); try { const j = JSON.parse(await readFile(file, 'utf8')), now = Date.now(); led = Object.fromEntries(Object.entries(j).filter(([, x]) => x && now - x.t < KEEP)); } catch { led = {}; } }
 const keep = () => { const l = Object.entries(led); if (l.length > MOST) led = Object.fromEntries(l.sort((a, b) => b[1].t - a[1].t).slice(0, MOST * .8)); if (file) late ||= setTimeout(() => { late = null; writeFile(file, JSON.stringify(led)).catch(() => {}); }, 15000).unref(); };
 const line = [], turn = () => (busy < 4 ? (busy++, Promise.resolve()) : new Promise(r => line.push(r))), done = () => (line.length ? line.shift()() : busy--);
 export function leaders(ids) {
-  return Promise.all(ids.map(id => { const had = led[id]; if (had && Date.now() - had.t < KEEP) return had; if (on.has(id)) return on.get(id);
-    const ask = turn().then(() => archidekt(id, true)).then(d => { const x = { t: Date.now(), who: d.cards.filter(c => c.commander).slice(0, 2).map(({ id, name }) => ({ id, name })), power: brief(grade(d.cards)) }; led[id] = x; keep(); return x; }).catch(() => null).finally(() => { on.delete(id); done(); }); on.set(id, ask); return ask; }));
+  return Promise.all(ids.map(id => { const had = led[id]; if (had && Date.now() - had.t < KEEP && (had.usd !== undefined || !pricedAt())) return had; if (on.has(id)) return on.get(id);
+    const ask = turn().then(() => archidekt(id, true)).then(d => { const x = { t: Date.now(), who: d.cards.filter(c => c.commander).slice(0, 2).map(({ id, name }) => ({ id, name })), power: brief(grade(d.cards)), usd: pricedAt() ? total(d.cards) || 0 : undefined }; led[id] = x; keep(); return x; }).catch(() => null).finally(() => { on.delete(id); done(); }); on.set(id, ask); return ask; }));
 }

@@ -4,9 +4,10 @@ import { cardImg } from './art.js';
 import { Grow } from './grow.js';
 import * as audio from './audio.js';
 import { wordList } from './crier.js';
+import { worth } from './worth.js';
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-// The regular card panel, for every card outside a game: both sides, the rules text, its numbers, and what each keyword means.
-export const readCard = def => sheet(def.name, h('div.one', h('div', def.faces.map((f, i) => cardImg(def, i, { eager: true, big: true }))), h('div', def.faces.map(f => [def.faces.length > 1 && h('p.rdn', h('b', f.name)), h('p', cost(f.cost), ' ', f.type, f.p != null && h('b.rdpt', `${f.p}/${f.t}`), f.loy != null && h('b.rdpt', `Loyalty ${f.loy}`)), h('p.otext', rich(f.text))]), wordList(def.faces.map(f => f.text).join('\n')))), { cls: 'readc' });
+// The regular card panel: both sides, the rules text, its numbers, what each keyword means, and what it sells for (not in the middle of a game).
+export const readCard = (def, game) => sheet(def.name, h('div.one', h('div', def.faces.map((f, i) => cardImg(def, i, { eager: true, big: true }))), h('div', def.faces.map(f => [def.faces.length > 1 && h('p.rdn', h('b', f.name)), h('p', cost(f.cost), ' ', f.type, f.p != null && h('b.rdpt', `${f.p}/${f.t}`), f.loy != null && h('b.rdpt', `Loyalty ${f.loy}`)), h('p.otext', rich(f.text))]), wordList(def.faces.map(f => f.text).join('\n')), !game && worth(def))), { cls: 'readc' });
 // A card in a grid that opens that panel.
 export const openCard = (def, img, ...more) => h('div.gc', h('button.gcr', { type: 'button', 'aria-label': `Read ${def.name}`, onclick: () => readCard(def) }, img), ...more);
 // title; side: which card you're choosing, 'out' or 'in'; other: the one that's settled (none when a deck only has to lose a card); names: what to call the two sides;

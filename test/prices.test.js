@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { offer, tally, take, prices, total, pricedAt, initPrices } from '../server/prices.js';
+import { BUDGETS, fits, ticks, reach } from '../shared/money.js';
 import { affiliate, via, cartLink, cardLink, sealedLink } from '../shared/shop.js';
 const C = (id, oracle_id, usd, more = {}) => ({ id, oracle_id, name: oracle_id, lang: 'en', games: ['paper'], set_type: 'expansion', border_color: 'black', layout: 'normal', tcgplayer_id: Number(id.replace(/\D/g, '')), prices: { usd }, ...more });
 
@@ -14,6 +15,13 @@ test('the cheapest way to buy a printing', () => {
 test('a day of prices keeps the cheapest real card, in English first', async () => {
   const rows = [C('p1', 'a', '5.00'), C('p2', 'a', '2.00'), C('p3', 'a', '0.10', { digital: true }), C('p4', 'a', '0.20', { border_color: 'gold' }), C('p5', 'a', '0.30', { set_type: 'memorabilia' }), C('p6', 'a', '0.40', { lang: 'ja' }), C('p7', 'b', '9.00', { lang: 'ja' }), C('p8', undefined, '4.00', { card_faces: [{ oracle_id: 'c' }] }), C('p9', 'd', null)];
   const t = await tally(['[', ...rows.map(r => JSON.stringify(r) + ','), '{"broken', ']']); assert.deepEqual(t.any, { a: [200, 2], b: [900, 7], c: [400, 8] }); assert.deepEqual(Object.keys(t.one), ['p1', 'p2', 'p6', 'p7', 'p8']);
+});
+test('the day’s prices are kept in normal and in foil, for the history', async () => {
+  const t = await tally([C('p1', 'a', '5.00', { prices: { usd: '5.00', usd_foil: '9.50' } }), C('p2', 'a', null, { prices: { usd_etched: '3.10' } }), C('p3', 'b', '1.00', { digital: true }), C('p4', 'b', null)].map(r => JSON.stringify(r))); assert.deepEqual(t.day, { p1: [500, 950], p2: [0, 310] });
+});
+test('a budget keeps to decks that fit it, and the chart keeps things in proportion', () => {
+  assert.ok(BUDGETS.every(([k]) => fits(k, 60) === (k === '' || k === '100' || k === '200' || k === '500'))); assert.ok(fits('500+', 500) && !fits('500', 500)); assert.ok(!fits('50', undefined) && !fits('50', 0), 'a deck without a price fits no budget'); assert.ok(fits('', undefined));
+  assert.deepEqual(ticks(3480, 4240), [3500, 4000]); assert.ok(ticks(0, 9).length > 1); const [a, b] = reach([3886, 3890]); assert.ok(b - a >= 3890 * .2 - 1, 'a price that hardly moved looks like it'); assert.ok(reach([5, 5])[0] >= 0); assert.deepEqual(reach([100, 1000]), [0, 1108]);
 });
 test('decks are added up, and broken or old prices are never used', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'wh-')); await initPrices(dir); const L = (q, oid, id, type = 'Artifact') => ({ q, def: { oid, id, faces: [{ type }] } }), any = Object.fromEntries(Array.from({ length: 20 }, (_, i) => ['o' + i, [100 + i, i + 1]]));

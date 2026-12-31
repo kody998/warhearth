@@ -54,7 +54,13 @@ With an account your decks follow you to every device. Without one they live on 
 
 ### What a deck costs
 
-Open any deck, yours, an official one or one you find online, and tap **Buy this deck** to see what the whole deck costs, card by card. Prices stay out of the way until then, unless you sort the official decks by **Cheapest first**. Choose the cheapest versions or the ones shown, only the cards you don't own yet, with or without basic lands, and leave out any card you like. **Buy on TCGplayer** opens a cart with exactly those cards, or copy the list for another shop. Press **Optimize** in TCGplayer's cart before paying, because every seller there charges their own shipping.
+Every deck wears its price: yours, the official ones and the ones you find online. **Any price** keeps to the decks that fit your budget, and works together with the filters for type and power. Prices are optional: the **Prices** button switches them off everywhere, and so does *Settings → Game*.
+
+Tap a deck's price to see it card by card. Choose the cheapest versions or the ones shown, only the cards you don't own yet, with or without basic lands, and leave out any card you like. **Buy on TCGplayer** opens a cart with exactly those cards, or copy the list for another shop. Press **Optimize** in TCGplayer's cart before paying, because every seller there charges their own shipping.
+
+**Every card** shows what it sells for on its own page, in normal and in foil, with a line for the last month or three. So does every card you scan, and there you can also say which version you have, because the same card can be worth 30 dollars or 2,000. *My Cards* adds up what your collection is worth.
+
+The past prices are read once from MTGJSON's price file (© 2018 – Present, Zach Halpern, MIT license; `server/history.js`), three months of them. After that each day's prices are added, up to 400 days, in `history.db` in the data folder.
 
 Prices are TCGplayer's, taken once a day from Scryfall's open data (`server/prices.js`), without shipping or tax. They aren't shown when they are more than five days old. Buying happens on TCGplayer's own site. TCGplayer has not approved or endorsed this game.
 

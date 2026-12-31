@@ -4,8 +4,13 @@ import { cardImg } from './art.js';
 import { api, OFFLINE } from './api.js';
 import { cartLink, cardLink, sealedLink } from '../shared/shop.js';
 import { isBasic } from '../shared/roles.js';
+export { BUDGETS, fits } from '../shared/money.js';
 import * as audio from './audio.js';
+import { prefs, savePrefs } from './store.js';
 const had = new Map(), KEEP = 6 * 36e5, key = d => d.id + '|' + (d.oid || ''); let from = 0, at = 0, aff = '', asking = Promise.resolve();
+// Prices are an option. They're on until you switch them off, here, in the settings or wherever they're shown.
+export const showing = () => !OFFLINE && prefs.prices !== false;
+export const priceSwitch = done => h('button.wish.pswitch', { type: 'button', hidden: OFFLINE, 'aria-pressed': String(showing()), title: 'Show what decks and cards cost', 'aria-label': 'Prices', onclick: e => { savePrefs({ prices: showing() ? false : undefined }); e.currentTarget.setAttribute('aria-pressed', String(showing())); audio.sfx('tap2', { v: .5 }); done?.(); } }, icon('cart'), h('span', 'Prices'));
 export const usd = c => (c < 1000 ? '$' + (c / 100).toFixed(2) : '$' + Math.round(c / 100).toLocaleString('en-US'));
 // Finds out what these cards cost, if it isn't known yet. false when there are no prices to show.
 export function learn(defs) {
@@ -19,13 +24,18 @@ const DAY = t => new Date(t).toLocaleDateString('en-US', { month: 'long', day: '
 // Whoever clicks a paid link has to be told, right where they click it.
 const paid = () => aff && h('p.caff', 'Affiliate link: this game may earn a share of what you buy. You pay the same.');
 
-// The way in from a deck. Nobody sees a price until they ask for it. `deck` and `coll` are asked for each time, because both can change.
+// What a deck costs with the cheapest version of everything, in cents, once `learn` knows its cards. Basic lands are free. 0 when too much of it has no price.
+export const deckCents = d => { let c = 0, n = 0, miss = 0; for (const x of d.cards) { if (isBasic(x.def) || x.def.custom) continue; const p = priceOf(x.def); if (p) { c += p[0] * x.q; n += x.q; } else miss += x.q; } return n && miss <= n * .1 ? c : 0; };
+export const about = c => '$' + Math.max(1, Math.round(c / 100)).toLocaleString('en-US');
+// A deck's price on a tag.
+export const tag = c => h('b.wtag', { title: 'About what its cards cost today', 'aria-label': `About ${about(c)}` }, about(c));
+export const buyLink = (product, a = aff) => h('span.wbuy', h('a', { href: cardLink(product, a), target: '_blank', rel: 'noopener' }, 'Buy on TCGplayer'), a ? h('small', ' Affiliate link') : '');
+
+// The way in from a deck, with its price on it unless prices are switched off. `deck` and `coll` are asked for each time, because both can change.
 export function costLine(deck, coll = () => ({})) {
-  const el = h('button.pcost', { type: 'button', hidden: true, onclick: async () => { if (el.ariaBusy) return; el.ariaBusy = 'true'; try { if (!await learn(deck().cards.map(c => c.def))) throw 0; costSheet(deck(), coll()); } catch { toast('Prices aren’t available right now. Try again in a few minutes.', true); } el.ariaBusy = null; } }, icon('cart'), h('span', h('b', 'Buy this deck'), h('small', 'See the price for the real cards')), icon('down'));
-  return { el, draw() { el.hidden = OFFLINE || !deck().cards.some(c => !isBasic(c.def) && !c.def.custom); } };
+  const el = h('button.pcost', { type: 'button', hidden: true, onclick: async () => { if (el.ariaBusy) return; el.ariaBusy = 'true'; try { if (!await learn(deck().cards.map(c => c.def))) throw 0; costSheet(deck(), coll()); } catch { toast('Prices aren’t available right now. Try again in a few minutes.', true); } el.ariaBusy = null; } }, icon('cart'), h('span', h('b', 'Buy this deck'), h('small', 'See the price for the real cards')), icon('down')), big = el.querySelector('b'), small = el.querySelector('small'); let my = 0;
+  return { el, draw() { el.hidden = OFFLINE || !deck().cards.some(c => !isBasic(c.def) && !c.def.custom); const n = ++my, say = c => { big.textContent = c ? `About ${about(c)}` : 'Buy this deck'; small.textContent = c ? 'For the real cards. See each one, or buy the deck' : 'See the price for the real cards'; }; if (el.hidden || !showing()) return say(0); learn(deck().cards.map(c => c.def)).then(ok => { if (n === my) say(ok && deckCents(deck())); }).catch(() => say(0)); } };
 }
-// One card's price with a way to buy it, for the page about that card.
-export function cardCost(def) { const el = h('p.ccost', { hidden: true }); if (!OFFLINE && !def.custom) learn([def]).then(ok => { const p = ok && priceOf(def); if (!p) return; el.hidden = false; el.append(`From ${usd(p[0])} `, h('a', { href: cardLink(p[1], aff), target: '_blank', rel: 'noopener' }, 'Buy on TCGplayer'), aff ? h('small', ' Affiliate link') : ''); }).catch(() => {}); return el; }
 
 // Every card with its price, dearest first. Tap one to leave it out.
 export function costSheet(d, coll = {}) {

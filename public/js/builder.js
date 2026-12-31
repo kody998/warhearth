@@ -13,7 +13,8 @@ import { outs, ins, absent, wishes } from '../shared/advice.js';
 import { swapTable, openCard } from './swap.js';
 import { Grow } from './grow.js';
 import { grade, panel, shift, loaded, ready as canGrade } from './power.js';
-import { costLine, cardCost } from './cost.js';
+import { costLine } from './cost.js';
+import { worth } from './worth.js';
 import { spread } from './spread.js';
 import { gameChangers } from '../shared/power.js';
 import * as audio from './audio.js';
@@ -85,7 +86,7 @@ export async function builderView(app, id, { inside } = {}) {
   }; q.addEventListener('input', debounce(() => run(), 420));
   const drawJobs = () => { const t = tribe(d.cards), one = (k, l) => h('button.wish', { type: 'button', 'aria-pressed': String(role === k), onclick: () => { role = role === k ? null : k; run(); } }, l); jobs.replaceChildren(...(boss().length ? [size(d) >= 20 && one('best', 'Best for this deck'), ...NEEDS.map(([r]) => one(r, roleName(r))), t && one('tribe', herd(t)), one('counter', roleName('counter')), one('guard', roleName('guard')), one('tokens', roleName('tokens'))] : []).filter(Boolean)); jobs.hidden = !jobs.childNodes.length; };
 
-  const detail = def => { const c = find(def), own = coll[key(def)]?.q || 0, L = c?.commander; const s = sheet(def.name, h('div.one', h('div', ...def.faces.map((f, i) => cardImg(def, i, { eager: true }))), h('div', h('p', cost(def.faces[0].cost), ' ', def.faces[0].type), ...def.faces.map(f => h('p.otext', rich(f.text))), cardCost(def), gameChangers().includes(def.name.split(' // ')[0]) && h('p.gcn', icon('crown'), 'Game Changer: strong enough to swing a game on its own, so it raises a deck’s bracket.'), h('p.dim', own ? `You own ${own}` : 'Not in your collection'), h('div.row.wrap',
+  const detail = def => { const c = find(def), own = coll[key(def)]?.q || 0, L = c?.commander; const s = sheet(def.name, h('div.one', h('div', ...def.faces.map((f, i) => cardImg(def, i, { eager: true }))), h('div', h('p', cost(def.faces[0].cost), ' ', def.faces[0].type), ...def.faces.map(f => h('p.otext', rich(f.text))), worth(def), gameChangers().includes(def.name.split(' // ')[0]) && h('p.gcn', icon('crown'), 'Game Changer: strong enough to swing a game on its own, so it raises a deck’s bracket.'), h('p.dim', own ? `You own ${own}` : 'Not in your collection'), h('div.row.wrap',
     c && btn(L ? 'Choose a new commander' : 'Swap for another card', 'shuffle', () => { s.close(); swapper(find(def)); }, 'go'), !c && btn('Add to deck', 'plus', () => { s.close(); pick(def); }, 'go'), !ro && c && many1(c) && btn('Add another', 'plus', () => { s.close(); add(def); }), !ro && c && !L && canLead(def) && btn('Make commander', 'crown', () => { s.close(); lead(def); }), !ro && c && btn('Take out', 'minus', () => { s.close(); sub(c); }),
     !ro && c && def.oid && !OFFLINE && btn('Choose artwork', 'image', async () => { s.close(); const b = h('div'), p = sheet('Choose artwork', b, { wide: true }); busy(b, 'Finding every printing…'); try { const ps = await api.prints(def.oid); b.replaceChildren(h('div.cgrid', ps.map(x => h('button.gc', { type: 'button', 'aria-label': x.setName, onclick: () => { mark(); find(def).def = { ...x, tokens: def.tokens }; p.close(); change(); } }, cardImg(x, 0, { small: false }), h('span', x.setName))))); } catch (e) { fail(b, e); } }), def.oid && btn('I own this', 'check', async () => { coll[def.oid] = { q: await store.own(def, 1), def }; toast(`You own ${coll[def.oid].q}`); s.close(); draw(); }, 'quiet'))))); };
 
