@@ -1,5 +1,6 @@
 // Finds opponents. People wait in line with one deck, and whoever has waited longest is matched first, with decks from the same league.
 import { WANTS } from '../shared/seasons.js';
+import { safely } from './mishap.js';
 const ASK = 20e3, BACK = 30e3; // how long to say yes, and how long a dropped connection keeps its place
 // A full table of four goes at once. Smaller ones wait a moment, in case more people come.
 export const PATIENCE = { 4: 0, 3: 15e3, 2: 30e3 };
@@ -45,10 +46,10 @@ export class Matcher {
 export function seeker(matcher, ready) {
   return ws => {
     let id = null, n = 0; ws.alive = true; ws.on('pong', () => { ws.alive = true; }); ws.on('error', () => {}); const tell = m => ws.readyState === 1 && ws.send(JSON.stringify(m)), mine = () => matcher.line.get(id)?.ws === ws;
-    ws.on('message', async (raw, bin) => {
-      if (bin) return; let m; try { m = JSON.parse(raw); } catch { return; } if (m.t === 'stop' && mine()) return matcher.stop(id, 'you'); if (m.t === 'answer' && mine()) return matcher.answer(id, !!m.yes); if (m.t !== 'look') return; const my = ++n;
+    ws.on('message', safely('the search for a match', async (raw, bin) => {
+      if (bin) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return; if (m.t === 'stop' && mine()) return matcher.stop(id, 'you'); if (m.t === 'answer' && mine()) return matcher.answer(id, !!m.yes); if (m.t !== 'look') return; const my = ++n;
       try { const e = await ready(m); if (my !== n || ws.readyState !== 1) return; id = e.id; matcher.look({ ...e, ws, tell }); } catch (x) { tell({ t: 'look', state: 'stopped', why: 'bad', message: x.code ? x.message : 'Something went wrong. Try again.' }); if (!x.code) console.error('match:', x); }
-    });
+    }));
     ws.on('close', () => { n++; if (id && mine()) matcher.drop(id); });
   };
 }

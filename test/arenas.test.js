@@ -1,7 +1,7 @@
 // The arenas: which one a game is played in, what stands on its table, and that everybody at the table sees the same.
 import test, { after, before } from 'node:test'; import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs'; import { mkdtemp, rm } from 'node:fs/promises'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import WebSocket from 'ws';
-import { ARENAS, PLACES, isPlace, choice, travel, placeOf, spots, touch } from '../shared/arenas.js'; import { createState, addPlayer, act, view } from '../shared/engine.js'; import { STARTERS } from './starters.js';
+import { ARENAS, PLACES, isPlace, choice, travel, placeOf, topOf, spots, touch } from '../shared/arenas.js'; import { createState, addPlayer, act, view } from '../shared/engine.js'; import { STARTERS } from './starters.js';
 const at = p => new URL('../public/' + p, import.meta.url), json = p => JSON.parse(readFileSync(at(p), 'utf8'));
 
 test('every arena has everything it is made of', () => {
@@ -35,6 +35,14 @@ test('the host sets the arena, and nobody else', () => {
   act(s, 'a', { a: 'settings', arena: 'crypt' }); assert.equal(view(s, 'b').view.settings.arena, 'crypt'); try { act(s, 'b', { a: 'settings', arena: 'tide' }); } catch { /* told off */ } assert.equal(s.settings.arena, 'crypt');
   act(s, 'a', { a: 'start' }); assert.equal(placeOf(view(s, 'b').view.settings), 'crypt'); const life = s.players.b.life; act(s, 'a', { a: 'settings', arena: 'any' }); assert.notEqual(s.settings.place, 'crypt', 'moves on at once'); act(s, 'a', { a: 'settings', arena: 'grove' }); assert.equal(s.settings.place, 'grove'); assert.equal(s.players.b.life, life);
   act(s, 'a', { a: 'settings', arena: 'nowhere' }); assert.equal(s.settings.arena, 'vault');
+});
+test('any table can stand in any arena, and the host decides both', () => {
+  const s = createState('T'); for (const i of ['a', 'b']) { addPlayer(s, i, { name: i }); act(s, i, { a: 'setDeck', deck: STARTERS[0] }); act(s, i, { a: 'ready', v: true }); } const at = () => { const x = view(s, 'b').view.settings; return `${placeOf(x)} ${topOf(x)}`; };
+  act(s, 'a', { a: 'settings', arena: 'crypt' }); act(s, 'a', { a: 'settings', table: 'dawn' }); try { act(s, 'b', { a: 'settings', table: 'tide' }); } catch { /* told off */ } assert.equal(s.settings.table, 'dawn'); act(s, 'a', { a: 'start' }); assert.equal(at(), 'crypt dawn');
+  act(s, 'a', { a: 'settings', table: 'grove' }); assert.equal(at(), 'crypt grove', 'only the table changes'); act(s, 'a', { a: 'settings', arena: 'ember' }); assert.equal(at(), 'ember grove', 'only the arena changes');
+  act(s, 'a', { a: 'settings', table: 'own' }); assert.equal(at(), 'ember ember'); act(s, 'a', { a: 'settings', arena: 'tide' }); assert.equal(at(), 'tide tide', 'its own table comes along');
+  act(s, 'a', { a: 'settings', table: 'nonsense' }); assert.equal(at(), 'tide tide'); act(s, 'a', { a: 'settings', table: 'any' }); assert.ok(isPlace(s.settings.top)); const top = s.settings.top; act(s, 'a', { a: 'settings', arena: 'vault' }); assert.equal(at(), `vault ${top}`);
+  const x = { arena: 'any', table: 'any' }; for (let i = 0, was = {}; i < 200; i++) { travel(x); assert.notEqual(x.place, was.place); assert.notEqual(x.top, was.top); was = { ...x }; } assert.equal(topOf({}), 'vault'); assert.equal(topOf({ arena: 'any' }), 'vault'); assert.equal(topOf({ place: 'dawn' }), 'dawn');
 });
 
 // ---- over the network

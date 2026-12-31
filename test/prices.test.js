@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { offer, tally, take, prices, total, pricedAt, initPrices } from '../server/prices.js';
-import { BUDGETS, fits, ticks, reach } from '../shared/money.js';
+import { BUDGETS, byPrice, slotFor, fits, ticks, reach } from '../shared/money.js';
 import { affiliate, via, cartLink, cardLink, sealedLink } from '../shared/shop.js';
 const C = (id, oracle_id, usd, more = {}) => ({ id, oracle_id, name: oracle_id, lang: 'en', games: ['paper'], set_type: 'expansion', border_color: 'black', layout: 'normal', tcgplayer_id: Number(id.replace(/\D/g, '')), prices: { usd }, ...more });
 
@@ -34,4 +34,10 @@ test('buy links carry the whole deck, and the affiliate link once there is one',
   const mine = 'https://partner.tcgplayer.com/c/1234567/1830156/21018'; for (const s of [mine, mine + '/', mine + '?u=https%3A%2F%2Fwww.tcgplayer.com', ` ${mine}\n`]) assert.equal(affiliate(s), mine); assert.equal(affiliate('https://partner.tcgplayer.com/AbC123'), 'https://partner.tcgplayer.com/AbC123');
   for (const s of ['', null, 'https://example.com/c/1/2/3', 'https://partner.tcgplayer.com.evil.com/c/1/2/3', 'javascript:alert(1)', 'http://partner.tcgplayer.com/c/1/2/3', mine + '/"><script>']) assert.equal(affiliate(s), '', String(s));
   for (const u of [cartLink([[1, 7357]], mine), cardLink(7357, mine), sealedLink('Token Triumph', mine)]) { const x = new URL(u); assert.equal(x.origin + x.pathname, mine); assert.ok(x.searchParams.get('u').startsWith('https://www.tcgplayer.com/')); assert.equal(x.searchParams.get('subId1'), 'manamob'); } assert.equal(new URL(cartLink([[1, 7357]], mine)).searchParams.get('u'), cartLink([[1, 7357]])); assert.equal(via('https://www.tcgplayer.com/', 'nonsense'), 'https://www.tcgplayer.com/');
+});
+test('decks go in order of price, either way, and one without a price comes last', () => {
+  const l = [{ n: 'a', c: 5000 }, { n: 'b', c: 0 }, { n: 'c', c: 1200 }, { n: 'd', c: 5000 }, { n: 'e' }, { n: 'f', c: 90000 }], by = k => byPrice(l, k, d => d.c).map(d => d.n).join('');
+  assert.equal(by('low'), 'cadfbe'); assert.equal(by('high'), 'fadcbe'); assert.equal(by(''), 'abcdef'); assert.equal(by('odd'), 'abcdef'); assert.equal(l.map(d => d.n).join(''), 'abcdef');
+  // Decks that come in one at a time end up in the same order.
+  for (const k of ['low', 'high']) { const got = []; for (const d of l) got.splice(slotFor(got.map(x => x.c || 0), k, d.c || 0), 0, d); assert.equal(got.map(d => d.n).join(''), by(k)); }
 });

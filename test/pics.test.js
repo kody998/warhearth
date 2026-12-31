@@ -36,7 +36,7 @@ test('only real pictures reach the table, and taking a move back never undoes a 
 });
 // The rules engine needs a moment after every choice. A second card chosen in that moment waits instead of being lost.
 test('quick hands lose no cards', () => {
-  const g = Object.create(RulesGame.prototype), sent = []; g.tag = k => 'c' + k; g.keys = new Map([1, 2, 3].map(k => ['c' + k, k])); g.room = { s: {} }; g.send = (seat, what, d) => { seat.busy = true; sent.push([what, d.key]); };
+  const g = Object.create(RulesGame.prototype), sent = []; g.tag = k => 'c' + k; g.keys = new Map([1, 2, 3].map(k => ['c' + k, k])); g.room = { s: {} }; g.loops = { on: null, asked() {}, heard() {}, used() {} }; g.same = { chose() {}, pressed() {} }; g.send = (seat, what, d) => { seat.busy = true; sent.push([what, d.key]); };
   const seat = { promptN: 5, asks: new Map(), link: {}, mirror: {}, view: { ask: { kind: 'priority', n: 5, playable: ['c1', 'c2', 'c3'], cards: [], chosen: [] } } }; g.table = { seats: new Map([['me', seat]]) }; const card = (iid, n) => g.act('me', { a: 'r', do: 'card', iid, n }), next = ask => { seat.busy = false; seat.promptN++; Object.assign(seat.view.ask, { n: seat.promptN, busy: false }, ask); return g.grant(seat); };
   card('c1', 5); card('c1', 5); card('c2', 5); assert.deepEqual(sent, [['selectCard', 1]]); assert.equal(next({ playable: ['c2'] }), true); assert.deepEqual(sent.at(-1), ['selectCard', 2]); assert.equal(next({ playable: ['c1'] }), false); assert.equal(sent.length, 2);
   card('c3', seat.promptN); card('c1', seat.promptN); assert.equal(next({ kind: 'pay', cards: [], playable: ['c1'] }), false, 'a new question is never answered by an old click'); assert.equal(sent.length, 3); assert.equal(seat.wishes.length, 0);

@@ -1,5 +1,6 @@
 // Runs the Forge rules engine (github.com/Card-Forge/forge, GPL-3) as a program of its own, unchanged, one per table.
 // Warhearth talks to it over a local socket: every seat at the table is one connection.
+import { safely } from '../mishap.js';
 import { spawn, execFile } from 'node:child_process';
 import { mkdir, writeFile, rm, access } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -44,6 +45,8 @@ export class Engine {
   async start(timeout = 120000) {
     for (let go = 1; ; go++) try { return await this.launch(timeout); } catch (e) { const p = this.proc; if (go === 3 || this.stopped || !this.taken()) { this.stop(); throw e; } this.proc = null; this.dead = false; this.tail = []; if (p && p.exitCode === null && p.signalCode === null) await new Promise(ok => { p.once('exit', ok); p.kill('SIGKILL'); }); }
   }
+  // After every big clear-out the engine says how much is still in use. From then on it's known how close the game is to more than it can hold.
+  breath(l) { const x = /Pause Full .*?\b(\d+)M->(\d+)M\(/.exec(l); if (!x) return; this.full = x[2] / this.memory; if (process.env.RULES_BREATH) console.log('full', l, this.full.toFixed(2)); this.onFull?.(this.full); }
   // The game had more on the table than its memory could hold.
   get burst() { return this.tail.some(l => /OutOfMemoryError|GC overhead/.test(l)); }
   taken() { return this.tail.some(l => /Address already in use|BindException/.test(l)); }
@@ -54,10 +57,10 @@ export class Engine {
     await writeFile(join(prefs, 'server.preferences'), `WEB_JOIN_TOKEN=${this.token}\nUPnP=NEVER\nWEB_OPEN_BROWSER=false\nWEB_QUIT_WHEN_EMPTY=false\n`);
     const opts = { 'java.awt.headless': true, 'file.encoding': 'UTF-8', 'io.netty.tryReflectionSetAccessible': true, 'forge.web.port': this.port, 'forge.web.noBrowser': true, 'forge.web.noConsole': true, 'forge.web.keepOpen': true, 'user.home': this.dir };
     // A game that outgrows its memory stops at once, instead of grinding on and slowing the others.
-    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', ...(this.memory < 400 ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
+    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Xlog:gc:stdout:uptime', ...(this.memory < 400 ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
     // If the machine ever runs short, one game's engine goes before the server that runs them all, and the server always gets its turn first.
     awake.add(this); if (p.pid) { try { setPriority(p.pid, 5); } catch { /* not allowed here */ } if (process.platform === 'linux') writeFile(`/proc/${p.pid}/oom_score_adj`, '700').catch(() => {}); }
-    const hear = b => { for (const l of String(b).split('\n')) if (l.trim()) { this.tail.push(l); if (this.tail.length > 400) this.tail.shift(); this.log(l); } };
+    const hear = b => { for (const l of String(b).split('\n')) if (/^\[[\d.]+s\] /.test(l)) this.breath(l); else if (l.trim()) { this.tail.push(l); if (this.tail.length > 400) this.tail.shift(); this.log(l); } };
     this.proc.stdout.on('data', hear); this.proc.stderr.on('data', hear);
     p.on('error', e => { if (this.proc !== p) return; this.dead = true; awake.delete(this); hear(e.message); }); p.on('exit', code => { if (this.proc !== p) return; this.dead = true; awake.delete(this); rm(this.dir, { recursive: true, force: true }).catch(() => {}); this.onExit?.(code); });
     for (const end = Date.now() + timeout; Date.now() < end; await new Promise(r => setTimeout(r, 250))) {
@@ -76,7 +79,7 @@ export class Seat {
   open() {
     const { port, token } = this.engine, ws = this.ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}&client=${encodeURIComponent(this.client)}`, { origin: `http://127.0.0.1:${port}`, maxPayload: 1 << 27 });
     ws.on('open', () => { for (const m of this.queue.splice(0)) ws.send(m); });
-    ws.on('message', b => { let m; try { m = JSON.parse(b); } catch { return; } this.onMessage(m); });
+    ws.on('message', safely('a game', b => { let m; try { m = JSON.parse(b); } catch { return; } this.onMessage(m); }));
     ws.on('error', () => {}); ws.on('close', () => { if (!this.shut && !this.engine.dead) setTimeout(() => this.open(), 400); });
   }
   send(t, fields = {}) { const m = JSON.stringify({ t, ...fields }); if (this.ws.readyState === 1) this.ws.send(m); else this.queue.push(m); }

@@ -4,13 +4,14 @@
 // Every change goes through act(state, playerId, action). It mutates state and returns
 // { events, error }. Events are what clients animate; view() is what each client may see.
 
+import { exact } from './brief.js';
 import { shade } from './shades.js';
 import { grade, brief } from './power.js';
 import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
 import { paceOf } from './pace.js';
 import { forecast } from './fight.js';
 import { SETS } from './rewards.js';
-import { choice, travel } from './arenas.js';
+import { choice, travel, board, retable } from './arenas.js';
 import { cleanDie, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
 
 export const MAX_PLAYERS = 6;
@@ -27,6 +28,7 @@ const rnd = () => {
   return Math.random();
 };
 export const uid = (n = 9) => { let s = ''; while (s.length < n) s += Math.floor(rnd() * 36).toString(36); return s; };
+const HUGE = 1e9; // as far as a number goes at a table without the rules: far enough for an infinite combo
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const int = (v, a, b, d = 0) => { v = Math.trunc(Number(v)); return Number.isFinite(v) ? clamp(v, a, b) : d; };
 const lines = (v, n) => String(v ?? '').replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, n); // card text keeps its line breaks
@@ -173,7 +175,7 @@ function drawN(s, p, n, ev, step) {
 
 function setLife(s, p, d, ev, src) {
   if (!d) return;
-  p.life = clamp(p.life + d, -999, 9999); news.push({ k: d > 0 ? 'gain' : 'lose', pid: p.id, d });
+  p.life = clamp(p.life + d, -HUGE, HUGE); news.push({ k: d > 0 ? 'gain' : 'lose', pid: p.id, d });
   ev.push({ e: 'life', pid: p.id, d, src });
 }
 // 21 or more combat damage from the same commander knocks a player out, whatever their life total. Each commander is counted on its own.
@@ -316,7 +318,8 @@ const A = {
     if (s.host !== p.id) return 'Only the host can change table settings.';
     if (a.life != null) s.settings.life = int(a.life, 1, 999, 40);
     for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide', 'ranked']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
-    if (a.arena != null) { s.settings.arena = choice(a.arena); if (s.status !== 'lobby') travel(s.settings, rnd); }
+    if (a.table != null) { s.settings.table = board(a.table); if (s.settings.table === 'own') delete s.settings.table; if (s.status !== 'lobby') retable(s.settings, rnd); }
+    if (a.arena != null) { s.settings.arena = choice(a.arena); if (s.status !== 'lobby') { const top = s.settings.top; travel(s.settings, rnd); if (s.settings.table === 'any' && top) s.settings.top = top; } }
   },
   // The host names the computer players and hands them their decks.
   editBot(s, p, a) {
@@ -431,30 +434,30 @@ const A = {
   },
   untapAll(s, p, a, ev) { untapAll(s, p, ev); },
   life(s, p, a, ev) {
-    const t = s.players[a.pid] || p, d = int(a.d, -999, 999); setLife(s, t, d, ev, a.src); checkOut(s, ev);
-    log(s, `${t === p ? '' : `sets ${t.name}: `}${d >= 0 ? 'gains' : 'loses'} ${Math.abs(d)} life (${t.life})`, p.id);
+    const t = s.players[a.pid] || p, d = int(a.d, -HUGE, HUGE); setLife(s, t, d, ev, a.src); checkOut(s, ev);
+    log(s, `${t === p ? '' : `sets ${t.name}: `}${d >= 0 ? 'gains' : 'loses'} ${exact(Math.abs(d))} life (${exact(t.life)})`, p.id);
   },
   lifeEach(s, p, a, ev) {
-    const d = int(a.d, -999, 999); let hit = 0;
+    const d = int(a.d, -HUGE, HUGE); let hit = 0;
     for (const id of alive(s)) if (id !== p.id || a.all) { setLife(s, s.players[id], d, ev, a.src); hit++; }
-    if (a.self) setLife(s, p, a.self === 'sum' ? Math.abs(d) * hit : int(a.self, -999, 999), ev, a.src);
+    if (a.self) setLife(s, p, a.self === 'sum' ? Math.abs(d) * hit : int(a.self, -HUGE, HUGE), ev, a.src);
     checkOut(s, ev); log(s, `${d < 0 ? 'drains' : 'grants'} ${Math.abs(d)} life ${d < 0 ? 'from' : 'to'} ${a.all ? 'everyone' : 'each opponent'}`, p.id);
   },
   pcounter(s, p, a, ev) {
     const t = s.players[a.pid] || p; if (!['poison', 'energy', 'experience', 'rad'].includes(a.kind)) return;
-    const d = int(a.d, -99, 99); t[a.kind] = clamp(t[a.kind] + d, 0, 999); ev.push({ e: 'pcounter', pid: t.id, kind: a.kind, d }); checkOut(s, ev);
-    log(s, `${t === p ? '' : t.name + ': '}${a.kind} ${t[a.kind]}`, p.id);
+    const d = int(a.d, -HUGE, HUGE); t[a.kind] = clamp(t[a.kind] + d, 0, HUGE); ev.push({ e: 'pcounter', pid: t.id, kind: a.kind, d }); checkOut(s, ev);
+    log(s, `${t === p ? '' : t.name + ': '}${a.kind} ${exact(t[a.kind])}`, p.id);
   },
   cmdDmg(s, p, a, ev) {
     const c = s.cards[a.iid], t = s.players[a.pid]; if (!c?.commander || !t) return;
-    const was = t.cmdDmg[c.iid] || 0, now = clamp(was + int(a.d, -99, 99), 0, 999); if (now === was) return; t.cmdDmg[c.iid] = now; setLife(s, t, was - now, ev, c.iid); checkOut(s, ev);
+    const was = t.cmdDmg[c.iid] || 0, now = clamp(was + int(a.d, -HUGE, HUGE), 0, HUGE); if (now === was) return; t.cmdDmg[c.iid] = now; setLife(s, t, was - now, ev, c.iid); checkOut(s, ev);
     log(s, `${nameOf(s, c)} has dealt ${now} of ${s.settings.cmdLethal} commander damage to ${t.name}`, p.id);
   },
   tax(s, p, a) { const c = s.cards[a.iid]; if (c?.commander && c.owner === p.id) p.tax[c.iid] = Math.max(0, (p.tax[c.iid] || 0) + int(a.d, -20, 20)); },
   counter(s, p, a, ev) {
-    const kind = str(a.kind, 18) || 'counter', d = int(a.d, -99, 99, 1), ids = [];
-    for (const i of a.iids || []) { const c = s.cards[i]; if (c?.zone !== 'battlefield' || !mayTouch(s, p, c)) continue; const v = Math.max(0, (c.counters[kind] || 0) + d); if (v) c.counters[kind] = v; else delete c.counters[kind]; ids.push(i); }
-    if (ids.length) { ev.push({ e: 'counter', iids: ids, kind, d, pid: p.id }); log(s, `${d > 0 ? 'adds' : 'removes'} ${Math.abs(d)} ${kind} on ${ids.length > 2 ? ids.length + ' permanents' : ids.map(i => nameOf(s, s.cards[i])).join(', ')}`, p.id); }
+    const kind = str(a.kind, 18) || 'counter', d = int(a.d, -HUGE, HUGE, 1), ids = [];
+    for (const i of a.iids || []) { const c = s.cards[i]; if (c?.zone !== 'battlefield' || !mayTouch(s, p, c)) continue; const v = clamp((c.counters[kind] || 0) + d, 0, HUGE); if (v) c.counters[kind] = v; else delete c.counters[kind]; ids.push(i); }
+    if (ids.length) { ev.push({ e: 'counter', iids: ids, kind, d, pid: p.id }); log(s, `${d > 0 ? 'adds' : 'removes'} ${exact(Math.abs(d))} ${kind} on ${ids.length > 2 ? ids.length + ' permanents' : ids.map(i => nameOf(s, s.cards[i])).join(', ')}`, p.id); }
   },
   proliferate(s, p, a, ev) {
     const ids = []; for (const i of a.iids?.length ? a.iids : p.zones.battlefield) { const c = s.cards[i]; const ks = Object.keys(c?.counters || {}); if (ks.length) { ks.forEach(k => c.counters[k]++); ids.push(i); } }
@@ -573,7 +576,7 @@ const A = {
     ev.push({ e: 'fx', kind: str(a.kind, 20), src: s.cards[a.src] ? a.src : null, targets, pid: p.id, color: /^[WUBRGC]$/.test(a.color) ? a.color : undefined });
   },
   damage(s, p, a, ev) {
-    const n = int(a.n, 0, 999); if (!n) return;
+    const n = int(a.n, 0, HUGE); if (!n) return;
     const targets = (a.targets || []).slice(0, 60); ev.push({ e: 'fx', kind: 'damage', src: s.cards[a.src] ? a.src : null, targets, pid: p.id, n });
     for (const t of targets) { const tp = s.players[t], c = s.cards[t]; if (tp) { setLife(s, tp, -n, ev, 'bolt'); log(s, `deals ${n} damage to ${tp.name}`, p.id, 'combat'); } else if (c?.zone === 'battlefield') { if (c.counters.loyalty) c.counters.loyalty = Math.max(0, c.counters.loyalty - n); else c.dmg = (c.dmg || 0) + n; log(s, `deals ${n} damage to ${nameOf(s, c)}`, p.id, 'combat'); } }
     checkOut(s, ev);

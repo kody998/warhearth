@@ -16,3 +16,6 @@ test('a shuffle is announced and given time to be seen', () => {
   assert.deepEqual(say([{ e: 'shuffle', pid: 'b' }], V(), V()).map(l => l.t), ['Bo shuffles their deck']); assert.deepEqual(say([{ e: 'shuffle', pid: 'a' }], V(), V()).map(l => l.t), ['You shuffle your deck']); assert.deepEqual(say(['a', 'b', 'c'].map(pid => ({ e: 'shuffle', pid })), V(), V()).map(l => l.t), ['Everyone shuffles their deck']);
   const early = V({ turn: { n: 0, active: 'b', phase: 0, raw: 'UNTAP' } }); assert.equal(say([{ e: 'shuffle', pid: 'b' }], early, early).length, 0); const ev = [{ e: 'shuffle', pid: 'b' }]; assert.ok(mixing(ev, 'normal', 'a') >= 3000); assert.ok(mixing(ev, 'fast', 'a') < mixing(ev, 'slow', 'a')); assert.equal(mixing(ev, 'normal', 'b'), 0); assert.equal(mixing(ev, 'normal', 'a', 0), 0); assert.ok(dwell(ev, 'fast') < 200);
 });
+test('a tie in the opening roll isn’t a combo being repeated', () => {
+  assert.deepEqual(say([{ e: 'again', who: ['a', 'b'] }], V(), V()), []); const [l] = say([{ e: 'repeat', pid: 'b', n: 20 }], V(), V()); assert.match(l.t, /^Bo repeats that 20 times$/);
+});

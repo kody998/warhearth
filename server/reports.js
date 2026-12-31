@@ -25,6 +25,12 @@ export async function add(who, ip, j, sc, build, now = Date.now()) {
   const o = j.on || {}, r = { id, at: now, build, kind: j.kind, text: str(j.text, 600), mode: str(j.mode, 12), ...(j.card && { card: { name: str(j.card.name, 120), id: str(j.card.id, 60) } }), on: { w: Math.trunc(o.w) || 0, h: Math.trunc(o.h) || 0, touch: !!o.touch, quality: str(o.quality, 10) }, ...(sc && { table: sc }) };
   if (JSON.stringify(r).length > 40000 && r.table) for (const p of r.table.players) { p.graveyard = p.graveyard.slice(-6); p.exile = p.exile.slice(-6); p.battlefield = p.battlefield.slice(0, 40); } L.unshift(r); L.length = Math.min(L.length, KEEP); await save(); return { ref: id };
 }
+// A page that died in the middle of a game says so when it comes back: what was being asked and on what kind of screen. One tidy line for the log, and not many of them.
+let words = { day: 0, n: 0 };
+export function lastWords(d, now = Date.now()) {
+  if (!d || typeof d !== 'object') return null; const day = Math.floor(now / DAY); if (words.day !== day) words = { day, n: 0 }; if (++words.n > 200) return null; const n = (v, hi) => Math.max(0, Math.min(hi, Math.trunc(v) || 0));
+  return { ask: str(d.ask, 16), many: n(d.many, 1e6), card: str(d.card, 80), turn: n(d.turn, 9999), seats: n(d.seats, 6), ago: n(d.ago, 3600), hidden: !!d.hid, w: n(d.w, 9999), h: n(d.h, 9999), touch: !!d.touch, app: !!d.app, graphics: n(d.lost, 99), err: str(d.err, 140) };
+}
 export const count = () => L.length;
 export const list = () => L.slice(0, 60).map(r => ({ ...r, what: KINDS[r.kind] }));
 export async function done(id) { const n = L.length; L = L.filter(r => r.id !== id); if (L.length === n) throw oops('That one isn’t here any more.', 404); await save(); return { ok: true }; }

@@ -6,6 +6,7 @@ import { OFFLINE } from './api.js';
 import { portrait } from './art.js';
 import { tile, plusTile, art, tog } from './menu.js';
 import { problems, identity, addDeck } from './decks.js';
+import { priceOrder, priced } from './cost.js';
 import { grade, ready as canGrade } from './power.js';
 import { bandOf } from '../shared/power.js';
 import { leagueOf } from '../shared/seasons.js';
@@ -64,13 +65,13 @@ function drawFound() {
 // ---- choosing what to play
 export async function finder(app) {
   if (OFFLINE) return sheet('Find a match', h('p', 'Playing other people is in the full game. This preview plays against the computer.'), { cls: 'match' }); if (sheeted()) return;
-  const box = h('div.mbox', h('div.busy', h('div.ember'))), s = sheet('Find a match', box, { wide: true, cls: 'match', onclose: () => { subs.delete(draw); setTimeout(drawPill); } }); let ds, d; function draw() { if (!ds) return; box.dataset.on = looking() ? 'look' : 'pick'; box.replaceChildren(...(looking() ? line() : form()).flat(9).filter(Boolean)); }
-  subs.add(draw); drawPill(); lg.hello().then(draw); await canGrade(); ds = await app.decks(); d = looking() ? S.deck : ds.find(x => x.id === P.deck) || ds[0]; draw();
+  const box = h('div.mbox', h('div.busy', h('div.ember'))), s = sheet('Find a match', box, { wide: true, cls: 'match', onclose: () => { subs.delete(draw); setTimeout(drawPill); } }); let ds, d, shown, cents = () => 0; const by = priceOrder(() => order()), order = async () => { const r = await by.sort(ds); shown = r.list; cents = r.cents; delete box.dataset.seen; draw(); }; function draw() { if (!ds) return; box.dataset.on = looking() ? 'look' : 'pick'; box.replaceChildren(...(looking() ? line() : form()).flat(9).filter(Boolean)); }
+  subs.add(draw); drawPill(); lg.hello().then(draw); await canGrade(); ds = await app.decks(); d = looking() ? S.deck : ds.find(x => x.id === P.deck) || ds[0]; shown = ds; draw(); if (by.now()) order();
   function form() {
     const g = grade(d.cards), b = bandOf(g.power), l = leagueOf(b), me = L.me?.lg?.[b], bad = fit(d), n = Object.values(L.looking || {}).reduce((a, x) => a + x, 0), same = L.looking?.[b] || 0;
-    const strip = h('div.mdecks', plusTile('Add a deck', () => { s.close(); addDeck({ decks: () => app.decks(), go: async (_, id) => { savePrefs({ deck: id }); finder(app); } }); }), ds.map(x => tile(x, () => { d = x; savePrefs({ deck: x.id }); audio.sfx('tap2', { v: .5 }); const at = box.querySelector('.mdecks').scrollLeft; draw(); box.querySelector('.mdecks').scrollLeft = at; }, { on: x === d, ci: identity(x), warn: fit(x) })));
+    const strip = h('div.mdecks', plusTile('Add a deck', () => { s.close(); addDeck({ decks: () => app.decks(), go: async (_, id) => { savePrefs({ deck: id }); finder(app); } }); }), shown.map(x => priced(tile(x, () => { d = x; savePrefs({ deck: x.id }); audio.sfx('tap2', { v: .5 }); const at = box.querySelector('.mdecks').scrollLeft; draw(); box.querySelector('.mdecks').scrollLeft = at; }, { on: x === d, ci: identity(x), warn: fit(x) }), cents(x))));
     if (!box.dataset.seen) { box.dataset.seen = 1; requestAnimationFrame(() => { const t = strip.querySelector('.tile.on'); if (t) strip.scrollLeft = t.offsetLeft - strip.clientWidth / 2 + t.offsetWidth / 2; }); }
-    return [h('h3', 'Your deck'), strip, h('div.mlg', { dataset: { b }, style: { '--lc': l.color } }, crest(b), h('div', h('small', `Power ${g.power}`), h('b', `${l.name} league`), h('span', `You’ll meet decks of power ${l.power.replace('–', ' to ')}.`)), h('div.mrk', badge(me?.p || 0), h('small', me?.n ? rankOf(me.p).title : 'Not ranked yet'))), bad ? h('p.lwarn', bad) : null,
+    return [h('div.dsel.top', h('h3', 'Your deck'), by.el), strip, h('div.mlg', { dataset: { b }, style: { '--lc': l.color } }, crest(b), h('div', h('small', `Power ${g.power}`), h('b', `${l.name} league`), h('span', `You’ll meet decks of power ${l.power.replace('–', ' to ')}.`)), h('div.mrk', badge(me?.p || 0), h('small', me?.n ? rankOf(me.p).title : 'Not ranked yet'))), bad ? h('p.lwarn', bad) : null,
       h('div.mopts', h('div', h('h3', 'Players'), h('div.seg', WANT.map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String((P.want || 'any') === k), onclick: () => { savePrefs({ want: k }); draw(); } }, t)))), h('div', tog('Also look one league up or down', 'mt-near', !!P.near, x => { savePrefs({ near: x }); }), h('p.dim', 'Finds a game sooner. A game between two leagues counts for your all-time rank only.'))),
       h('div.mgo', h('div.startb', btn('Find a match', null, async e => { e.currentTarget.disabled = true; if (!await begin(app, d)) draw(); }, 'go', { disabled: !!bad })), h('p.dim', { role: 'status' }, same ? `${many(same, 'player')} looking in this league right now.` : n ? `Nobody is looking in this league right now. ${many(n, 'player')} in the others.` : 'Nobody else is looking right now. You can play the computer while you wait.'))];
   }

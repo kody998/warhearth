@@ -4,7 +4,8 @@ import { cardImg } from './art.js';
 import { api, OFFLINE } from './api.js';
 import { cartLink, cardLink, sealedLink } from '../shared/shop.js';
 import { isBasic } from '../shared/roles.js';
-export { BUDGETS, fits } from '../shared/money.js';
+import { BY_PRICE, byPrice } from '../shared/money.js';
+export { BUDGETS, BY_PRICE, byPrice, slotFor, fits } from '../shared/money.js';
 import * as audio from './audio.js';
 import { prefs, savePrefs } from './store.js';
 const had = new Map(), KEEP = 6 * 36e5, key = d => d.id + '|' + (d.oid || ''); let from = 0, at = 0, aff = '', asking = Promise.resolve();
@@ -29,6 +30,14 @@ export const deckCents = d => { let c = 0, n = 0, miss = 0; for (const x of d.ca
 export const about = c => '$' + Math.max(1, Math.round(c / 100)).toLocaleString('en-US');
 // A deck's price on a tag.
 export const tag = c => h('b.wtag', { title: 'About what its cards cost today', 'aria-label': `About ${about(c)}` }, about(c));
+// Puts any shelf of decks in order of price. The choice is remembered, and it goes for every shelf. `usual`: what the shelf's own order is called.
+export function priceOrder(done, usual = 'Usual order') {
+  const el = h('select.dorder', { 'aria-label': 'Order of the decks', hidden: !showing(), onchange: () => { savePrefs({ order: el.value || undefined }); done(); } }, [['', usual], ...BY_PRICE].map(([k, t]) => h('option', { value: k }, t))), now = () => { el.hidden = !showing(); el.value = (!el.hidden && prefs.order) || ''; el.classList.toggle('on', !!el.value); return el.value; }; now();
+  // The decks in order, and what each one costs. `known`: decks that come with their price already, in dollars.
+  return { el, now, async sort(decks, known = d => d.usd && d.usd * 100) { const by = now(); if (!by) return { list: decks, cents: () => 0 }; const ask = decks.filter(d => d.cards && !known(d)), ok = !ask.length || await learn(ask.flatMap(d => d.cards.map(c => c.def))).catch(() => false), cents = d => known(d) || (ok && d.cards ? deckCents(d) : 0); return { list: byPrice(decks, by, cents), cents }; } };
+}
+// The same tile with its price on it.
+export const priced = (el, c) => { if (c) el.append(h('i.wslot', tag(c))); return el; };
 export const buyLink = (product, a = aff) => h('span.wbuy', h('a', { href: cardLink(product, a), target: '_blank', rel: 'noopener' }, 'Buy on TCGplayer'), a ? h('small', ' Affiliate link') : '');
 
 // The way in from a deck, with its price on it unless prices are switched off. `deck` and `coll` are asked for each time, because both can change.

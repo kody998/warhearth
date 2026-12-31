@@ -127,6 +127,23 @@ def key():     # join a table: an old iron and bronze key
     for y in (.02, -.12, -.6): rail([(.15*math.cos(t*T/40)*1.15, y+.05*math.sin(t*T/40)) for t in range(40)], .045, BL, .3)
     shape([[(.05, -.74), (.66, -.74), (.66, -.92), (.5, -.92), (.5, -1.02), (.66, -1.02), (.66, -1.26), (.05, -1.26)]], .13, IR, .03, .19); rail([(.12, -.79), (.6, -.79)], .02, BL, .33, False)
     shoot('key', 200, 330)
+def mugs():    # a casual game: two tankards clinked over the table
+    metals(); WD = slate('WD', '#241006', '#4d2811', '#7a4822', 6, .55, .5); FO = plain('FO', '#f1e2c0', .6); rnd = random.Random(4)
+    for s in (-1, 1):
+        a = s*.3; at = lambda x, y: (s*.74+x*math.cos(a)-y*math.sin(a), -.12+x*math.sin(a)+y*math.cos(a)); spin = lambda o: (setattr(o, 'rotation_euler', (-T/4, 0, 0)), setattr(o, 'location', (*at(0, 0), .5)), setattr(o, 'rotation_mode', 'XYZ'), o)[-1]
+        V, F, seg, n = [], [], 144, 12; prof = [(.5, -.86), (.56, -.8), (.545, 0), (.5, .74), (.44, .74)]           # staves with a groove between each two
+        for i in range(seg): g = 1-.05*abs(math.cos(i/seg*T*n/2))**24; V += [(r*g*math.cos(T*i/seg), r*g*math.sin(T*i/seg), z) for r, z in prof]
+        for i in range(seg): j = (i+1) % seg; F += [(i*5+k, j*5+k, j*5+k+1, i*5+k+1) for k in range(4)]
+        parts = [mesh('mug', V, F, WD, True)]
+        for z, r, h in ((-.68, .57, .1), (.06, .56, .08), (.6, .53, .1)): parts.append(smooth(lathe("hoop", [(r-.05, z-h), (r+.02, z-h), (r+.045, z-h*.6), (r+.045, z+h*.6), (r+.02, z+h), (r-.05, z+h)], 96, BR if h > .09 else IR), 40))
+        for o in parts: o.rotation_euler = (-T/4, 0, a); o.location = (*at(0, 0), .5)
+        rail([at(s*x, y) for x, y in [(.5, .44)]+[(.62+.36*math.sin(k/12*math.pi), .42-.92*k/12) for k in range(13)]+[(.5, -.52)]], .085, IR, .5, False)     # the handle, on the outside
+        for z in (.6, -.68):
+            for x in (-.3, 0, .3): bead(*at(x, z), .045, BL, 1.02)
+        for i in range(26): x = rnd.uniform(-.46, .46); y = .8+rnd.uniform(-.08, .2)*(1-abs(x)*1.1); q = rnd.uniform(.13, .22); u = smooth(prim('uv_sphere', FO, segments=28, ring_count=16, radius=q, location=(*at(x, y), .5+rnd.uniform(-.1, .34)*(1-abs(x)))), 180)
+        bead(*at(s*-.3, .56), .1, FO, 1.0); bead(*at(s*-.31, .42), .075, FO, .98)                                      # a drop of foam running down
+    for x, y, q in ((-.1, 1.36, .07), (.14, 1.44, .05), (.02, 1.2, .05), (-.28, 1.5, .04), (.3, 1.3, .045)): bead(x, y, q, FO, .9)
+    shoot('mugs', 390, 330)
 def tile():    # the frame round a commander: an arched window over a name plate
     metals(); W, t, b = 1.42, .55, -1.72; A = 1.12
     def arch(k): r = W-k; return [(r*math.cos(math.pi*i/60), t+(A-k)*math.sin(math.pi*i/60)) for i in range(61)]+[(-r, b+.3+k), (-r+.3, b+k), (r-.3, b+k), (r, b+.3+k)]

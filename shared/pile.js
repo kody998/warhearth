@@ -6,6 +6,8 @@ const same = (a, b) => a.text === b.text && a.kws === b.kws && a.note === b.note
 const kind = c => `${c.ctrl}|${c.owner}|${c.def}|${c.face || 0}|${c.type || ''}|${c.pt || ''}|${c.dmg || 0}|${c.loy ?? ''}|${(c.tapped ? 1 : 0) + (c.sick ? 2 : 0) + (c.phased ? 4 : 0) + (c.down ? 8 : 0) + (c.copy ? 16 : 0) + (c.token ? 32 : 0) + (c.hidden ? 64 : 0)}|${bag(c.counters)}`;
 // A question with a hundred of the same answer offers it once, with a number. `at` says which of the engine's own answers it stands for.
 const pack = q => { if (!(q?.options?.length > 8) || ['manipulate', 'option'].includes(q.kind)) return q; const m = new Map(); q.options.forEach((o, i) => { const k = JSON.stringify(o), g = m.get(k); g ? g.at.push(i) : m.set(k, { ...o, at: [i] }); }); return m.size === q.options.length ? q : { ...q, options: [...m.values()], all: q.options.length }; };
+// Creatures that look and do exactly the same, gathered however few there are. Commanders, and cards with something on them, stand alone.
+export function alike(v, ids) { const hosts = new Set(Object.values(v.cards).map(c => c.att).filter(Boolean)), out = [], by = new Map(); for (const i of ids) { const c = v.cards[i]; if (!c) continue; if (c.att || c.on || c.commander || hosts.has(i)) { out.push([i]); continue; } const k = kind(c), l = by.get(k) || []; by.set(k, l); const g = l.find(g => same(v.cards[g[0]], c)); if (g) g.push(i); else { const g = [i]; l.push(g); out.push(g); } } return out; }
 const none = v => ({ view: v.ask?.request ? { ...v, ask: { ...v.ask, request: pack(v.ask.request) } } : v, of: new Map(), has: new Map() });
 
 // Returns { view, of: every folded card → the one that stands for it, has: that one → all of its cards }.
@@ -29,7 +31,7 @@ export function fold(v, defs) {
   const combat = new Map(); for (const x of v.combat) { const i = to(x.iid), k = combat.get(i); if (k) { k.n++; for (const b of uniq(x.blocks)) if (!k.blocks.includes(b)) k.blocks.push(b); } else combat.set(i, { ...x, iid: i, target: x.target && to(x.target), blocks: uniq(x.blocks), n: 1 }); }
   const players = Object.fromEntries(Object.entries(v.players).map(([id, p]) => [id, { ...p, ...(p.todo?.length && { todo: p.todo.map(t => (t.src ? { ...t, src: to(t.src) } : t)) }), zones: { ...p.zones, battlefield: p.zones.battlefield.filter(i => to(i) === i) } }]));
   const view = { ...v, cards, players, stack: v.stack.filter(i => to(i) === i), combat: [...combat.values()] };
-  if (a) { const r = a.request, one = o => (o?.iid ? { ...o, iid: to(o.iid) } : o?.src ? { ...o, src: to(o.src) } : o); view.ask = { ...a }; for (const k of ['playable', 'cards', 'chosen', 'stack', 'tap']) if (a[k]) view.ask[k] = uniq(a[k]); for (const k of ['card', 'attacker']) if (a[k]) view.ask[k] = to(a[k]); if (r) { const q = view.ask.request = { ...r }; for (const k of ['options', 'targets']) if (r[k]) q[k] = r[k].map(one); for (const k of ['card', 'attacker', 'source']) if (typeof r[k] === 'string') q[k] = to(r[k]); view.ask.request = pack(q); } }
+  if (a) { const r = a.request, one = o => (o?.iid ? { ...o, iid: to(o.iid) } : o?.src ? { ...o, src: to(o.src) } : o); view.ask = { ...a }; for (const k of ['playable', 'cards', 'chosen', 'stack', 'tap']) if (a[k]) view.ask[k] = uniq(a[k]); for (const k of ['card', 'attacker']) if (a[k]) view.ask[k] = to(a[k]); if (r) { const q = view.ask.request = { ...r }; for (const k of ['options', 'targets']) if (r[k]) q[k] = r[k].map(one); for (const k of ['card', 'attacker', 'source']) if (typeof r[k] === 'string') q[k] = to(r[k]); view.ask.request = pack(q); } if (a.army) view.ask.army = { ...a.army, groups: a.army.groups.map(g => ({ ...g, ids: uniq(g.ids), at: Object.fromEntries(Object.entries(g.at).map(([t, n]) => [to(t), n])) })), no: a.army.no.map(([g, t, w]) => [g, to(t), w]) }; }
   if (defs) apart(view, has); return { view, of, has };
 }
 // On a free table, a pile that was split keeps its place and the part that came off it lies beside it, where both can be seen.
@@ -73,7 +75,9 @@ export function unfold(a, f) {
   if (!f?.has.size || !a || typeof a !== 'object') return a; const n = Math.max(1, Math.floor(a.many) || 1), one = i => (f.has.has(i) ? members(f, i, 1)[0] : i), some = i => members(f, i, n), r = { ...a };
   // Moving a pile about on the table takes all of it.
   if (Array.isArray(a.iids)) r.iids = [...new Set(a.iids)].flatMap(i => (a.a === 'move' && a.to === 'battlefield' && !a.ctrl && f.view.cards[i]?.zone === 'battlefield' ? members(f, i, Infinity) : some(i)));
-  if (Array.isArray(a.list)) r.list = a.list.slice(0, 600).flatMap(x => (x && typeof x === 'object' ? members(f, x.iid, Math.max(1, Math.floor(x.many) || 1)).map(iid => ({ ...x, iid, ...(x.target && { target: one(x.target) }) })) : []));
+  // A pile that attacks several players at once is shared out: nobody in it is sent twice.
+  const rest = new Map(), hand = (i, k) => { if (!f.has.has(i)) return [i]; const l = rest.get(i) || [...f.has.get(i)]; rest.set(i, l); return l.length ? l.splice(-Math.min(k, l.length)) : []; };
+  if (Array.isArray(a.list)) r.list = a.list.slice(0, 600).flatMap(x => (x && typeof x === 'object' ? hand(x.iid, Math.max(1, Math.floor(x.many) || 1)).map(iid => ({ ...x, iid, ...(x.target && { target: one(x.target) }) })) : []));
   if (Array.isArray(a.targets)) r.targets = a.targets.map(i => (typeof i === 'string' ? one(i) : i)); for (const k of ['iid', 'attacker', 'to']) if (typeof a[k] === 'string') r[k] = one(a[k]);
   // Blocking: some of a pile on one attacker, or one of them on each.
   if (a.a === 'block' && n > 1) { r.iids = some(a.iid); if (a.each) r.attackers = members(f, a.attacker, Infinity); } return r;

@@ -3,7 +3,7 @@ import './browser.js';
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createState, addPlayer, act, view } from '../shared/engine.js';
 import { STARTERS } from './starters.js';
-globalThis.document ??= { addEventListener() {}, querySelector: () => null }; globalThis.addEventListener ??= () => {};
+globalThis.document ??= { addEventListener() {}, querySelector: () => null }; globalThis.addEventListener ??= () => {}; globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });
 const { piles, lay, WAYS } = await import('../public/js/spread.js'), { odds } = await import('../public/js/practice.js'), { layout, named, LAYOUTS, PARTS } = await import('../public/js/tidy.js');
 const alone = () => { const s = createState('SOLO'); addPlayer(s, 'me', { name: 'You' }); addPlayer(s, 'dummy', { name: 'Dummy', bot: true, dummy: true }); assert.ok(!act(s, 'me', { a: 'setDeck', deck: STARTERS[0] }).error); assert.ok(!act(s, 'me', { a: 'start' }).error); return s; };
 test('alone at the table you go first, draw on turn one, and every turn is yours', () => {

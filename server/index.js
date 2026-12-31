@@ -29,6 +29,7 @@ import { newKey } from '../shared/ranks.js';
 import * as gallery from './gallery.js';
 import * as owner from './owner.js';
 import * as reports from './reports.js';
+import { guard } from './mishap.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..'), PORT = Number(process.env.PORT) || 3000, DATA = process.env.DATA_DIR || join(ROOT, 'data');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.gz': 'application/gzip', '.txt': 'text/plain; charset=utf-8' };
@@ -178,4 +179,5 @@ const seek = seeker(matcher, async m => {
 wss.on('connection', (ws, req) => (/[?&]look\b/.test(req.url) ? seek(ws) : onSocket(ws))); wss.on('error', () => {});
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000).unref();
 server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `\n  Mana Mob is already running, or something else is using port ${PORT}.\n  Open http://localhost:${PORT}, or close the other window and try again.\n` : e.message); process.exit(1); });
+if (/server[\\/](index|online)\.js$/.test(process.argv[1] || '')) guard(server);
 server.listen(PORT, () => { if (!process.env.QUIET) { starters().catch(() => {}); setTimeout(() => { officialPower().catch(() => {}); changers(); }, 4000).unref(); setTimeout(keepFresh, 15000).unref(); } if (!process.env.QUIET) console.log(`\n  Mana Mob is running.\n\n  On this computer:        http://localhost:${PORT}\n  Phones on your Wi-Fi:    ${lanUrl()}\n`); });

@@ -32,12 +32,14 @@ let tray; export function toast(msg, bad, act) { tray ||= document.body.appendCh
 // Bottom sheet on phones, centred panel on larger screens. Returns {el, close}.
 // A touch that opens something also sends a click to whatever is now under the finger. Swallow that one.
 export const noGhost = el => { const until = performance.now() + 380; el.addEventListener('click', e => { if (performance.now() < until) { e.stopPropagation(); e.preventDefault(); } }, true); };
+// Tapping beside a window closes it, and that's all the tap does: whatever lies under the finger, like End turn, doesn't get it as well.
+export function swallow() { const stop = e => { e.stopPropagation(); e.preventDefault(); off(); }, off = () => { removeEventListener('click', stop, true); removeEventListener('pointerup', up, true); }, up = () => setTimeout(off, 380); addEventListener('click', stop, true); addEventListener('pointerup', up, true); setTimeout(off, 5000); }
 export function sheet(title, content, { cls = '', onclose, wide } = {}) {
   const prev = document.activeElement; let done = false;
   const close = () => { if (done) return; done = true; removeEventListener('keydown', key, true); wrap.classList.add('off'); setTimeout(() => wrap.remove(), 180); onclose?.(); prev?.focus?.({ preventScroll: true }); };
   const key = e => { if (e.key === 'Escape' && wrap === [...document.querySelectorAll('.sheetwrap:not(.off)')].at(-1)) { e.stopPropagation(); close(); } };
   const el = h('section.sheet', { class: cls + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabIndex: -1 }, h('header', h('h2', title), ibtn('Close', 'close', () => close())), h('div.body', content));
-  const wrap = h('div.sheetwrap', { onpointerdown: e => { if (e.target === wrap) close(); } }, el); document.body.append(wrap); addEventListener('keydown', key, true); if (window.event?.type === 'pointerup') noGhost(wrap); el.focus({ preventScroll: true }); return { el, close, body: $('.body', el) };
+  const wrap = h('div.sheetwrap', { onpointerdown: e => { if (e.target === wrap) { swallow(); close(); } } }, el); document.body.append(wrap); addEventListener('keydown', key, true); if (window.event?.type === 'pointerup') noGhost(wrap); el.focus({ preventScroll: true }); return { el, close, body: $('.body', el) };
 }
 export function ask(title, { text, ok = 'OK', cancel = 'Cancel', input, bad } = {}) {
   return new Promise(res => { let v = null; const f = input && h('input', { id: 'ask-input', type: input.type || 'text', value: input.value ?? '', placeholder: input.placeholder || '', maxLength: input.max || 80, inputMode: input.type === 'number' ? 'numeric' : 'text', 'aria-label': title });

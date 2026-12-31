@@ -6,11 +6,15 @@ import { prefs, savePrefs } from './store.js';
 import { dwell, hurry, paceOf, whose, stops, LINGER, mixing } from '../shared/pace.js';
 import { tell, letters } from '../shared/tell.js';
 import { fold, foldEvents, unfold, thaw } from '../shared/pile.js';
+import { refill } from '../shared/pick.js';
+import { mark, stop, lastRun } from './trace.js';
 const BEAT = 240000; // free hosts put a quiet server to sleep after 15 minutes, which would end the game
+// A combo going round and round: the numbers count up and what's new appears, without a show for every single step.
+const SHOW = new Set(['cast', 'trigger', 'resolve', 'done', 'fx', 'tap', 'untap', 'attach']), calm = ev => ev.filter(e => !SHOW.has(e.e));
 export class Emitter {
   constructor() { this.defs = {}; this.view = null; this.fn = {}; this.said = {}; this.veiled = new Set(); } on(k, f) { this.fn[k] = f; return this; } emit(k, ...a) { this.fn[k]?.(...a); }
   // Every new state comes with the words for what changed. Returns them.
-  take(m) { Object.assign(this.defs, m.defs); if (m.view.match && this.stranger) for (const id of m.view.order) if (id !== m.view.me && !this.met?.has(id)) { (this.met ||= new Set()).add(id); if (this.stranger(m.view.players[id])) this.veiled.add(id); } for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = m.view; thaw(old, ev); let lines = []; if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } this.emit('state', m.view, ev, lines); return lines; }
+  take(m) { Object.assign(this.defs, m.defs); if (m.view.match && this.stranger) for (const id of m.view.order) if (id !== m.view.me && !this.met?.has(id)) { (this.met ||= new Set()).add(id); if (this.stranger(m.view.players[id])) this.veiled.add(id); } for (const id of this.veiled) this.cover(m.view, id); const old = this.view, ev = m.events || []; this.view = m.view; thaw(old, ev); let lines = []; const spin = m.view.ask?.loop || old?.ask?.loop; if (spin) ev.splice(0, ev.length, ...calm(ev)); if (ev.length && old && m.view.status !== 'lobby') try { lines = tell(ev, old, m.view, this.defs, m.view.me, this.said); } catch (e) { console.error('tell', e); } if (spin) lines = lines.filter(l => ['again', 'out'].includes(l.k)); this.emit('state', m.view, ev, lines); return lines; }
   // Swaps someone's own pictures for the game's, on this screen only.
   cover(v, id) { const p = v.players[id]; if (p && !p.real) v.players[id] = { ...p, face: '', mat: p.mat?.url ? { id: 'gang' } : p.mat, sleeve: /^pic:/.test(p.sleeve) ? 'classic' : p.sleeve, die: bareDie(p.die), real: { face: p.face, mat: p.mat, sleeve: p.sleeve, die: p.die } }; }
   veil(id, on) { const v = this.view, p = v?.players[id]; on ? this.veiled.add(id) : this.veiled.delete(id); if (!p) return; if (on) this.cover(v, id); else if (p.real) { const { real, ...q } = p; v.players[id] = { ...q, ...real }; } this.emit('state', v, [], []); }
@@ -25,15 +29,18 @@ export class Online extends Emitter {
   constructor(code, profile) { super(); this.code = code; this.profile = profile; this.online = true; this.tries = 0; this.open(); this.wake = () => { if (document.visibilityState === 'visible' && this.ws.readyState > 1 && !this.dead) this.open(); }; document.addEventListener('visibilitychange', this.wake); this.beat = setInterval(() => { if (this.ws.readyState === 1) this.ws.send('{"t":"ping"}'); }, BEAT); }
   open() {
     clearTimeout(this.timer); const ws = this.ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws'), key = 'seat:' + this.code; ws.binaryType = 'arraybuffer';
-    ws.onopen = () => ws.send(JSON.stringify({ t: 'join', code: this.code, token: prefs[key], key: prefs.key, name: this.profile.name, profile: this.profile }));
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'join', code: this.code, token: prefs[key], key: prefs.key, name: this.profile.name, profile: this.profile, died: lastRun() || undefined }));
     ws.onmessage = e => { if (typeof e.data !== 'string') return this.emit('sound', new Uint8Array(e.data)); const m = JSON.parse(e.data); if (m.t === 'joined') { this.tries = 0; this.pid = m.pid; this.defs = {}; savePrefs({ [key]: m.token, last: this.code }); this.emit('link', true); } else if (m.t === 'state') this.arrive(m); else if (m.t === 'voice') this.emit('voice', m); else if (m.t === 'poke') { if (!this.veiled.has(m.pid)) this.emit('poke', m); } else if (m.t === 'note') this.emit('note', m.message, m.kind); else if (m.t === 'again') this.emit('again'); else if (m.t === 'error') { if (m.fatal) this.dead = true; this.emit('error', m.message, m.fatal, m.soft && m.act); } };
     ws.onclose = () => { if (this.dead || ws !== this.ws) return; this.emit('link', false); this.timer = setTimeout(() => this.open(), Math.min(8000, 600 * 2 ** this.tries++)); };
   }
   // Rules games send only what changed, and are played back at a pace people can follow.
   arrive(m) {
+    mark(m.view, { ...this.defs, ...m.defs });
     if (m.view.rope || this.roped) { this.roped = m.view.status === 'playing' && m.view.rope; this.emit('rope', this.roped && { ...this.roped, until: performance.now() + this.roped.left }, m.view); } // a burning rope doesn't wait for the pace of the screen
-    if (m.delta) { const c = { ...this.last.cards }; for (const g of m.delta.gone) delete c[g]; Object.assign(c, m.view.cards); m.view.cards = c; m.view.log = [...this.last.log, ...m.view.log].slice(-160); } this.last = m.view; Object.assign(this.defs, m.defs);
+    if (m.delta) { const c = { ...this.last.cards }; for (const g of m.delta.gone) delete c[g]; Object.assign(c, m.view.cards); m.view.cards = c; m.view.log = [...this.last.log, ...m.view.log].slice(-160); refill(m.view, this.last); } this.last = m.view; Object.assign(this.defs, m.defs);
     if (!m.view.rules || !m.delta) { this.line = []; clearTimeout(this.timing); this.timing = this.hold = null; this.take(m); return; } (this.line ||= []).push(m);
+    // Somebody goes infinite, or wants to know if they may: that's about now, so the screen catches up at once.
+    if (m.view.ask?.loop || m.view.ask?.request?.loop) { this.hold = null; return this.step(true); }
     // While it waits for a tap, only news worth tapping for keeps it waiting.
     if (this.hold) { if (this.line.some(x => x.events.length)) return this.emit('queue'); this.hold = null; } if (!this.timing) this.step();
   }
@@ -41,7 +48,7 @@ export class Online extends Emitter {
   step(rush) {
     // Dice are out: everything else waits. News about the roll itself still comes through.
     if (this.gated) { clearTimeout(this.timing); this.timing = null; const q = this.line || []; while (q.length && this.view?.first) this.take(q.shift()); for (let i = q.findIndex(m => m.events.some(e => e.e === 'roll' && e.fun && e.pid === m.view.me)); i >= 0; i--) this.take(q.shift()); return; }
-    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, burst = old?.cards[old.stack.at(-1)]?.n > 1, /* a pile of the same trigger, resolving one after another */ theirs = !burst && m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = Math.max(dwell(m.events, pace, letters(lines)), theirs && !rush && Math.max(mixing(m.events, pace, me, old?.turn.n), this.linger?.(m.events, m.view) || 0) || 0), n = q.length, wait = burst ? Math.min(long, 140) : long;
+    clearTimeout(this.timing); this.timing = this.hold = null; const q = this.line || []; if (!q.length) return; let m = q.shift(); while (q.length && !m.events.length) m = q.shift(); const old = this.view, lines = this.take(m), me = m.view.me, burst = old?.cards[old.stack.at(-1)]?.n > 1 || !!m.view.ask?.loop, /* a pile of the same trigger, resolving one after another */ theirs = !burst && m.events.some(e => LINGER[e.e] && whose(e, m.view, old) !== me), pace = theirs ? this.pace : 'fast', long = Math.max(dwell(m.events, pace, letters(lines)), theirs && !rush && Math.max(mixing(m.events, pace, me, old?.turn.n), this.linger?.(m.events, m.view) || 0) || 0), n = q.length, wait = burst ? Math.min(long, 140) : long;
     if (!long || rush || document.hidden) return n ? this.step(rush) : undefined; if (pace === 'step' && lines.some(l => !l.small && l.who !== me)) { this.hold = true; if (n && q.every(x => !x.events.length)) return this.step(); this.emit('queue'); return; }
     this.timing = setTimeout(() => this.step(), Math.min(wait, pace === 'step' ? 700 : 1e4) * hurry(pace, n));
   }
@@ -52,10 +59,10 @@ export class Online extends Emitter {
   // Voice chat: a word about it, and the sound itself. On a line that can't keep up, sound is dropped, never queued.
   say(m) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
   raw(b) { if (this.ws.readyState === 1 && this.ws.bufferedAmount < 6000) this.ws.send(b); }
-  leave() { this.dead = true; clearInterval(this.beat); document.removeEventListener('visibilitychange', this.wake); try { this.ws.send(JSON.stringify({ t: 'leave' })); } catch { /* already closed */ } this.ws.close(); savePrefs({ last: null }); }
+  leave() { stop(); this.dead = true; clearInterval(this.beat); document.removeEventListener('visibilitychange', this.wake); try { this.ws.send(JSON.stringify({ t: 'leave' })); } catch { /* already closed */ } this.ws.close(); savePrefs({ last: null }); }
 }
 export class Local extends Emitter {
-  constructor(profile, saved) { super(); this.pid = 'me'; this.hist = []; this.mem = {}; this.s = saved || createState('SOLO'); if (!saved) { addPlayer(this.s, 'me', profile); act(this.s, 'me', { ...profile, a: 'profile' }); act(this.s, 'me', { a: 'settings', arena: prefs.arena || 'any' }); } this.due = 0; this.timer = setInterval(() => this.bots(), 200); this.n = this.s.order.length - 1; }
+  constructor(profile, saved) { super(); this.pid = 'me'; this.hist = []; this.mem = {}; this.s = saved || createState('SOLO'); if (!saved) { addPlayer(this.s, 'me', profile); act(this.s, 'me', { ...profile, a: 'profile' }); act(this.s, 'me', { a: 'settings', arena: prefs.arena || 'any', table: prefs.table || 'own' }); } this.due = 0; this.timer = setInterval(() => this.bots(), 200); this.n = this.s.order.length - 1; }
   push(events = []) { const { view: v, need } = view(this.s, 'me'), defs = {}, was = this.piles, now = this.piles = fold(v, this.s.defs); now.view.hold = this.wait; for (const d of need) if (this.s.defs[d]) defs[d] = this.s.defs[d]; return this.take({ view: structuredClone(now.view), defs, events: was ? foldEvents(events, was, now) : events }); }
   // Between its opponents' moves the game leaves time to see what they did, or waits for Next.
   rest(events, old, lines) { const v = this.view, p = this.pace, mine = events.every(e => !LINGER[e.e] || whose(e, v, old) === 'me'); this.due = performance.now() + Math.max(mine ? 900 : p === 'fast' ? 1100 : 1500, dwell(events, mine ? 'fast' : p, letters(lines)), mixing(events, p, 'me', old?.turn.n), !mine && this.linger?.(events, v) || 0); if (this.s.solo) this.due = performance.now() + 420; }
