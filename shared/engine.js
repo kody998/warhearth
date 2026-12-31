@@ -8,6 +8,7 @@ import { shade } from './shades.js';
 import { grade, brief } from './power.js';
 import { whyNot, triggers, effects, boosts, recount, has, pay, price4, makesMana, read, tell, countX } from './rules.js';
 import { paceOf } from './pace.js';
+import { forecast } from './fight.js';
 import { SETS } from './rewards.js';
 import { cleanDie, openRolls, seeRolls, atTray, throwDie, rollTick, tidy, toss } from './dice.js';
 
@@ -533,33 +534,23 @@ const A = {
     for (const [t, n] of Object.entries(by)) log(s, `attacks ${s.players[t]?.name || nameOf(s, s.cards[t])} with ${n.length > 3 ? n.length + ' creatures' : n.join(', ')}`, p.id, 'combat');
   },
   block(s, p, a, ev) {
-    if (a.iids?.length > 1) { const to = a.attackers?.length ? a.attackers : [a.attacker]; a.iids.slice(0, a.attackers?.length ? to.length : MOST).forEach((iid, i) => A.block(s, p, { iid, attacker: to[i % to.length] }, ev)); return; }
-    const at = s.combat.find(x => x.iid === a.attacker), c = s.cards[a.iid]; if (!at || c?.zone !== 'battlefield' || c.ctrl !== p.id) return;
+    if (a.iids?.length > 1) { const to = a.attackers?.length ? a.attackers : [a.attacker]; a.iids.slice(0, a.attackers?.length ? to.length : MOST).forEach((iid, i) => A.block(s, p, { iid, attacker: to[i % to.length], off: a.off }, ev)); return; }
+    const at = s.combat.find(x => x.iid === a.attacker), c = s.cards[a.iid]; if (a.off && c?.ctrl === p.id) { s.combat.forEach(x => { x.blocks = x.blocks.filter(b => b !== a.iid); }); return; } if (!at || c?.zone !== 'battlefield' || c.ctrl !== p.id) return;
     s.combat.forEach(x => { x.blocks = x.blocks.filter(b => b !== a.iid); }); at.blocks.push(a.iid); news.push({ k: 'block', pid: p.id, c }); ev.push({ e: 'block', iid: a.iid, attacker: a.attacker }); log(s, `blocks ${nameOf(s, s.cards[a.attacker])} with ${nameOf(s, c)}`, p.id, 'combat');
   },
   endCombat(s) { s.combat = []; },
   blocks(s, p) { if (!(s.turn.set ||= []).includes(p.id)) { s.turn.set.push(p.id); if (!s.combat.some(x => x.blocks.some(b => s.cards[b]?.ctrl === p.id))) log(s, 'doesn’t block', p.id, 'combat'); } },
   combatDamage(s, p, a, ev) {
     if (!s.combat.length) return 'Nothing is attacking.';
-    const hits = [];
-    for (const at of s.combat) {
-      const c = s.cards[at.iid]; if (!c) continue;
-      const me = s.players[at.pid], mult = hasKw(s, c, 'Double strike') ? 2 : 1, pw = Math.max(0, numericPT(s, c)?.p || 0) * mult, bl = at.blocks.map(b => s.cards[b]).filter(Boolean);
-      let through = pw;
-      if (bl.length) {
-        let left = pw; bl.forEach((b, i) => {
-          const need = Math.max(1, hasKw(s, c, 'Deathtouch') ? 1 : (numericPT(s, b)?.t || 0) - (b.dmg || 0)); const d = i === bl.length - 1 && !hasKw(s, c, 'Trample') ? left : Math.min(left, need); b.dmg = (b.dmg || 0) + d; left -= d; if (d && hasKw(s, c, 'Deathtouch')) b.dmg = 999;
-          const back = Math.max(0, numericPT(s, b)?.p || 0); c.dmg = back && hasKw(s, b, 'Deathtouch') ? 999 : (c.dmg || 0) + back; if (back && hasKw(s, b, 'Lifelink')) setLife(s, s.players[b.ctrl], back, ev, b.iid);
-        });
-        through = hasKw(s, c, 'Trample') ? left : 0;
-      }
-      const tp = s.players[at.target], tc = s.cards[at.target];
+    const hits = [], f = forecast(s, numericPT, { best: false }), mark = (c, n, by) => { if (!c || !n) return; if (hasKw(s, by, 'Wither') || hasKw(s, by, 'Infect')) c.counters['-1/-1'] = (c.counters['-1/-1'] || 0) + n; else c.dmg = (c.dmg || 0) + n; if (hasKw(s, by, 'Deathtouch')) c.dmg = 999; };
+    for (const L of f.lanes) {
+      const c = s.cards[L.iid], at = s.combat.find(x => x.iid === L.iid), through = L.through, tp = s.players[L.target], tc = s.cards[L.target]; for (const [i, n] of Object.entries(L.on)) mark(s.cards[i], n, c); for (const [i, n] of Object.entries(L.by)) { mark(c, n, s.cards[i]); if (hasKw(s, s.cards[i], 'Lifelink')) setLife(s, s.players[s.cards[i].ctrl], n, ev, i); }
       if (through && tp) {
-        if (hasKw(s, c, 'Infect')) tp.poison += through; else { tp.life -= through; news.push({ k: 'lose', pid: tp.id, d: -through }); } if (c.commander) tp.cmdDmg[c.iid] = (tp.cmdDmg[c.iid] || 0) + through; // counts with infect too
+        if (hasKw(s, c, 'Infect')) tp.poison += through; else { tp.life -= through; news.push({ k: 'lose', pid: tp.id, d: -through }); } if (L.tox) tp.poison += L.tox; if (c.commander) tp.cmdDmg[c.iid] = (tp.cmdDmg[c.iid] || 0) + through; // counts with infect too
         news.push({ k: 'hit', c: { ...c }, pid: tp.id }); log(s, `${nameOf(s, c)} deals ${through}${c.commander ? ' commander' : ''} damage to ${tp.name}${c.commander ? ` (${tp.cmdDmg[c.iid]} of ${s.settings.cmdLethal}${tp.cmdDmg[c.iid] >= s.settings.cmdLethal ? ', lethal' : ''})` : ''}`, at.pid, 'combat');
       } else if (through && tc) { if (tc.counters.loyalty) { tc.counters.loyalty = Math.max(0, tc.counters.loyalty - through); if (!tc.counters.loyalty) delete tc.counters.loyalty; } else if (tc.counters.defense) { tc.counters.defense = Math.max(0, tc.counters.defense - through); } }
-      if (pw && hasKw(s, c, 'Lifelink')) setLife(s, me, pw, ev, c.iid);
-      hits.push({ iid: at.iid, target: at.target, blocks: at.blocks, d: through, cmd: !!c.commander });
+      if (L.heal) setLife(s, s.players[at.pid], L.heal, ev, c.iid);
+      hits.push({ iid: at.iid, target: at.target, blocks: at.blocks, d: through, cmd: !!c.commander, on: L.on, by: L.by });
     }
     ev.push({ e: 'combat', hits });
     const dead = Object.values(s.cards).filter(c => c.zone === 'battlefield' && c.dmg && !hasKw(s, c, 'Indestructible') && (numericPT(s, c)?.t ?? 99) <= c.dmg);

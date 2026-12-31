@@ -152,6 +152,19 @@ function slowTime(s, pid, what) {
   if (t.phase < 3) return `It’s still your ${['untap step', 'upkeep', 'draw step'][t.phase]}. ${cap(what)} in a main phase.`; if (t.phase === 4) return `You’re in combat. ${cap(what)} in a main phase, before or after it.`; if (t.phase === 6) return `It’s your end step. ${cap(what)} in a main phase.`; return null;
 }
 // Returns the reason an action breaks the rules, or null when it's fine.
+// The rest of the ways to slip past a blocker. A creature the rules engine describes says so in its own words, which win over the printed card.
+function dodges(s, at, c, n, nm) {
+  const cd = s.defs[c.def], hue = c.down ? [] : cd?.colors || [], art = /Artifact/.test(typ(s, c)), q = c.pt ? c.pt[0] : parseInt(face(s, c).p, 10) || 0, Q = at.pt ? at.pt[0] : parseInt(face(s, at).p, 10) || 0, mine = s.defs[at.def]?.colors || [], says = x => x.text != null && x.pt ? x.text.split(/\n/) : [], more = says(at).filter(l => /can['’]t be blocked/i.test(l));
+  if (more.some(l => /can['’]t be blocked(?: this turn)?\.?\)?$/i.test(l) && !/except|by |unless|as long/i.test(l))) return `${n} can’t be blocked.`; if (says(c).some(l => /can['’]t (?:attack or )?block(?: this turn)?\.?$/i.test(l) && !/unless|as long/i.test(l))) return `${nm} can’t block.`;
+  if (has(s, at, 'shadow') !== has(s, c, 'shadow')) return has(s, at, 'shadow') ? `${n} has shadow. Only creatures with shadow can block it.` : `${nm} has shadow, so it can only block creatures with shadow.`; if (has(s, at, 'horsemanship') && !has(s, c, 'horsemanship')) return `${n} has horsemanship. Only creatures with horsemanship can block it.`;
+  if (has(s, at, 'fear') && !art && !hue.includes('B')) return `${n} has fear. Only artifact creatures and black creatures can block it.`; if (has(s, at, 'intimidate') && !art && !hue.some(x => mine.includes(x))) return `${n} has intimidate. Only artifact creatures and creatures that share a color with it can block it.`; if (has(s, at, 'skulk') && q > Q) return `${n} has skulk, so creatures with more power can’t block it.`;
+  return shielded(s, at, c) ? `${n} is protected from ${nm}, so ${nm} can’t block it.` : null;
+}
+// "Protection from red" means no damage from red things, and no red blockers.
+export function shielded(s, c, from) {
+  const text = s.defs[c.def]?.faces[c.face || 0]?.text || '', l = c.kw ? c.kw.map(x => String(x).toLowerCase()) : c.down ? [] : [...text.toLowerCase().matchAll(/protection from ([a-z]+(?:,? (?:and )?from [a-z]+)*)/g)].flatMap(m => m[1].split(/,? (?:and )?from /).map(x => 'protection from ' + x)), col = from.down ? [] : s.defs[from.def]?.colors || [];
+  return l.some(x => { const m = /^protection from (?:from )?(.+)$/.exec(x), w = m?.[1]; return !!m && (w === 'everything' || w === 'creatures' || col.includes(HUE[w]) || w === 'all colors' && col.length > 0 || w === 'multicolored' && col.length > 1 || w === 'monocolored' && col.length === 1); });
+}
 export function whyNot(s, pid, a) {
   const p = s.players[pid], c = s.cards[a?.iid] || s.cards[a?.iids?.[0]], nm = c && !c.hidden ? cardName(s, c) : ''; if (!p || s.status !== 'playing') return null;
   if (a.a === 'cast' && c) {
@@ -166,9 +179,10 @@ export function whyNot(s, pid, a) {
     if (s.turn.active !== pid) return `It’s ${s.players[s.turn.active]?.name}’s turn. You can only attack on your own.`; if (s.stack.length) return 'Something is still on the stack. Attack once it has resolved.'; if (s.turn.phase < 3) return 'It’s too early in the turn to attack.'; if (s.turn.phase > 4) return 'Combat is over for this turn.';
     for (const { iid } of a.list || []) { const q = s.cards[iid]; if (!q || q.ctrl !== pid) continue; const n = cardName(s, q); if (!/Creature/.test(typ(s, q))) return `${n} isn’t a creature, so it can’t attack.`; if (q.tapped) return `${n} is tapped, so it can’t attack.`; if (sick(s, q)) return `${n} came in this turn, so it can’t attack until your next one.`; if (has(s, q, 'defender')) return `${n} has defender, so it can’t attack.`; if (read(face(s, q)).lines.some(l => /^~ can['’]t attack(?: or block)?\.?$/.test(l))) return `${n} says it can’t attack.`; }
   }
-  if (a.a === 'block' && c) {
+  if (a.a === 'block' && c && !a.off) {
     const at = s.cards[a.attacker], x = s.combat.find(q => q.iid === a.attacker); if (!at || !x) return `Tap a creature that’s attacking.`; const n = cardName(s, at); if (x.target !== pid && s.cards[x.target]?.ctrl !== pid) return `${n} isn’t attacking you, so you can’t block it.`; if (!/Creature/.test(typ(s, c))) return `${nm} isn’t a creature, so it can’t block.`; if (c.tapped) return `${nm} is tapped, so it can’t block.`;
     if (has(s, at, 'flying') && !has(s, c, 'flying') && !has(s, c, 'reach')) return `${n} is flying. ${nm} can only block it with flying or reach.`; const L = read(face(s, at)).lines; if (L.some(l => /^~ can['’]t be blocked\.?$/.test(l)) || s.defs[at.def]?.kw?.includes('Unblockable')) return `${n} can’t be blocked.`; if (read(face(s, c)).lines.some(l => /^~ can['’]t (attack or )?block\.?$/.test(l))) return `${nm} says it can’t block.`; const m = L.map(l => /^~ can['’]t be blocked by creatures with power (\d+) or (less|greater)/.exec(l)).find(Boolean), pw = parseInt(face(s, c).p, 10) || 0; if (m && (m[2] === 'less' ? pw <= +m[1] : pw >= +m[1])) return `${n} can’t be blocked by creatures with power ${m[1]} or ${m[2]}.`;
+    return dodges(s, at, c, n, nm);
   }
   if (a.a === 'tap' && a.v !== false && c?.zone === 'battlefield' && a.iids.length === 1 && !c.tapped && c.ctrl === pid && sick(s, c) && /\{T\}/.test(face(s, c).text || '')) return `${nm} came in this turn, so it can’t use its tap ability until your next one.`;
   if (a.a === 'activate' && c) {

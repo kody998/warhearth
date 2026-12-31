@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { open, shut, Table, HOME, wait } from './table.js';
+import { forecast, doomed } from '../../shared/fight.js';
+import { whyNot } from '../../shared/rules.js';
+import { numericPT } from '../../shared/engine.js';
 const L = { W: 'Plains', U: 'Island', B: 'Swamp', R: 'Mountain', G: 'Forest' }, lands = s => [...s].map(c => L[c]), only = process.env.ONLY, eq = assert.deepEqual, skip = !existsSync(join(HOME, 'engine.jar')) && 'the rules engine isn’t here';
 let T, A, B; const names = (s, p, z) => s.view.players[p.pid].zones[z].map(i => s.name1(i)).sort(), pt = (s, n, of) => s.card(n, 'battlefield', of)?.pt, life = p => { const l = T.seats.map(s => s.me(p).life); assert.equal(new Set(l).size, 1, 'every screen shows the same life'); return l[0]; }, tapped = s => s.me().zones.battlefield.filter(i => s.view.cards[i].tapped).length;
 before(async () => { if (skip) return; await open(); T = await Table.of('Ana', 'Ben'); [A, B] = T.seats; }); after(() => { if (!skip) shut(); });
@@ -110,4 +113,21 @@ check('what others may know about a hand: a card everybody just saw, and nothing
   const q = B.ask.request; assert.ok(q?.look, 'Ben gets to see what was revealed'); eq(q.options.map(x => x.label).sort(), ['Island', 'Plains']); assert.ok(B.view.log.some(l => l.text === 'Shown to you: Island, Plains')); assert.ok(!A.view.log.some(l => /^Shown to you/.test(l.text)));
   eq(names(A, A, 'hand'), ['Grizzly Bears', 'Island', 'Serra Angel']); assert.ok(B.card('Plains').tapped); eq(seen().filter(n => !['Grizzly Bears', 'Island'].includes(n)), [], 'the angel is never shown'); assert.ok(!Object.values(B.view.cards).some(c => c.zone === 'library'), 'no card in a library is visible');
   await B.does({ do: 'reply', id: q.id, value: true }); assert.ok(!B.ask.request, 'and closes it when they like');
+});
+// What the screens say a fight will do, against what the engine then does.
+const paper = s => ({ ...s.view, defs: s.defs, settings: s.view.settings }), FIGHTS = [
+  ['nothing blocks', ['Serra Angel', 'Boros Swiftblade', 'Glistener Elf', 'Vampire Nighthawk'], ['Forest'], []],
+  ['first strike and deathtouch', ['White Knight', 'Hill Giant', 'Grizzly Bears'], ['Typhoid Rats', 'Elvish Archers', 'Goblin Piker'], [['Goblin Piker', 'White Knight'], ['Typhoid Rats', 'Hill Giant'], ['Elvish Archers', 'Grizzly Bears']]],
+  ['trample, lifelink and a wall', ['Colossal Dreadmaw', 'Vampire Nighthawk', 'Hill Giant'], ['Grizzly Bears', 'Giant Spider', 'Wall of Omens'], [['Grizzly Bears', 'Colossal Dreadmaw'], ['Giant Spider', 'Vampire Nighthawk'], ['Wall of Omens', 'Hill Giant']]],
+  ['infect, indestructible and protection', ['Glistener Elf', 'Hill Giant', 'Serra Angel'], ['Darksteel Myr', 'White Knight', 'Grizzly Bears'], [['Grizzly Bears', 'Glistener Elf'], ['Darksteel Myr', 'Hill Giant']]],
+  ['double strike over a blocker', ['Boros Swiftblade', 'Fabled Hero'], ['Hill Giant', 'Goblin Piker'], [['Hill Giant', 'Boros Swiftblade'], ['Goblin Piker', 'Fabled Hero']]],
+];
+for (const [what, mine, theirs, blocks] of FIGHTS) check(`the fight forecast is right: ${what}`, async () => {
+  await T.board([{ battlefield: mine }, { battlefield: theirs }]); await T.attack(mine, B); const was = [life(A), life(B), B.me(B).poison || 0]; if (blocks.length) { for (let k = 0; k < 60 && B.ask?.kind !== 'block'; k++) { const s = T.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s) await s.does({ do: 'ok' }); else await wait(50); } await B.asks('block'); for (const [b, a] of blocks) { const at = B.view.combat.map(c => c.iid).find(i => B.name1(i) === a); if (B.ask.attacker !== at) await B.does({ do: 'card', iid: at }); await B.does({ do: 'card', iid: B.ask.playable.find(i => B.name1(i) === b) }); } }
+  const f = forecast(paper(B), numericPT), dead = [...doomed(f)].map(i => B.name1(i)).sort(), P = f.players[B.pid]; assert.equal(f.lanes.length, mine.length); if (blocks.length) assert.equal(f.lanes.reduce((n, x) => n + x.blocks.length, 0), blocks.length); if (blocks.length) await B.does({ do: 'ok' }); await T.fight();
+  eq([...names(A, A, 'graveyard'), ...names(A, B, 'graveyard')].sort(), dead, 'who dies'); assert.equal(life(B), P.left, 'the life left'); assert.equal(B.me(B).poison || 0, P.venom, 'the poison'); assert.equal(life(A), was[0] + (f.gain[A.pid] || 0), 'the attacker’s life');
+});
+check('who the screens say can block is who the engine lets block', async () => {
+  const mine = ['Serra Angel', 'Dauthi Slayer', 'Severed Legion', 'White Knight', 'Bladetusk Boar', 'Furtive Homunculus', 'Invisible Stalker', 'Hill Giant'], theirs = ['Giant Spider', 'Typhoid Rats', 'Darksteel Myr', 'Air Elemental', 'Goblin Piker', 'Dauthi Marauder']; await T.board([{ battlefield: mine }, { battlefield: theirs }]); await T.attack(mine, B); for (let k = 0; k < 60 && B.ask?.kind !== 'block'; k++) { const s = T.seats.find(s => s.ask?.kind === 'priority' && !s.ask.busy); if (s) await s.does({ do: 'ok' }); else await wait(50); } await B.asks('block'); const odd = [];
+  for (const a of mine) { const at = B.view.combat.map(c => c.iid).find(i => B.name1(i) === a); if (B.ask.attacker !== at) await B.does({ do: 'card', iid: at }); for (const b of theirs) { const i = B.all(b)[0], says = whyNot(paper(B), B.pid, { a: 'block', iid: i, attacker: at }); await B.does({ do: 'card', iid: i }).catch(() => {}); await T.calm(60); const did = B.view.combat.find(x => x.iid === at).blocks.includes(i); if (did !== !says) odd.push(`${b} and ${a}: the engine ${did ? 'lets it' : 'refuses'}, we say ${says || 'yes'}`); if (did) { await B.does({ do: 'card', iid: i }); await T.calm(60); } } } eq(odd, []); await B.does({ do: 'ok' }); await T.fight();
 });

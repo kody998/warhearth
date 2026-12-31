@@ -2,7 +2,7 @@
 // The game itself still knows every one of them. fold() hides that from the table, foldEvents() does the same for what happened,
 // and members() finds the real cards again when somebody picks some of a pile.
 export const SINGLES = 6, LANDS = 12, WAITING = 3; // up to this many of a kind lie side by side, lands and waiting effects each by their own count
-const same = (a, b) => a.text === b.text && a.kws === b.kws && a.note === b.note, bag = o => { let r = ''; for (const k in o || {}) r += k + ':' + o[k] + ','; return r; };
+const same = (a, b) => a.text === b.text && a.kws === b.kws && a.note === b.note && (a.kw || []).join() === (b.kw || []).join(), bag = o => { let r = ''; for (const k in o || {}) r += k + ':' + o[k] + ','; return r; };
 const kind = c => `${c.ctrl}|${c.owner}|${c.def}|${c.face || 0}|${c.type || ''}|${c.pt || ''}|${c.dmg || 0}|${c.loy ?? ''}|${(c.tapped ? 1 : 0) + (c.sick ? 2 : 0) + (c.phased ? 4 : 0) + (c.down ? 8 : 0) + (c.copy ? 16 : 0) + (c.token ? 32 : 0) + (c.hidden ? 64 : 0)}|${bag(c.counters)}`;
 // A question with a hundred of the same answer offers it once, with a number. `at` says which of the engine's own answers it stands for.
 const pack = q => { if (!(q?.options?.length > 8) || ['manipulate', 'option'].includes(q.kind)) return q; const m = new Map(); q.options.forEach((o, i) => { const k = JSON.stringify(o), g = m.get(k); g ? g.at.push(i) : m.set(k, { ...o, at: [i] }); }); return m.size === q.options.length ? q : { ...q, options: [...m.values()], all: q.options.length }; };
@@ -53,7 +53,7 @@ export function foldEvents(events, was, now) {
     case 'wipe': out.push({ ...e, all: e.hit.length, hit: lift(e.hit, x => x.iid) }); break;
     case 'token': case 'counter': case 'tap': case 'untap': out.push(bunch(e, e.iids)); break;
     case 'attack': { const m = new Map(); for (const x of e.list) { const i = any(x.iid), t = any(x.target), g = m.get(i + t); g ? g.n = (g.n || 1) + 1 : m.set(i + t, { ...x, iid: i, target: t }); } out.push({ ...e, list: [...m.values()] }); break; }
-    case 'combat': { const m = new Map(); for (const h of e.hits) { const i = old(h.iid), bl = [...new Set(h.blocks.map(old))], t = h.target && old(h.target), k = `${i}|${t}|${bl}`, g = m.get(k); if (g) { g.d += h.d; g.n = (g.n || 1) + 1; } else m.set(k, { ...h, iid: i, blocks: bl, target: t }); } out.push({ ...e, hits: [...m.values()] }); break; }
+    case 'combat': { const m = new Map(), sum = o => { const r = {}; for (const [i, n] of Object.entries(o || {})) r[old(i)] = (r[old(i)] || 0) + n; return r; }; for (const h of e.hits) { const i = old(h.iid), bl = [...new Set(h.blocks.map(old))], t = h.target && old(h.target), k = `${i}|${t}|${bl}`, g = m.get(k); if (g) { g.d += h.d; g.n = (g.n || 1) + 1; } else m.set(k, { ...h, iid: i, blocks: bl, target: t, on: sum(h.on), by: sum(h.by) }); } out.push({ ...e, hits: [...m.values()] }); break; }
     case 'fx': { const t = [...tally((e.targets || []).map(i => (was.of.has(i) ? old(i) : any(i)))).keys()], x = gather(`f|${e.kind}|${any(e.src)}|${t}`, e, e => ({ ...e, ...(e.src && { src: any(e.src) }), targets: t })); if (x) out.push(x); break; }
     case 'block': case 'flip': case 'control': { const x = gather(`${e.e}|${any(e.iid)}|${e.pid || ''}`, e, e => ({ ...e, iid: any(e.iid) })); if (x) out.push(x); break; }
     case 'trigger': { const x = gather(`t|${cur(e.iid)}`, e, e => ({ ...e, iid: cur(e.iid), src: any(e.src) })); if (x) out.push(x); break; }
