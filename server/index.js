@@ -14,7 +14,7 @@ import { initCompany, company } from './company.js';
 import { initPower, changers, officialPower, officialCost, officialTypes } from './power.js';
 import { initPrices, keepFresh, pricedAt, prices } from './prices.js';
 import { initHistory, pastOf } from './history.js';
-import { initRooms, createRoom, createSolo, getRoom, onSocket, machine, lastStart, roomFor, meetAt } from './rooms.js';
+import { initRooms, createRoom, createSolo, getRoom, onSocket, machine, lastStart, roomFor, meetAt, peek } from './rooms.js';
 import { Matcher, seeker } from './match.js';
 import { unknownCards } from './rules/table.js';
 import { grade, bandOf } from '../shared/power.js';
@@ -98,6 +98,8 @@ const api = {
   'GET /api/company': async q => (await company(String(q.get('names') || '').slice(0, 200).split('|'))) || { n: 0, cards: {} },
   'GET /api/changers': async () => ({ names: await changers() }),
   'POST /api/rooms': async (q, req) => { const b = await readJson(req, 1000).catch(() => null); if (b?.solo) { const r = createSolo(); return r ? { code: r.code } : { busy: true }; } return { code: createRoom(b?.open).code }; },
+  // What somebody sees of a table before they sit down.
+  'POST /api/table': async (q, req) => { const b = await readJson(req, 400); return (await peek(b?.code, b?.seat)) || { gone: true }; },
   'GET /api/room': async q => { const r = await getRoom(q.get('code')); if (!r) throw bad('No table has that code.', 404); return { code: r.code, status: r.s.status, seats: r.s.order.length }; },
   // ---- rankings and friends. A player shows who they are with their key, or what signing in gave them, in a header.
   'POST /api/me': async (q, req, res) => {
@@ -174,7 +176,7 @@ const seek = seeker(matcher, async m => {
   const id = accounts.whoIs(m.key), p = id && league.touch(id, { name: m.name, face: m.face }); if (!p) throw bad('Choose a name first.'); const l = Array.isArray(m.deck?.cards) ? m.deck.cards.slice(0, 200).map(c => ({ q: Math.min(99, Math.max(1, Math.trunc(c.q) || 1)), name: String(c.def?.name || '').slice(0, 200), id: String(c.def?.id || '').slice(0, 60), commander: !!c.commander })) : []; if (!l.length) throw bad('Pick a deck first.');
   const defs = await resolveCards(l).catch(() => { throw bad('The card database didn’t answer. Try again in a moment.'); }), lost = l.filter((_, i) => !defs[i]), cards = l.map((c, i) => ({ q: c.q, commander: c.commander, def: defs[i] })).filter(c => c.def); if (lost.length) throw bad(`“${lost[0].name}” isn’t an official Magic card, so this deck can’t be used in a match.`);
   const no = problems({ cards }).filter(x => !/may not be able/.test(x)); if (no.length) throw bad(`This deck can’t be used in a match yet. ${no[0]}.`); const odd = await unknownCards({ cards }); if (odd.length) throw bad(`The rules engine doesn’t have “${odd[0]}” yet. Swap it to use this deck in a match.`);
-  const g = grade(cards), band = bandOf(g.power); return { id, name: p.name, points: league.pointsIn(id, band), band, power: g.power, deck: { name: String(m.deck.name || 'Deck').slice(0, 80), cards, tokens: Array.isArray(m.deck.tokens) ? m.deck.tokens.slice(0, 60) : [] }, want: WANTS[m.want] ? m.want : 'any', near: !!m.near, blocked: league.blockedBy(id) };
+  const g = grade(cards), band = bandOf(g.power); return { id, name: p.name, points: league.pointsIn(id, band), band, power: g.power, deck: { name: String(m.deck.name || 'Deck').slice(0, 80), cards, tokens: Array.isArray(m.deck.tokens) ? m.deck.tokens.slice(0, 60) : [] }, want: WANTS[m.want] ? m.want : 'any', near: !!m.near, casual: !!m.casual, blocked: league.blockedBy(id) };
 });
 wss.on('connection', (ws, req) => (/[?&]look\b/.test(req.url) ? seek(ws) : onSocket(ws))); wss.on('error', () => {});
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000).unref();

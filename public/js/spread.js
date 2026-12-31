@@ -10,7 +10,7 @@ const nums = l => l.reduce((n, c) => n + c.q, 0), cmc = c => Math.floor(c.def.cm
 const JOBS = ['wipe', 'counter', 'removal', 'ramp', 'draw', 'tutor', 'back', 'guard', 'team', 'tokens', 'life', 'sac'];
 export const WAYS = {
   type: ['Type', c => (NAME[kind(c.def)] || kind(c.def) + 's'), TYPES.map(t => NAME[t] || t + 's')],
-  cost: ['Cost', c => (isLand(c.def) ? LANDS : cmc(c) < 2 ? '0 to 1 mana' : cmc(c) > 6 ? '7 mana or more' : `${cmc(c)} mana`), ['0 to 1 mana', '2 mana', '3 mana', '4 mana', '5 mana', '6 mana', '7 mana or more', LANDS]],
+  cost: ['Mana', c => (isLand(c.def) ? LANDS : cmc(c) < 2 ? '0 to 1 mana' : cmc(c) > 6 ? '7 mana or more' : `${cmc(c)} mana`), ['0 to 1 mana', '2 mana', '3 mana', '4 mana', '5 mana', '6 mana', '7 mana or more', LANDS]],
   color: ['Color', c => { const k = colors(c.def); return isLand(c.def) ? LANDS : k.length > 1 ? 'Many colors' : k.length ? HUES.find(x => x[0] === k[0])[1] : 'Colorless'; }, [...HUES.map(x => x[1]), 'Many colors', 'Colorless', LANDS]],
   job: ['Job', c => { if (isLand(c.def)) return LANDS; const r = rolesOf(c.def), k = JOBS.find(j => r.includes(j)); return k ? roleName(k) : 'The rest of the plan'; }, [...JOBS.map(roleName), 'The rest of the plan', LANDS]],
 };

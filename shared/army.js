@@ -7,7 +7,7 @@ const key = (g, to) => g + '|' + to;
 
 export class Army {
   // foes: everybody and everything that can be attacked. solo: there is only one, so nobody has to be pointed at.
-  constructor(foes = []) { this.groups = []; this.plan = new Map(); this.sel = new Map(); this.no = new Map(); this.aim = null; this.last = null; this.heap = null; this.p = 0; this.muster([], foes); }
+  constructor(foes = []) { this.groups = []; this.plan = new Map(); this.sel = new Map(); this.no = new Map(); this.aim = null; this.last = null; this.heap = null; this.p = 0; this.past = []; this.step = null; this.muster([], foes); }
   // The groups as the table has them: [{ g: its name, n: how many, ids: the cards you can see, at: { target: how many } }].
   // `keep` holds on to a plan the table is still working off.
   muster(groups, foes = this.foes, keep = false) {
@@ -50,7 +50,7 @@ export class Army {
   drop(k, to) { const p = this.find(k); if (!p) return { n: 0, no: null }; if (p.take) return this.send(to); const n = this.move(p.g, p.to, to); if (n) this.last = null; return { n, no: n || p.to === to ? null : this.bars(p.g, to) }; }
   // The number on the group you touched last: how many of it are picked, or how many are going.
   get dial() { const l = this.last; if (!l) return null; if (this.to) { const n = this.at(l.g, this.to), max = n + this.at(l.g, HOME); return max > 1 ? { g: l.g, to: this.to, n, max, min: 0, live: true } : null; } const s = this.sel.get(key(l.g, l.to)); return s && this.at(l.g, l.to) > 1 ? { g: l.g, to: l.to, n: s.n, max: this.at(l.g, l.to), min: 1 } : null; }
-  turn(n) { const d = this.dial; if (!d) return; n = Math.max(d.min, Math.min(d.max, Math.round(n) || 0)); if (!d.live) { this.sel.get(key(d.g, d.to)).n = n; return; } if (n > d.n) this.move(d.g, HOME, d.to, n - d.n); else this.move(d.g, d.to, HOME, d.n - n); }
+  turn(n) { const d = this.dial; if (!d) return; this.step = key(d.g, d.to); n = Math.max(d.min, Math.min(d.max, Math.round(n) || 0)); if (!d.live) { this.sel.get(key(d.g, d.to)).n = n; return; } if (n > d.n) this.move(d.g, HOME, d.to, n - d.n); else this.move(d.g, d.to, HOME, d.n - n); }
   // Everyone at home is picked up, or goes at once when it's clear where to. A second time puts them down.
   all() { this.last = null; if (this.to) { let n = 0; for (const x of this.groups) n += this.move(x.g, HOME, this.to); return n; } const l = this.groups.filter(x => this.at(x.g, HOME)), full = l.length && l.every(x => this.sel.get(key(x.g, HOME))?.n === this.at(x.g, HOME)); this.sel.clear(); if (!full) for (const x of l) this.sel.set(key(x.g, HOME), { g: x.g, to: HOME, n: this.at(x.g, HOME) }); return full ? 0 : this.home; }
   // The picked creatures, or everyone when none are, shared out so each player gets as many as the next. A group is split before the count is evened up.
@@ -62,6 +62,13 @@ export class Army {
       if (few && [...few.values()].some(k => k < each)) { const most = ok.reduce((a, b) => (few.get(b) > few.get(a) ? b : a)); for (const t of ok) this.move(g, HOME, t, t === most ? n - ok.reduce((a, o) => a + (o === most ? 0 : few.get(o)), 0) : few.get(t)); this.heap = most; done += n; continue; }
       if (each) for (const t of ok) { this.move(g, HOME, t, each); load.set(t, load.get(t) + each); } done += n; for (let i = each * ok.length; i < n; i++) { const t = ok.reduce((a, b) => (load.get(b) < load.get(a) ? b : a)); this.move(g, HOME, t, 1); load.set(t, load.get(t) + 1); } }
     this.sel.clear(); this.last = null; return done;
+  }
+  // Changing your mind: `was` is the plan before the last change. Turning one number, however long it takes, is one change.
+  note(was) { const s = this.step; this.step = null; if (s && this.past.at(-1)?.s === s) return; this.past.push({ s, l: was }); if (this.past.length > 60) this.past.shift(); }
+  // One change back. Creatures that have left or joined since then are taken as they are now.
+  back() {
+    const w = this.past.pop(); if (!w) return false; const l = new Map(w.l); this.sel.clear(); this.last = null; this.heap = null;
+    for (const x of this.groups) { const r = {}; let left = x.n; for (const [t, n] of Object.entries(l.get(x.g) || {})) { const k = this.foes.includes(t) && !this.bars(x.g, t) ? Math.min(left, n) : 0; if (k) { r[t] = k; left -= k; } } this.plan.set(x.g, r); } return true;
   }
   clear() { for (const x of this.groups) this.plan.set(x.g, {}); this.sel.clear(); this.last = null; }
   // The table said no: that group can't go there. It comes back home, and isn't sent there again.

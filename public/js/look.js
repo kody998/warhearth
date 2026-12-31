@@ -33,7 +33,7 @@ export const worn = (app, kind) => lookOf(now(app), kind);
 export async function wearHere(app, kind, v) { const d = now(app); if (!dressed(d, kind)) return wear(app, kind, v); const sent = show(app, kind, v); await dress(d, kind, v); await sent; }
 const WHAT = { mat: 'playmat', sleeve: 'card back', die: 'die' }, USE = { mat: 'It goes on the table', sleeve: 'It goes on the table', die: 'You roll it' };
 const picker = async (app, kind, cur, set, top, o) => (kind === 'mat' ? matSheet(app, { now: cur, set, top }) : kind === 'sleeve' ? backSheet(app, cur, set, top) : dieSheet({ app, now: cur, pick: set, top, live: true, ...o }));
-const whose = (kind, own, usual, ...say) => [...say, own && btn(kind === 'die' ? 'My usual die' : `Back to my usual ${WHAT[kind]}`, 'undo', usual, 'quiet small')].filter(Boolean);
+export const whose = (kind, own, usual, ...say) => [...say, own && btn(kind === 'die' ? 'My usual die' : `Back to my usual ${WHAT[kind]}`, 'undo', usual, 'quiet small')].filter(Boolean);
 // Choosing one for the deck in front of you, or for all of them. `after` redraws whatever shows it.
 export function pickLook(app, kind, after, o) {
   const d = now(app), again = () => pickLook(app, kind, after, o); if (!d) return picker(app, kind, P[kind], async (v, gone) => { if (kind === 'sleeve' && !gone) sleeved(null, P.sleeve, v); const sent = wear(app, kind, v); after?.(); await sent; after?.(); }, '', { again, ...o });

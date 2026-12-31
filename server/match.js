@@ -7,17 +7,18 @@ export const PATIENCE = { 4: 0, 3: 15e3, 2: 30e3 };
 export class Matcher {
   // seat(group): sets a table for them and returns its code, or null if there's no room. free(): can another game start?
   constructor({ seat, free = () => true, now = () => Date.now() }) { Object.assign(this, { seat, free, now, line: new Map(), offers: new Set() }); }
-  // e: { id, name, points, band, power, deck, want, near, blocked: Set of ids, tell }. The same person asking again keeps their place.
+  // e: { id, name, points, band, power, deck, want, near, casual, blocked: Set of ids, tell }. The same person asking again keeps their place.
   look(e) {
-    const had = this.line.get(e.id); if (had) { if (had.offer && had.band !== e.band) this.answer(e.id, false); Object.assign(had, e, { away: 0 }); if (!this.line.has(e.id)) this.line.set(e.id, had); if (had.offer) this.show(had.offer, had); else this.news(had); return had; }
+    const had = this.line.get(e.id); if (had) { if (had.offer && (had.band !== e.band || !had.casual !== !e.casual)) this.answer(e.id, false); Object.assign(had, e, { away: 0 }); if (!this.line.has(e.id)) this.line.set(e.id, had); if (had.offer) this.show(had.offer, had); else this.news(had); return had; }
     const n = { ...e, since: this.now(), away: 0, offer: null }; this.line.set(e.id, n); this.all(); return n;
   }
   stop(id, why) { const e = this.line.get(id); if (!e) return; this.line.delete(id); const o = e.offer; e.offer = null; if (why) e.tell({ t: 'look', state: 'stopped', why }); if (o) this.without(o, e); this.all(); }
   drop(id) { const e = this.line.get(id); if (e) { e.away = this.now(); this.all(); } }
   answer(id, yes) { const e = this.line.get(id), o = e?.offer; if (!o) return; if (!yes) return this.stop(id, 'no'); o.yes.add(e); if (o.yes.size === o.who.length) return this.begin(o); for (const x of o.who) this.show(o, x); }
   get here() { return [...this.line.values()].filter(e => !e.away); }
-  counts() { const n = {}; for (const e of this.here) n[e.band] = (n[e.band] || 0) + 1; return n; }
-  suits(a, b) { return !a.blocked?.has(b.id) && !b.blocked?.has(a.id) && (a.band === b.band || !!a.near && !!b.near && Math.abs(a.band - b.band) === 1); }
+  counts() { const n = {}; for (const e of this.here) { const k = e.casual ? 'c' : e.band; n[k] = (n[k] || 0) + 1; } return n; }
+  // Those who play for fun meet each other only, one league up or down at most, so nobody is run over.
+  suits(a, b) { return !a.casual === !b.casual && !a.blocked?.has(b.id) && !b.blocked?.has(a.id) && (a.casual ? Math.abs(a.band - b.band) < 2 : a.band === b.band || !!a.near && !!b.near && Math.abs(a.band - b.band) === 1); }
   // The best table for somebody: as many players as they like, with decks as close to theirs as there are.
   group(e) {
     const now = this.now(), far = x => Math.abs(x.power - e.power) + Math.abs((x.points || 0) - (e.points || 0)) / 400 + (x.band === e.band ? 0 : 3) - (now - x.since) / 3e4, l = this.here.filter(x => x !== e && !x.offer && this.suits(e, x)).sort((a, b) => far(a) - far(b));
@@ -36,8 +37,8 @@ export class Matcher {
     this.offers.delete(o); for (const e of o.who) e.offer = null; let code = null; try { code = this.seat(o.who); } catch (x) { console.error('match:', x.message); }
     if (!code) { for (const e of o.who) this.news(e, 'full'); return; } for (const e of o.who) { this.line.delete(e.id); e.tell({ t: 'go', code }); } this.all();
   }
-  show(o, e) { e.tell({ t: 'offer', n: o.who.length, yes: o.yes.size, mine: o.yes.has(e), ms: Math.max(0, o.until - this.now()), bands: [...new Set(o.who.map(x => x.band))].sort() }); }
-  news(e, note) { e.tell({ t: 'look', state: 'looking', waited: this.now() - e.since, band: e.band, power: e.power, here: this.counts(), ...(note && { note }) }); }
+  show(o, e) { e.tell({ t: 'offer', n: o.who.length, yes: o.yes.size, mine: o.yes.has(e), ms: Math.max(0, o.until - this.now()), bands: [...new Set(o.who.map(x => x.band))].sort(), ...(e.casual && { casual: true }) }); }
+  news(e, note) { e.tell({ t: 'look', state: 'looking', waited: this.now() - e.since, band: e.band, power: e.power, ...(e.casual && { casual: true }), here: this.counts(), ...(note && { note }) }); }
   all() { for (const e of this.line.values()) if (!e.offer && !e.away) this.news(e); }
 }
 

@@ -80,8 +80,9 @@ export function accountRow(app, close, plain) { if (OFFLINE) return ''; const go
 // The same, as a page of the settings.
 export function accountPage(app, close) { const go = at => () => { close(); accountSheet(app, at); }; return signedIn() ? [h('h3', 'Your account'), accountRow(app, close), h('p.dim', 'Your password, your recovery code and the devices you’re signed in on are in there.')] : [h('h3', 'Your account'), h('p', 'Sign in on any phone or computer and your decks, your cards, your rank and your friends are all there.'), h('div.acways', btn('Create an account', 'plus', go('make'), 'go'), btn('Sign in', 'user', go('enter'))), h('p.dim', 'It’s free, and it doesn’t ask for your email.')]; }
 // Asks a new player's name, and gives somebody who has been here before the way back in. Resolves to whether there's a name now.
-export function nameSheet(app, { ok = 'Sit down' } = {}) {
-  return new Promise(done => { let got = false; const f = nameField('Nickname', ''), s = sheet('What should we call you?', form([f], ok, async () => { const nm = f.name(), why = nameTrouble(nm); if (why) return f.no(why); await lg.goBy(nm); got = true; s.close(); }, OFFLINE ? '' : h('p.acor', 'Been here before? ', h('button.lnk', { type: 'button', onclick: () => { s.close(); accountSheet(app, 'enter'); } }, 'Sign in'))), { cls: 'ask name', onclose: () => done(got) }); setTimeout(() => f.i.focus(), 60); });
+// `skip`: what the button says that goes on without a name, where that's possible. It answers 'skip' then, and true once there's a name.
+export function nameSheet(app, { ok = 'Sit down', skip } = {}) {
+  return new Promise(done => { let got = false; const f = nameField('Nickname', ''), s = sheet('What should we call you?', form([f], ok, async () => { const nm = f.name(), why = nameTrouble(nm); if (why) return f.no(why); await lg.goBy(nm); got = true; s.close(); }, skip && [h('p.acor', 'Your games count, and win prizes, once you have a name.'), btn(skip, null, () => { got = 'skip'; s.close(); }, 'quiet wide')], OFFLINE ? '' : h('p.acor', 'Been here before? ', h('button.lnk', { type: 'button', onclick: () => { s.close(); accountSheet(app, 'enter'); } }, 'Sign in'))), { cls: 'ask name', onclose: () => done(got) }); setTimeout(() => f.i.focus(), 60); });
 }
 // Keeps an ear on the account while the game is open.
 export function watchAccount(app) {

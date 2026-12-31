@@ -23,7 +23,7 @@ export async function otherDeck(app, now, done) {
 // What happened in the last turn, in a few lines that everyone at the table saw.
 export function howItEnded(g) {
   const e = ending(g.crier?.story, g.view); if (!e) return null; const who = g.view.players[e.on];
-  return h('button.endrecap', { type: 'button', 'aria-label': 'How it ended. Opens the whole game', onclick: () => g.crier.recap() }, h('b', `How it ended${who ? ` on ${e.on === g.view.me ? 'your turn' : `${who.name}’s turn`} (turn ${e.n})` : ''}`), ...e.lines.map(l => h('span', { style: { '--pc': g.view.players[l.who]?.color || '#edbb5c' } }, rich(l.t))));
+  return h('button.endrecap', { type: 'button', 'aria-label': 'How it ended. Opens the whole game', onclick: () => g.crier.recap() }, h('b', `How it ended${who ? ` on ${e.on === g.view.me ? 'your turn' : `${who.name}’s turn`}${e.n ? ` (turn ${e.n})` : ''}` : ''}`), ...e.lines.map(l => h('span', { style: { '--pc': g.view.players[l.who]?.color || '#edbb5c' } }, rich(l.t))));
 }
 // Everything below the result: who's in for another game, and the buttons.
 export function another(g, shut) {

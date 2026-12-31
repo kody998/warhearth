@@ -9,7 +9,8 @@ import { prizesPage } from './prizes.js';
 import { outfit, chosen, isMine, picture, ready, myDie } from './pics.js';
 import { decksView, collectionView } from './decks.js';
 import { builderView } from './builder.js';
-import { home, bar, backdrop, friends } from './menu.js';
+import { home, bar, backdrop } from './menu.js';
+import { online, lookAt } from './online.js';
 import * as lg from './league.js';
 import { leaguePage, isLeague, news, addLink, inviteLink, callList } from './ladder.js';
 import { Lobby } from './lobby.js';
@@ -57,15 +58,17 @@ const cast = {
   async again(net) { const v = net.view, used = v.order.map(i => v.players[i].deck?.name).filter(Boolean); for (const id of v.order.filter(i => v.players[i].bot)) { const i = this.seat(v.players[id].name); if (this.seats[i]?.deck) continue; const d = await this.draw(used); if (app.net !== net || net.view.status !== 'lobby' || net.view.starting) return; if (net.view.players[id] && !this.seats[i]?.deck) net.act({ a: 'editBot', pid: id, deck: slim(d) }); } },
 };
 const app = {
-  net: null, game: null, tick: 0, at: '', decks: allDecks, cast, pickArt: t => pickArt(t), friends() { friends(this); }, find() { finder(this); },
+  net: null, game: null, tick: 0, at: '', decks: allDecks, cast, pickArt: t => pickArt(t), friends() { online(this); }, find(casual) { finder(this, casual); },
   async go(name, arg) {
     if (this.net) return; clearTable(); this.leaving?.(); this.leaving = null; const my = ++this.tick, hash = '#' + (name === 'home' ? '' : name === 'deck' ? 'deck-' + arg : name); if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + (hash === '#' ? '' : hash)); backdrop();
     const v = await ({ home: () => home(this), decks: () => decksView(this), deck: () => builderView(this, arg), cards: () => collectionView(this), setup: () => setupPage(this), prizes: () => prizesPage(this), gallery: () => communityPage(this), ...(isLeague(name) && { [name]: () => leaguePage(this, name) }) }[name] || (() => home(this)))(); if (my !== this.tick) return; this.at = name; document.body.className = 'v-' + name + (isLeague(name) ? ' v-league' : ''); if (name !== 'home') v.classList.add('enter'); root.replaceChildren(name === 'home' ? '' : bar(this, name === 'deck' ? 'decks' : name, name === 'deck' ? () => this.go('decks') : null), v); scrollTo(0, 0);
   },
-  async needName() { if (P.name?.trim()) return true; return nameSheet(this); },
+  async needName(o) { if (P.name?.trim()) return true; return nameSheet(this, o); },
   // Starts a table friends can see and join. `call`: a friend to ask over right away.
-  async host(call) { audio.unlock(); this.solo = false; if (!await this.needName()) return; try { const { code } = await api.createRoom(true); await this.join(code); if (!call) return; for (let i = 0; i < 80 && this.net && !this.net.view; i++) await new Promise(r => setTimeout(r, 100)); if (!this.net?.view) return; const f = lg.L.friends.find(x => x.id === call), { on } = await lg.call(call); toast(on ? `${f?.name || 'Your friend'} has been invited.` : `${f?.name || 'Your friend'} isn’t here right now. Send them the link instead.`); } catch (e) { toast(e.message, true); } },
-  async join(code, solo) { audio.unlock(); this.solo = !!solo; if (!solo) stopLooking(true); const mine = P.solo === code; if (this.net || this.sitting || !mine && !await this.needName()) return; if (mine) this.solo = true; this.sitting = true; const slow = ([P.mat, P.sleeve, P.face].some(isMine) || myDie(P.die)?.sheet) && setTimeout(() => toast('Bringing your pictures to the table…'), 700); let me; try { me = await outfit(true, () => toast('One of your pictures couldn’t be sent. Try it again from “Your look”.', true)); } finally { clearTimeout(slow); this.sitting = false; } if (!P.key) { await lg.soon(2500); if (!P.key) store.savePrefs({ key: newKey() }); } if (this.net) return; const net = new Online(code, me); net.solo = mine; net.stranger = p => !lg.L.friends.some(f => f.id === p.uid); this.connect(net); history.replaceState(null, '', location.pathname + '#' + code); },
+  async host(call) { audio.unlock(); this.solo = false; if (!await this.needName()) return; try { const { code } = await api.createRoom(true); await this.join(code, true); if (!call) return; for (let i = 0; i < 80 && this.net && !this.net.view; i++) await new Promise(r => setTimeout(r, 100)); if (!this.net?.view) return; const f = lg.L.friends.find(x => x.id === call), { on } = await lg.call(call); toast(on ? `${f?.name || 'Your friend'} has been invited.` : `${f?.name || 'Your friend'} isn’t here right now. Send them the link instead.`); } catch (e) { toast(e.message, true); } },
+  // By code, link or invitation you see the table first. One you just made, or were matched to, opens at once: `sure`.
+  // `alone`: against the computer, which takes no name.
+  async join(code, sure, alone) { if (this.net || this.sitting) return; audio.unlock(); if (!sure && P.solo !== code && !await lookAt(this, code)) return; this.solo = false; stopLooking(true); const mine = P.solo === code; if (this.net || this.sitting || !mine && !alone && !await this.needName()) return; if (mine) this.solo = true; this.sitting = true; const slow = ([P.mat, P.sleeve, P.face].some(isMine) || myDie(P.die)?.sheet) && setTimeout(() => toast('Bringing your pictures to the table…'), 700); let me; try { me = await outfit(true, () => toast('One of your pictures couldn’t be sent. Try it again from “Your look”.', true)); } finally { clearTimeout(slow); this.sitting = false; } if (!P.key) { await lg.soon(2500); if (!P.key) store.savePrefs({ key: newKey() }); } if (this.net) return; const net = new Online(code, me); net.solo = mine; net.stranger = p => !lg.L.friends.some(f => f.id === p.uid); this.connect(net); history.replaceState(null, '', location.pathname + '#' + code); },
   async practice() { audio.unlock(); if (this.net) return; this.solo = true; if (!OFFLINE) { try { if ((await api.info()).rules) return this.practiceRules(); } catch { /* play in this browser instead */ } } const net = new Local(await outfit(false)); this.connect(net); const ds = await allDecks(), d = ds.find(x => x.id === P.deck) || ds.starters[0]; if (this.net !== net) return; net.act({ a: 'setDeck', deck: slim(d) }); net.act({ a: 'ready', v: true }); cast.add(net, 3, rivals()); },
   // One deck, tried out alone: no lobby and no opponents, straight to the opening hand.
   // With the full rules when the server has a place for it, or else at a free table in this browser. `how` is what they chose last.
@@ -74,7 +77,7 @@ const app = {
     return this.testFree(d);
   },
   // `why`: what kept it from the full rules, said for as long as it lasts, under the opening hand and in the practice window.
-  async testFree(d, why) { if (this.net) return; this.solo = true; const net = new Local(await outfit(false, null, false, d)); net.why = why; this.wearing = d; net.alone(slim(d), d.id); this.connect(net); },
+  async testFree(d, why) { if (this.net) return; this.solo = true; const net = new Local(await outfit(false, null, false, d)); net.why = why; net.alone(slim(d), d.id); this.connect(net); this.wearing = d; },
   async testRuled(d, code) {
     this.solo = true; if (!P.key) store.savePrefs({ key: newKey() }); const me = await outfit(true, null, false, d); if (this.net) return; const net = new Online(code, me); let said = false; net.solo = true; this.trial = d; store.savePrefs({ solo: code }); this.connect(net); this.wearing = d;
     const link = net.fn.link; net.on('link', ok => { link(ok); if (ok && !said) { said = true; net.act({ a: 'solo', id: d.id, deck: slim(d), arena: P.arena || 'any', table: P.table || 'own' }); } }); history.replaceState(null, '', location.pathname + '#' + code); this.tuning();
@@ -91,7 +94,7 @@ const app = {
   drop() { this.net?.voice?.close(); this.net?.leave(); this.net = null; this.game?.destroy(); this.game = null; this.lob = null; this.tuned = null; document.querySelector('.offline')?.remove(); document.querySelectorAll('.sheetwrap').forEach(s => s.remove()); history.replaceState(null, '', location.pathname); },
   // Practice under the full rules runs on the server, against opponents the rules engine plays.
   async practiceRules() {
-    if (!await this.needName()) return; try { const { code } = await api.createRoom(); await this.join(code, true); } catch (e) { return toast(e.message, true); } const net = this.net; if (!net) return; const s = await starters(); for (let i = 0; i < 60 && !net.view; i++) await new Promise(r => setTimeout(r, 100)); if (this.net !== net || !net.view) return;
+    if (!await this.needName({ ok: 'Play', skip: 'Play without a name' })) return; try { const { code } = await api.createRoom(); await this.join(code, true, true); } catch (e) { return toast(e.message, true); } const net = this.net; if (!net) return; const s = await starters(); for (let i = 0; i < 60 && !net.view; i++) await new Promise(r => setTimeout(r, 100)); if (this.net !== net || !net.view) return;
     const d = (await allDecks()).find(x => x.id === P.deck) || s.decks[0]; if (d) { net.act({ a: 'setDeck', deck: slim(d) }); net.act({ a: 'ready', v: true }); } for (let i = 0; i < 40 && this.net === net && !net.view.players[net.view.me].deck; i++) await new Promise(r => setTimeout(r, 50)); if (this.net === net) cast.add(net, 3, rivals());
   },
   resume(s) { const net = new Local({}, s); this.connect(net); },
@@ -109,7 +112,7 @@ function pickArt(title) {
     const s = sheet(title, [h('form.srch', { onsubmit: e => { e.preventDefault(); q.blur(); run(); } }, q, h('button.btn.go', { type: 'submit' }, icon('search'), 'Search')), res], { wide: true, onclose: () => done(got) }); run(); });
 }
 addEventListener('pointerdown', () => audio.unlock()); addEventListener('keydown', () => audio.unlock(), { once: true }); audio.mood('menu');
-const route = () => { if (app.net) return; const x = decodeURIComponent(location.hash.slice(1)); if (/^[A-Z2-9]{5}$/.test(x) && !OFFLINE) return app.join(x).then(() => { if (!app.net) app.go('home'); }); if (/^add-[A-Z2-9]{6}$/i.test(x)) return addLink(app, x.slice(4).toUpperCase()); const hi = /^hi-([A-Z2-9]{6})-([A-Z2-9]{11})$/i.exec(x); if (hi) return inviteLink(app, hi[1].toUpperCase(), hi[2].toUpperCase()); if (x.startsWith('deck-')) return app.go('deck', x.slice(5)); app.go(['decks', 'cards', 'setup', 'gallery'].includes(x) || isLeague(x) ? x : 'home'); };
+const route = async () => { if (app.net) return; const x = decodeURIComponent(location.hash.slice(1)); /* a page's name can look like a table's code, so the pages come first */ if (['decks', 'cards', 'setup', 'gallery'].includes(x) || isLeague(x)) return app.go(x); if (/^[A-Z2-9]{5}$/i.test(x) && !OFFLINE) { const c = x.toUpperCase(), own = P['seat:' + c] || P.solo === c; if (!own) await app.go('home'); await app.join(c); if (own && !app.net) app.go('home'); return; } if (/^add-[A-Z2-9]{6}$/i.test(x)) return addLink(app, x.slice(4).toUpperCase()); const hi = /^hi-([A-Z2-9]{6})-([A-Z2-9]{11})$/i.exec(x); if (hi) return inviteLink(app, hi[1].toUpperCase(), hi[2].toUpperCase()); if (x.startsWith('deck-')) return app.go('deck', x.slice(5)); app.go('home'); };
 feel(); setTimeout(warm, 1500); news(app); lg.watch(app); watchAccount(app); lg.hello(); addEventListener('hashchange', route); globalThis.warhearth = app;
 // When this runs as a published page, an update to the page carries a practice game across the reload.
 const hot = globalThis.claude?.hot; hot?.snapshot?.(() => (app.net && !app.net.online && app.net.s.status === 'playing' ? { game: app.net.s, v: 2 } : {}));
