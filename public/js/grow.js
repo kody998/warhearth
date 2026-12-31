@@ -7,7 +7,7 @@ export class Grow {
   constructor({ room, dock, calm }) {
     this.room = room; this.dock = dock; this.calm = calm; this.el = document.createElement('div'); this.el.className = 'grow'; this.el.hidden = true; document.body.append(this.el); this.at = {};
     this.move = e => {
-      if (e.pointerType !== 'mouse' || e.buttons || e.clientX === this.at.x && e.clientY === this.at.y) return; this.at = { x: e.clientX, y: e.clientY }; const t = e.target, i = t.card ? t : t.closest?.('.hc,.gc,.cth,.si,.fpic')?.querySelector('img'), img = i?.card ? i : null; if (img === this.over) return; this.over = img;
+      if (e.pointerType !== 'mouse' || e.buttons || e.clientX === this.at.x && e.clientY === this.at.y) return; this.at = { x: e.clientX, y: e.clientY }; const t = e.target, i = t.card ? t : t.closest?.('.hc,.gc,.cth,.si,.fpic,.spc')?.querySelector('img'), img = i?.card ? i : null; if (img === this.over) return; this.over = img;
       if (img) { const hc = img.closest('.hc'); this.show(...img.card, () => { if (!img.isConnected) return null; const r = img.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: hc ? hc.offsetWidth : r.width, l: r.left, r: r.right }; }, { hand: !!hc, page: true }); } else if (this.page) this.hide();
     };
     this.stop = () => this.hide(true); addEventListener('pointermove', this.move); for (const k of ['pointerdown', 'wheel', 'keydown', 'blur']) addEventListener(k, this.stop, { capture: true, passive: true });

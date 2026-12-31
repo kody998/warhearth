@@ -1,6 +1,7 @@
 // A few short pointers for a first game, each shown once, at the moment it's useful. Doing the thing counts as having read it.
 import { h, btn, icon } from './ui.js';
 import { prefs, savePrefs } from './store.js';
+import { hides } from './tidy.js';
 export const HOW = touch => (touch ? [
   ['cards', 'Read your hand', 'Press and hold your hand, then slide across it. Each card comes up big.'], ['bolt', 'Play a card', 'Cards that glow green can be played. Tap one and choose Cast, or flick it up onto the table.'], ['sword', 'Attack', 'Drag one of your creatures onto an opponent’s side. To block, drag yours onto the attacker.'], ['eye', 'See another board', 'Swipe left or right across the table to sit in front of each player. Tapping their name works too.'], ['eye', 'Follow the others', 'On another player’s turn the camera goes to their side, and each card they play is held up. The eye button turns that off.'], ['viewmid', 'Change your view', 'The table button at the top switches between a low seat, the normal view and straight over the table.'], ['search', 'Read any card', 'Press and hold a card on the table. Keep holding and slide to read its neighbors.'], ['full', 'Zoom and move', 'Pinch to zoom, and drag slowly to look around.']
 ] : [
@@ -9,7 +10,7 @@ export const HOW = touch => (touch ? [
 const TEXT = { play: t => (t ? 'Cards that glow green can be played. Tap one, or flick it up onto the table.' : 'Cards that glow green can be played. Click one twice, or drag it onto the table.'), hold: () => 'Press and hold your hand, then slide across to read each card.', seats: t => (t ? 'Swipe left or right across the table to see each player’s board.' : 'Click a player’s name, or press the arrow keys, to see their board.'), fling: t => (t ? 'Drag one of your creatures onto an opponent’s side to attack them.' : 'Drag one of your creatures onto an opponent to attack them.'), watch: t => `You’re following their turn. ${t ? 'Tap' : 'Click'} the eye to stay at your own seat instead.`, view: () => 'Tap here to sit lower, or to look over the whole table.' };
 export class Tips {
   constructor(touch) { this.touch = touch; this.el = h('div.tip', { role: 'status', hidden: true }); this.at = performance.now(); }
-  seen(k) { return prefs.tips === 'off' || (prefs.tips || []).includes(k); }
+  seen(k) { return hides('tips') || prefs.tips === 'off' || (prefs.tips || []).includes(k); }
   did(k) { if (!this.seen(k)) savePrefs({ tips: [...(prefs.tips || []), k] }); if (this.now === k) this.shut(); }
   shut() { this.now = null; this.el.hidden = true; this.at = performance.now(); }
   // `wish` lists what would be useful just now, best first.

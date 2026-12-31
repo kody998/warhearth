@@ -47,7 +47,8 @@ export function log(s, text, pid = null, kind = 'sys') {
   if (s.log.length > 250) s.log.splice(0, s.log.length - 250);
 }
 
-export function addPlayer(s, id, { name, bot = false } = {}) {
+// A dummy is somebody to aim at when you try a deck by yourself: it has a life total and no deck, and never gets a turn.
+export function addPlayer(s, id, { name, bot = false, dummy = false } = {}) {
   if (s.players[id]) { s.players[id].connected = true; return { ok: true }; }
   if (s.order.length >= MAX_PLAYERS) return { error: 'This table already has six players.' };
   if (s.status !== 'lobby') return { error: 'This game has already started.' };
@@ -56,7 +57,7 @@ export function addPlayer(s, id, { name, bot = false } = {}) {
     id, name: str(name, 24) || 'Player', bot, connected: true, color: COLORS.find(c => !used.has(c)) || COLORS[0],
     mat: { id: 'gang' }, sleeve: 'classic', face: '', die: 'shadow', deck: null, ready: bot, keep: false, mulls: 0,
     life: s.settings.life, poison: 0, energy: 0, experience: 0, rad: 0, cmdDmg: {}, tax: {}, out: false, peek: null, lands: 0, casts: 0, drew: 0, pool: [], todo: [],
-    zones: Object.fromEntries(LISTS.map(z => [z, []])),
+    zones: Object.fromEntries(LISTS.map(z => [z, []])), ...(dummy && { dummy, face: 'wiz:dummy' }),
   };
   s.order.push(id);
   if (!s.host || s.players[s.host]?.bot) s.host = id;
@@ -209,7 +210,7 @@ function flow(s, ev) {
   for (let g = 0; g < 8 && s.status === 'playing' && s.turn.n; g++) {
     settle(s, ev); const t = s.turn, p = s.players[t.active]; if (s.stack.length || !t.go && !t.ending || p.peek || p.todo?.length) return;
     if (t.ending) { nextTurn(s, ev); continue; }
-    if (t.phase === 0) enter(s, 1, ev); else if (t.phase === 1) { enter(s, 2, ev); if (t.n > 1 || s.order.length > 2) drawN(s, p, 1, ev, true); } else { t.go = false; if (t.phase === 2) enter(s, 3, ev); }
+    if (t.phase === 0) enter(s, 1, ev); else if (t.phase === 1) { enter(s, 2, ev); if (t.n > 1 || s.order.filter(i => !s.players[i].dummy).length !== 2) drawN(s, p, 1, ev, true); } else { t.go = false; if (t.phase === 2) enter(s, 3, ev); }
   }
 }
 // Puts triggered abilities on the stack and clears away what can't stay in play, until nothing new happens.
@@ -250,7 +251,7 @@ function nextTurn(s, ev) {
   const i = s.order.indexOf(s.turn.active);
   for (let k = 1; k <= s.order.length; k++) {
     const id = s.order[(i + k) % s.order.length];
-    if (!s.players[id].out) return beginTurn(s, id, ev);
+    if (!s.players[id].out && !s.players[id].dummy) return beginTurn(s, id, ev);
   }
 }
 // A card covers about .165 of a mat's width and .32 of its depth.
@@ -326,11 +327,11 @@ const A = {
   },
   start(s, p, a, ev) {
     if (s.host !== p.id) return 'Only the host can start the game.';
-    if (s.order.some(i => !s.players[i].deck)) return 'Everyone needs a deck first.';
-    setupDecks(s); s.status = 'playing'; s.startedAt = Date.now(); shuffleArr(s.order);
+    if (s.order.some(i => !s.players[i].deck && !s.players[i].dummy)) return 'Everyone needs a deck first.';
+    setupDecks(s); s.status = 'playing'; s.startedAt = Date.now(); shuffleArr(s.order).sort((a, b) => !!s.players[a].dummy - !!s.players[b].dummy);
     s.turn = { n: 0, active: s.order[0], phase: 0 };
     ev.push({ e: 'start', order: [...s.order] });
-    if (a.roll && s.order.length > 1) openRolls(s, null, Date.now(), rnd); else deal(s, ev);
+    if (a.roll && s.order.filter(i => !s.players[i].dummy).length > 1) openRolls(s, null, Date.now(), rnd); else deal(s, ev);
   },
   // The roll for the first turn: your screen shows the tray, and you throw.
   tray(s, p) { atTray(s, p.id); },

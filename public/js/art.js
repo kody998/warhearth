@@ -12,7 +12,7 @@ const WIZ = { '#8f63cf': 'purple', '#2f9c88': 'teal', '#d3a03f': 'gold', '#c5434
 export const wizUrl = color => `assets/gang/${WIZ[color] || 'blue'}.webp`;
 export const GANG = { purple: 'Violet', teal: 'Teal', gold: 'Gold', crimson: 'Crimson', orange: 'Ember', lime: 'Moss', blue: 'Azure', orb: 'The skull' };
 // A player's chosen portrait: their photo, a card's art or a wizard. Without one, the wizard of their color.
-export const faceSrc = f => (!f ? '' : f.startsWith('wiz:') ? (GANG[f.slice(4)] ? `assets/gang/${f.slice(4)}.webp` : '') : isMine(f) ? picture(f) || '' : f);
+export const faceSrc = f => (!f ? '' : f === 'wiz:dummy' ? 'assets/gang/dummy.webp' : f.startsWith('wiz:') ? (GANG[f.slice(4)] ? `assets/gang/${f.slice(4)}.webp` : '') : isMine(f) ? picture(f) || '' : f);
 export function portrait(p, broke) { const u = faceSrc(p.face), wiz = !u || p.face.startsWith('wiz:'), i = document.createElement('img'); i.className = wiz ? 'wz' : 'photo'; i.alt = ''; i.draggable = false; i.src = u || wizUrl(p.color); if (!wiz) i.onerror = () => { i.onerror = null; i.className = 'wz'; i.src = wizUrl(p.color); broke?.(i); }; return i; }
 export const freshMat = used => (MATS.find(m => !used.includes(m.id) && !['wildhunt', 'hell', 'temptation'].includes(m.id)) || MATS[4]).id;
 // A sleeve is 'classic' (no sleeve: the original Magic card back), a color, 'mat:' and a painting, or 'art:' and a card's art.

@@ -6,7 +6,7 @@ export class Reader {
   constructor({ calm, onread } = {}) {
     this.calm = calm; this.onread = onread; this.el = document.createElement('div'); this.el.className = 'reader'; this.el.hidden = true; document.body.append(this.el);
     // Cards shown in lists, question bars, the stack and the opening hand all answer to the same gesture.
-    let s = null; const pic = t => { const i = t?.closest?.('.cth,.si,.gc,.qpic,.pic')?.querySelector('img'); return i?.card ? i : null; }, stop = () => { clearTimeout(s?.t); s = null; };
+    let s = null; const pic = t => { const i = t?.closest?.('.cth,.si,.gc,.qpic,.pic,.spc')?.querySelector('img'); return i?.card ? i : null; }, stop = () => { clearTimeout(s?.t); s = null; };
     const on = this.on = [['pointerdown', e => { if (s?.up) this.hide(); stop(); if (e.pointerType === 'mouse' || e.isPrimary === false) return; const i = pic(e.target); if (!i) return; const x = e.clientX, y = e.clientY; s = { id: e.pointerId, x, y, i, t: setTimeout(() => { if (!s || !i.isConnected) return; s.up = true; this.show(...i.card, x, y); }, 260) }; }],
       ['pointermove', e => { if (!s || e.pointerId !== s.id) return; if (!s.up) { if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 10) stop(); return; } const i = pic(document.elementFromPoint(e.clientX, e.clientY)); if (i) this.show(...i.card, e.clientX, e.clientY); }],
       ['pointerup', e => { if (!s || e.pointerId !== s.id) return; const up = s.up; stop(); if (up) { this.hide(); this.quiet = performance.now() + 350; } }], ['pointercancel', () => { if (s?.up) this.hide(); stop(); }],

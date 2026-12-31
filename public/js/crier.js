@@ -5,9 +5,10 @@ import { prefs, savePrefs } from './store.js';
 import { means, word, wordsIn, WORDS, GROUPS } from '../shared/words.js';
 import { PACES, paceOf } from '../shared/pace.js';
 import * as audio from './audio.js';
+import { hides, show } from './tidy.js';
 export const ICONS = { proliferate: 'up', counter: 'plus', pcounter: 'skull', token: 'portal', cast: 'bolt', trigger: 'star', land: 'mountain', attack: 'sword', hit: 'sword', block: 'shield', damage: 'bolt', life: 'heart', draw: 'cards', mill: 'trash', scry: 'eye', surveil: 'eye', wipe: 'wave', destroy: 'shatter', sacrifice: 'skull', exile: 'mote', bounce: 'hand', monarch: 'crown', initiative: 'flag', steal: 'user', out: 'skull', roll: 'die', countered: 'close', daynight: 'moon', extraturn: 'redo', ramp: 'mountain', transform: 'shuffle', attach: 'shield', goad: 'sword', fight: 'sword', tutor: 'search', shuffle: 'shuffle', discard: 'trash', home: 'crown', reanimate: 'undo', recover: 'hand' };
 const small = () => innerWidth <= 600 || innerHeight <= 480, KEEP = 160;
-export const loud = () => prefs.calls !== false, spoken = () => prefs.voice !== false;
+export const loud = () => !hides('calls'), spoken = () => prefs.voice !== false;
 export class Crier {
   constructor(game) { this.g = game; this.story = []; this.rows = []; this.el = h('div.crier', { role: 'log', 'aria-live': 'polite', 'aria-label': 'What’s happening' }); }
   hear(lines, events) {
@@ -38,7 +39,7 @@ export function paceSet(g) {
   const seg = h('div.seg.pace', { role: 'group', 'aria-label': 'Speed of the computer players' }, PACES.map(([k, l]) => h('button', { type: 'button', disabled: bound, onclick: () => { const was = prefs.pace; savePrefs({ pace: k }); if (net?.online && v?.host === v?.me) net.act({ a: 'settings', pace: k }); if (was === 'step' && k !== 'step') net?.next?.(); draw(); } }, l))); draw();
   return h('div.paceset', h('h3', 'Speed of the computer players'), seg, note);
 }
-export const callSet = () => h('div.callset', h('h3', 'Announcements'), h('label.tog', h('span', 'Show what happens on the table'), h('input', { type: 'checkbox', id: 'set-calls', checked: loud(), onchange: e => savePrefs({ calls: e.target.checked }) })), h('label.tog', h('span', 'Say it out loud'), h('input', { type: 'checkbox', id: 'set-voice', checked: spoken(), onchange: e => { savePrefs({ voice: e.target.checked }); if (e.target.checked) audio.voice('proliferate', true); } })));
+export const callSet = () => h('div.callset', h('h3', 'Announcements'), h('label.tog', h('span', 'Show what happens on the table'), h('input', { type: 'checkbox', id: 'set-calls', checked: loud(), onchange: e => show('calls', e.target.checked) })), h('label.tog', h('span', 'Say it out loud'), h('input', { type: 'checkbox', id: 'set-voice', checked: spoken(), onchange: e => { savePrefs({ voice: e.target.checked }); if (e.target.checked) audio.voice('proliferate', true); } })));
 // The words on one card that a newcomer might not know. Tap one and it's explained.
 export function wordList(text) { const l = wordsIn(text).slice(0, 6); return l.length ? h('div.words', l.map(k => h('details', h('summary', word(k)[1]), h('p', means(k))))) : null; }
 // Every word, with a search box.

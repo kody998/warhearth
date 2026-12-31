@@ -25,13 +25,13 @@ export const bossName = (g, id) => { const c = Object.values(g.view.cards).find(
 
 // ---- before the first hand: everybody at the table, face to face
 export async function versus(g) {
-  const v = g.view, i0 = v.order.indexOf(v.me), ids = [...v.order.slice(i0), ...v.order.slice(0, i0)]; if (ids.length < 2 || still()) return; let done; const over = new Promise(r => { done = r; }), two = ids.length === 2;
+  const v = g.view, i0 = v.order.indexOf(v.me), ids = [...v.order.slice(i0), ...v.order.slice(0, i0)]; if (ids.length < 2 || v.solo || still()) return; let done; const over = new Promise(r => { done = r; }), two = ids.length === 2;
   const el = h('div.versus', { class: `n${ids.length}`, onclick: () => done() }, h('div.vsglow'), h('div.vsrow', ids.flatMap((id, k) => [two && k ? h('b.vsx', 'VS') : null, h('div.vsp', { style: { '--pc': v.players[id].color, '--k': k, '--from': two ? (k ? '60vw' : '-60vw') : k % 2 ? '40vh' : '-40vh' } }, medal(g, id, 'vs'), h('div.vsn', h('b', id === v.me ? 'You' : v.players[id].name), h('span', bossName(g, id)), shown(v.players[id].rank) == null ? '' : h('small.vsrk', pip(v.players[id].rank), rankOf(shown(v.players[id].rank)).title)))])), two ? '' : h('p.vst', `${['', '', '', 'Three', 'Four', 'Five', 'Six'][ids.length]} planeswalkers. One table.`));
   g.root.append(el); audio.sfx('versus'); speak('begin', .95); setTimeout(() => { el.classList.add('hit'); g.stage?.slam?.(.8); }, 820); setTimeout(done, 3600); await over; el.classList.add('off'); audio.sfx('sweep'); setTimeout(() => el.remove(), 520);
 }
 // ---- a new turn
 export function turn(g, e) {
-  const p = g.view.players[e.pid], me = e.pid === g.view.me, b = g.banner; b.replaceChildren(me ? h('div.bn', h('i.bimg'), h('div.bt', h('b', 'Your turn'), h('span', `Turn ${e.n}`)), h('i.bshine')) : h('div.bs', { style: { '--pc': p.color } }, medal(g, e.pid, 'turn'), h('div', h('b', `${p.name}’s turn`), h('span', `Turn ${e.n}`)))); b.style.setProperty('--pc', p.color); b.className = 'banner'; b.offsetWidth; b.className = `banner on ${me ? 'mine' : 'theirs'}`; if (me) { audio.sfx('banner'); speak('yourturn', .5); }
+  const p = g.view.players[e.pid], me = e.pid === g.view.me, b = g.banner; b.replaceChildren(me ? h('div.bn', h('i.bimg'), h('div.bt', h('b', 'Your turn'), h('span', `Turn ${e.n}`)), h('i.bshine')) : h('div.bs', { style: { '--pc': p.color } }, medal(g, e.pid, 'turn'), h('div', h('b', `${p.name}’s turn`), h('span', `Turn ${e.n}`)))); b.style.setProperty('--pc', p.color); b.className = 'banner'; b.offsetWidth; b.className = `banner on ${me ? 'mine' : 'theirs'}`; if (me) { audio.sfx('banner'); if (!g.view.solo) speak('yourturn', .5); }
 }
 // ---- somebody is out
 export function fallen(g, e, { mine, left, last }) {

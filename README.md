@@ -46,7 +46,11 @@ Real cards load from the internet as you play, with their full official artwork 
 - **Scan cards** reads the card's name with your camera and asks before adding it.
 - **Make a custom card** lets you design your own, with your own picture.
 
-Decks live on each device. Use **Send to another device** on the Decks page to copy them across.
+**See the whole deck as cards.** A deck opens laid out in overlapping piles, sorted by type, cost, color or what each card does. Point at a card and it grows; on a phone, tap one and it slides out with buttons to read or swap it. **List** shows the same deck as plain rows. The buttons beside them make the cards bigger or smaller.
+
+**Test it alone** opens a deck on the real table with only a practice dummy across from you. Draw a hand, mulligan, play your turns, attack the dummy, and press **Start over** for a new shuffle and hand as often as you like. A panel shows the chance that your next card is a land, a creature and so on. Beating the dummy tells you which turn you would have won. Nothing you do there counts toward rankings.
+
+With an account your decks follow you to every device. Without one they live on the device you made them on, and **Send to another device** on the Decks page copies them across.
 
 ### What a deck costs
 
@@ -92,6 +96,7 @@ Mana Mob plays by the full Commander rules. The Forge rules engine runs every ga
 - The strip along the top shows the step you are in: untap, upkeep, draw, main, combat, second main and end.
 - Every spell, ability and trigger waits on **the stack**, listed with its text, and the top one resolves first.
 - If a play isn't allowed, the game says why.
+- **Tidy your screen**, in the menu, puts a frame around every part of the screen. Tap one to hide it or bring it back, pick one of three ready-made layouts, and choose how big the cards in your hand are. Phones start on the clean layout. Buttons you hide move into the menu.
 - Before the first turn every deck is split, riffled, bridged and cut in front of its player. Tap to hurry it along. Whenever a card makes someone shuffle, the same thing happens over their mat, and the table waits for it.
 - Everyone throws a twenty-sided die for the first turn, and the highest starts. Drag yours to shake it, flick to throw, or press **Roll it for me**. Cards that roll a d20 bring the tray back, and **Throw your d20** in the menu rolls one any time.
 - Change any deck, official ones too: add a card and the game shows which card to take out, or tap the arrows on a card and it shows what to put in. The best pick is already chosen, with the reasons, and one button swaps them. An official deck stays as it is; the change is saved as your own copy. Undo, “what you’ve changed”, and basic lands to fill up are built in.
