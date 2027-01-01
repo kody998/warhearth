@@ -21,7 +21,7 @@ export const WORDS = [
   ['target', 'Target', B, /\btarget\b/i, 'The thing a spell or ability is aimed at. If the target is gone by the time it happens, it does nothing.'],
   ['library', 'Library', B, null, 'Your deck during the game. If you must draw and it’s empty, you lose.'],
   ['graveyard', 'Graveyard', B, null, 'Your discard pile. Used spells and dead creatures go there, face up.'],
-  ['mulligan', 'Mulligan', B, null, 'If your opening hand is bad, shuffle it back and draw seven new cards. The first one is free. After that you put one card on the bottom for each extra try.'],
+  ['mulligan', 'Mulligan', B, null, 'If your opening hand is bad, shuffle it back and draw seven new cards. With three or more players, the first one is free. After that you put one card on the bottom for each extra try.'],
   ['ramp', 'Ramp', B, null, 'Table talk for getting ahead on mana, with extra lands or cards that make mana.'],
   ['wipe', 'Board wipe', B, null, 'Table talk for a spell that removes everyone’s creatures, or more, at once.'],
   ['commander', 'Commander', K, null, 'The legendary creature that leads your deck. It starts in the command zone and you can cast it from there whenever you can pay for it.'],

@@ -79,7 +79,7 @@ const api = {
   'GET /api/health': async () => ({ ok: true, build: BUILD, rules, machine: machine(), league: league.keeps(), lastStart }),
   'GET /api/info': async () => ({ lan: lanUrl(), url: publicUrl, rules }),
   'GET /api/names': async () => ({ names: await allNames() }),
-  'GET /api/search': async q => search(String(q.get('q') || '').slice(0, 300), Math.max(1, +q.get('page') || 1), ['edhrec', 'name', 'cmc', 'usd', 'released'].includes(q.get('order')) ? q.get('order') : 'edhrec'),
+  'GET /api/search': async q => search(String(q.get('q') || '').slice(0, 300), Math.max(1, +q.get('page') || 1), ['edhrec', 'name', 'cmc', 'usd', 'released'].includes(q.get('order')) ? q.get('order') : 'edhrec', String(q.get('name') || '').slice(0, 160)),
   'GET /api/art': async q => ({ art: await art(String(q.get('q') || 'is:commander').slice(0, 200)) }),
   'GET /api/prints': async q => { const o = q.get('oid') || ''; if (!/^[0-9a-f-]{36}$/.test(o)) throw bad('Unknown card.'); return { prints: await prints(o) }; },
   'POST /api/resolve': async (q, req) => { const j = await readJson(req); const lines = (Array.isArray(j.lines) ? j.lines : []).slice(0, 2000).map(l => ({ q: Math.min(99, Math.max(1, l.q | 0 || 1)), name: String(l.name || '').slice(0, 200), id: /^[0-9a-f-]{36}$/.test(l.id) ? l.id : undefined, set: /^[a-z0-9]{2,6}$/i.test(l.set) ? l.set : undefined, cn: l.cn && String(l.cn).slice(0, 10), commander: !!l.commander || undefined })); if (j.tokens === false) return { defs: await resolveCards(lines) }; return buildDeck(lines, { name: String(j.name || '').slice(0, 80) }); },

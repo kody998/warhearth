@@ -1,7 +1,7 @@
 // Works out a fight before it happens: who dies, what gets through, and what life is left. The table uses it to show what a block
 // would do, and tables without the rules engine use it to deal the damage, so what you're shown is what you get.
 // It knows the rules that decide most fights. Tricks, shields and "whenever" effects can still change things, so it's a forecast.
-import { has, shielded } from './rules.js';
+import { has, shielded, read } from './rules.js';
 
 const words = c => (c.kw || []).map(x => String(x).toLowerCase());
 const fighter = (s, c, size) => { const q = size(s, c) || { p: 0, t: 0 }, k = w => has(s, c, w), tox = words(c).map(x => /^toxic (\d+)/.exec(x)).find(Boolean); return { iid: c.iid, c, p: Math.max(0, q.p), t: q.t - (c.dmg || 0), took: 0, minus: 0, hurt: false, fs: k('first strike'), ds: k('double strike'), dt: k('deathtouch'), tr: k('trample'), ind: k('indestructible'), ll: k('lifelink'), inf: k('infect'), wit: k('wither') || k('infect'), tox: tox ? +tox[1] : 0 }; };
@@ -38,6 +38,18 @@ export function forecast(s, size, { combat = s.combat, best = true } = {}) {
   const players = {}; for (const [id, h] of Object.entries(hit)) { const p = s.players[id], left = p.life - h.dmg + (gain[id] || 0), venom = (p.poison || 0) + h.poison, chief = Object.entries(h.from).find(([i, n]) => (p.cmdDmg?.[i] || 0) + n >= (s.settings?.cmdLethal || 21)); players[id] = { ...h, gain: gain[id] || 0, life: p.life, left, venom, out: left <= 0 ? 'life' : venom >= 10 ? 'poison' : chief ? 'commander' : null, chief: chief?.[0] }; }
   const cards = {}; for (const [id, h] of Object.entries(on)) { const k = s.cards[id].counters || {}, have = s.cards[id].loy ?? k.loyalty ?? k.defense ?? 0; cards[id] = { ...h, have, left: Math.max(0, have - h.dmg) }; }
   return { lanes, players, cards, gain };
+}
+// Cards of the attacker that do something the moment creatures attack: their own "whenever it attacks", keywords such as exalted or battle cry, and boosts for
+// attacking creatures. None of that has happened while the attack is still being drawn up, so the forecast says whose it leaves out. Only what can change a fight or a life total counts.
+const MOVES = /[+−-]\d|[+−-]X|\bcounters?\b|\bgets?\b|\bgains?\b|\bdouble|\bdamage\b|\blife\b|\bpower\b|attacking|\bdestroy|\bexile\b|\bsacrifice|\buntap|can’t block|can't block|additional combat/i, ALONE = ['exalted'], SELF = ['melee', 'myriad', 'dethrone'], PACK = ['battle cry', 'mentor', 'training'];
+export function stirs(s, pid, combat = s.combat) {
+  const on = new Set(combat.map(x => x.iid).filter(i => s.cards[i]?.ctrl === pid)), n = combat.reduce((k, x) => k + (on.has(x.iid) ? Math.max(1, x.n || 1) : 0), 0), out = []; if (!n) return out;
+  for (const i of s.players[pid]?.zones.battlefield || []) {
+    const c = s.cards[i]; if (!c || c.down || c.hidden || c.phased) continue; const d = s.defs[c.def], f = d?.faces[c.face || 0] || d?.faces[0], here = on.has(i), worn = on.has(c.att);
+    const says = l => { if (/^(?:Other )?attacking creatures\b.*\b(?:get|have)\b/i.test(l) || here && /\b(?:as long as|while) (?:~|it) is attacking|as long as it’s attacking/i.test(l)) return true; const m = /(?:^|— ?)When(?:ever)? ([^,]*?\battacks?\b[^,]*), (.+)$/i.exec(l); if (!m || !MOVES.test(m[2])) return false; const who = m[1]; if (/opponent (?:controls )?attacks?\b|attacks? you\b/i.test(who)) return false; const more = /^~ and at least (\w+) other/i.exec(who); if (more) return here && n > ({ one: 1, two: 2, three: 3 }[more[1].toLowerCase()] || 1); if (/^(?:equipped|enchanted) creature/i.test(who)) return worn; return /^~/.test(who) && !/^~ or another/i.test(who) ? here : true; };
+    if (read(c.text && f && c.text !== f.text ? { ...f, text: c.text } : f).lines.some(says) || n === 1 && ALONE.some(k => has(s, c, k)) || here && SELF.some(k => has(s, c, k)) || here && n > 1 && PACK.some(k => has(s, c, k))) out.push(i);
+  }
+  return out;
 }
 export const doomed = f => { const l = new Set(); for (const x of f.lanes) { if (x.dies) l.add(x.iid); x.kills.forEach(i => l.add(i)); } return l; };
 

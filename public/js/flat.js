@@ -29,6 +29,7 @@ export class Flat {
     if (low) { const t = r(g.chips.parentNode.querySelector('.tools')); if (t) right = Math.min(right, t.left > W * .7 ? W - 6 : right); top = Math.max(t?.bottom || 0, r(g.phases)?.bottom || 0) + 5; } else for (const e of [g.root.querySelector('.tools'), g.phases, g.phases.querySelector('.sub'), slim ? g.prac?.el : null]) { const q = r(e); if (q && q.top < H * .3) top = Math.max(top, q.bottom + 6); }
     const hand = [...g.handEls.values()].reduce((n, e) => Math.min(n, r(e)?.top ?? n), H), me = r(g.me)?.top ?? H, turn = r(g.turn)?.top ?? H, tucked = g.root.classList.contains('tucked'); end = Math.min(end, (tucked ? Math.min(me, turn) : Math.min(hand, low ? H : me, slim ? turn : H)) - 8);
     if (W > 900) { const q = r(g.stackBox); if (q && q.left < 60) left = q.right + 8; } // on a wide screen the stack gets a column of its own
+    if (W > 900 && g.prac?.open) { const q = r(g.prac.el); if (q && q.left > W * .6) right = q.left - 8; } // and so do the odds, so they never lie over somebody's totals
     const ask = [...g.mid.children].reduce((n, e) => { const q = r(e); return q && q.width > W * (slim ? .5 : .3) ? Math.min(n, q.top) : n; }, H); end = Math.max(top + (H - top) * (low ? .42 : slim ? .3 : .38), Math.min(end, ask - 8)); return { x: left, y: top, w: right - left, h: end - top };
   }
   draw() {

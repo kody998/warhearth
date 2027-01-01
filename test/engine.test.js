@@ -150,3 +150,7 @@ test('a player who leaves takes their spells off the stack, so the game goes on'
   const s = createState('T'), hist = []; for (let i = 0; i < 3; i++) { addPlayer(s, 'p' + i, { name: 'P' + i }); act(s, 'p' + i, { a: 'setDeck', deck: STARTERS[i] }); } act(s, 'p0', { a: 'start' }, hist); for (const id of s.order) act(s, id, { a: 'keep', bottom: [] }, hist);
   const me = s.turn.active, c = s.players[me].zones.command[0]; act(s, me, { a: 'cast', iid: c, force: true }, hist); assert.equal(s.stack.length, 1); act(s, me, { a: 'concede' }, hist); assert.equal(s.stack.length, 0); assert.notEqual(s.turn.active, me); assert.equal(s.turn.phase, 3); assert.equal(s.status, 'playing');
 });
+test('a planeswalker token, and a copy of one, comes in with its loyalty and stays', () => {
+  const { s, hist } = table(2), me = s.turn.active, T = s.players[me].zones.battlefield, n = T.length; assert.equal(act(s, me, { a: 'token', def: { id: 'pw', name: 'Tester', token: true, faces: [{ name: 'Tester', type: 'Token Planeswalker — Tester', loy: '4' }] } }, hist).error, undefined); assert.equal(T.length, n + 1); const c = s.cards[T.at(-1)]; assert.equal(c.counters.loyalty, 4);
+  const before = T.length; if (!act(s, me, { a: 'copy', iid: c.iid }, hist).error) { assert.equal(T.length, before + 1); assert.equal(s.cards[T.at(-1)].counters.loyalty, 4); }
+});

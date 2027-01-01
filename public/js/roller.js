@@ -110,12 +110,12 @@ export class Roller {
     for (const [d, e] of this.labs) { const p = s.screen(d.pos.clone().add(T.g.position).add(V(0, d.state === 'wait' ? -.9 : 0, d.state === 'wait' ? .4 : SIZE * d.size * 1.12))), hide = d.state === 'hand' || d.state === 'fly' || !p.ok || this.pop?.some(x => x.d === d); e.classList.toggle('off', hide); const w = Math.min(s.w - 52, Math.max(52, p.x)); e.style.transform = `translate(${w.toFixed(1)}px,${p.y.toFixed(1)}px) translateX(-50%)`; }
     if (this.pop) for (const x of this.pop) { const p = s.screen(x.d.pos.clone().add(T.g.position)); x.el.style.left = p.x + 'px'; x.el.style.top = p.y + 'px'; }
   }
-  resting() { const { w, h } = this.s, low = h < 480; return this.tray.under(w / 2, low ? h * .87 : h - this.pads()[1] * (w / h < .8 ? 1.06 : 1.14)); }
+  resting(T) { const { w, h } = this.s, low = h < 480; return T.under(w / 2, low ? h * .87 : h - this.pads()[1] * (w / h < .8 ? 1.06 : 1.14)); }
   title(a, b) { this.head.replaceChildren(h('h2', a), b ? h('p', b) : ''); this.head.classList.remove('in'); this.head.offsetWidth; this.head.classList.add('in'); }
   tag(d, name, color) { const e = h('div.rtag', { style: { '--pc': color } }, h('span', name)); this.labs.set(d, e); this.tags.append(e); return e; }
   seatAngle(pid) { return this.g.board.seats.get(pid)?.a || 0; }
   // Your die is in your hand.
-  ready(d, more) { this.tray.hand(d, () => this.resting()); this.foot.replaceChildren(this.hint = h('p.rhint', h('b', 'Throw your die'), h('span', matchMedia('(pointer:coarse)').matches ? 'Drag it, then flick it into the tray' : 'Drag it, then let go as you swing')), h('div.row.mid', btn('Roll it for me', 'swirl', () => this.auto(), 'sm quiet'), more)); this.foot.classList.add('on'); }
+  ready(d, more) { const T = this.tray; /* the tray it lies over, which may be on its way out already */ T.hand(d, () => this.resting(T)); this.foot.replaceChildren(this.hint = h('p.rhint', h('b', 'Throw your die'), h('span', matchMedia('(pointer:coarse)').matches ? 'Drag it, then flick it into the tray' : 'Drag it, then let go as you swing')), h('div.row.mid', btn('Roll it for me', 'swirl', () => this.auto(), 'sm quiet'), more)); this.foot.classList.add('on'); }
   auto() { const T = this.tray, d = T?.mine; if (d?.state === 'hand' && this.up) { T.held = null; this.thrown(d, toss()); } }
   thrown(d, v) { if (!d || d.state !== 'hand') return; this.foot.classList.remove('on'); this.tray.mine = null; audio.sfx('whoosh', { v: .5, rate: 1.15 }); this.release?.(d, v); }
   // Dice with somebody in them leave something behind wherever they hit, and land in their own way.

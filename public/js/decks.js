@@ -22,7 +22,8 @@ export { size, identity, problems } from '../shared/legal.js';
 // What a deck looked like when it came in, to show what you've changed since.
 export const baseOf = cards => cards.map(c => ({ id: c.def.id, name: c.def.name, q: c.q, ...(c.commander ? { commander: true } : {}) }));
 export const busy = (el, t) => el.replaceChildren(h('div.busy', h('div.ember'), h('p', t)));
-export const fail = (el, e) => el.replaceChildren(h('p.empty', e.message));
+// Something didn't work. With `again` there's a button to try once more, and nothing that was typed or chosen is lost.
+export const fail = (el, e, again) => el.replaceChildren(h('p.empty', { role: 'alert' }, e.message), ...(again ? [h('div.row.mid', btn('Try again', 'redo', again, 'go'))] : []));
 // Four ways to get a deck, on one small panel.
 export function addDeck(app, own) {
   const way = (ic, t, x, f) => h('button.way', { type: 'button', onclick: () => { s.close(); f(); } }, h('i', icon(ic)), h('span', h('b', t), h('small', x))), s = sheet('Add a deck', h('div.ways', !OFFLINE && way('cards', 'Official Commander decks', 'Every one Wizards has sold, card for card', () => finder(app, '', 'official')), !OFFLINE && way('search', 'Search decks online', 'Thousands of popular builds, by commander', () => finder(app)), way('copy', 'Paste a list or a link', 'From Moxfield, Archidekt or a text file', () => importer(app)), own && way('plus', 'Build it yourself', 'Start empty and pick from every Magic card', () => fresh(app)))); return s;

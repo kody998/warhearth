@@ -118,7 +118,7 @@ export class Lesson extends Emitter {
     await t.press('Time to attack. Press Go to combat.', {}, 'turn', ['ok']); t.step('COMBAT_BEGIN'); await t.beat(500);
     await t.attack('Choose Marwyn, then press Attack. The Sage arrived this turn and your Elves are tapped, so those two sit this one out.', [m]); await t.beat(1500);
     t.hit([{ iid: m, blocks: [], target: YOU, d: 3 }]); await t.beat(3000); t.s.combat = [];
-    await t.tell('Rook didn’t block, so 3 damage gets through. Damage from a commander is also counted on its own: 21 from the same commander knocks a player out, whatever their life.', 'chip:' + YOU);
+    await t.tell('Rook didn’t block, so 3 damage gets through. Combat damage from a commander is also counted on its own: 21 from the same commander, over the whole game, knocks a player out whatever their life.', 'chip:' + YOU);
     t.step('MAIN2'); await t.end('Attacking tapped Marwyn, so she can’t block until she untaps on your next turn. That’s the risk in every attack. End your turn.');
   }
   async attack(text, list) {
@@ -136,7 +136,7 @@ export class Lesson extends Emitter {
     await t.press('The last spell in is the first to happen. Giant Growth is on top, so the Sage grows before Shock arrives. Press Let it resolve.', {}); t.C(s).boost = 3; t.resolve(g); await t.beat(1700);
     await t.press('The Sage is 6/5 now, so 2 damage won’t be enough. Let Shock resolve.', {}); t.C(s).dmg = 2; t.resolve(k, [{ e: 'fx', kind: 'damage', src: k, targets: [s], pid: YOU, n: 2 }]); await t.beat(1900);
     t.C(s).dmg = 4; t.hit([{ iid: p, blocks: [s], target: ME, d: 0 }], [p]); await t.beat(2600); t.s.combat = [];
-    await t.tell('The Sage survives, and Goblin Piker goes to Rook’s graveyard. When the turn ends, damage heals and Giant Growth wears off.', 'card:' + s); t.step('END_OF_TURN'); await t.beat(500);
+    await t.tell('The Sage survives, and Goblin Piker goes to Rook’s graveyard. The Sage still has 5 toughness. The small number beside it is the 4 damage it took this turn. When the turn ends, damage heals and Giant Growth wears off.', 'card:' + s); t.step('END_OF_TURN'); await t.beat(500);
   }
   async c6() {
     const t = this, s = t.sage, m = t.boss, e = t.find('Llanowar Elves', 'battlefield'); await t.turn(ME, 'Overrun');

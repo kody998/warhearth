@@ -23,12 +23,12 @@ export const DEEP = [
 ];
 export const KINDS = { mat: ['Playmat', 'playmats'], sleeve: ['Card back', 'card backs'], die: ['Die', 'dice'] };
 // A win against computer players is one point, a win against people is three.
-export const REAL = 3, pointsOf = r => (r?.npc?.w || 0) + REAL * (r?.real?.w || 0);
+export const REAL = 3, pointsOf = r => (r?.npc?.w || 0) + REAL * ((r?.real?.w || 0) + (r?.fun?.w || 0));
 // The other ways to win something: [what the record says, what it takes, in words].
 const FEATS = {
-  run: [r => Math.max(r?.real?.best || 0, r?.npc?.best || 0), n => `Win ${n} games in a row`], people: [r => r?.real?.w || 0, n => `Win ${n} games against people`],
+  run: [r => Math.max(r?.real?.best || 0, r?.npc?.best || 0, r?.fun?.best || 0), n => `Win ${n} games in a row`], people: [r => (r?.real?.w || 0) + (r?.fun?.w || 0), n => `Win ${n} games against people`],
   cmds: [r => r?.cw || 0, n => `Win with ${n} different commanders`], cup: [r => r?.cups?.length || 0, () => 'Finish a league month in the top three'],
-  games: [r => (r?.real?.n || 0) + (r?.npc?.n || 0), n => `Finish ${n} game${n === 1 ? '' : 's'}`], // won or lost, against anybody
+  games: [r => (r?.real?.n || 0) + (r?.npc?.n || 0) + (r?.fun?.n || 0), n => `Finish ${n} game${n === 1 ? '' : 's'}`], // won or lost, against anybody
   rank: [r => rankOf(r?.top?.real ?? r?.real?.top ?? 0).t, n => `Reach ${TIERS[n].name} against people`], // the best you've ever been: a prize is never taken back
 };
 const at = (set, kind, need) => ({ id: `${kind}:${set}`, kind, set, v: kind === 'die' ? 'live-' + set : 'live:' + set, need });

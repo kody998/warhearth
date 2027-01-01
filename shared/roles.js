@@ -31,11 +31,18 @@ export function tribe(cards) { const n = {}; for (const c of cards) { const t = 
 // What to look for: {role, type, sub, min, max, ci, text, usd, lead, raw (search words as they are), is (a test)}. The same wish as words for the online search, and as a test for cards already here.
 export function toQuery(o) {
   const p = [], t = (o.text || '').trim(); if (t) p.push(/[:<>=]/.test(t) ? `(${t})` : `(name:"${t.replace(/"/g, '')}" or oracle:"${t.replace(/"/g, '')}")`); if (o.raw) p.push(o.raw); if (o.lead) p.push('is:commander'); if (o.role && ROLES[o.role]) p.push(ROLES[o.role][1]); if (o.type) p.push('t:' + o.type.toLowerCase()); if (o.sub) p.push('t:' + o.sub.toLowerCase());
-  if (o.min != null) p.push('mv>=' + o.min); if (o.max != null) p.push('mv<=' + o.max); if (o.usd) p.push('usd<' + o.usd); if (o.ci) p.push('id<=' + (o.ci.join('') || 'c')); if (o.over) p.push('id>=' + (o.over.join('') || 'c')); p.push('legal:commander'); return p.join(' ');
+  if (Number.isFinite(o.min)) p.push('mv>=' + o.min); if (Number.isFinite(o.max)) p.push('mv<=' + o.max); if (o.usd) p.push('usd<' + o.usd); if (o.ci) p.push('id<=' + (o.ci.join('') || 'c')); if (o.over) p.push('id>=' + (o.over.join('') || 'c')); p.push('legal:commander'); return p.join(' ');
 }
 export function fits(d, o) {
   const t = (o.text || '').trim().toLowerCase(), T = typ(d); if (t && !(d.name + ' ' + txt(d) + ' ' + T).toLowerCase().includes(t)) return false; if (o.is && !o.is(d) || o.lead && !canLead(d)) return false; if (o.role && !rolesOf(d).includes(o.role)) return false; if (o.type && !T.includes(o.type)) return false; if (o.sub && !T.includes(o.sub)) return false;
   if (o.min != null && d.cmc < o.min || o.max != null && d.cmc > o.max || o.usd && !(d.usd < o.usd)) return false; if (o.ci && d.ci?.some(c => !o.ci.includes(c))) return false; if (o.over && o.over.some(c => !d.ci?.includes(c))) return false; return !d.legal || ['legal', 'restricted'].includes(d.legal);
+}
+// What the mana value filter says, as [least, most]. Anything that isn't a number means any.
+export const MANA = ['Any mana value', '0–1', '2', '3', '4', '5', '6+'];
+export function manaOf(l) { const m = /^(\d+)(?:–(\d+)|(\+))?$/.exec(l || ''); return m ? [+m[1], m[3] ? null : +(m[2] ?? m[1])] : [null, null]; }
+// Why a card that was asked for by name isn't among the others: [in short, in a sentence], or null.
+export function outside(d, o) {
+  if (d.legal && !['legal', 'restricted'].includes(d.legal)) return ['Not allowed', 'It isn’t allowed in Commander.']; if (o.ci && d.ci?.some(c => !o.ci.includes(c))) return ['Wrong colors', 'It’s outside your commander’s colors.']; return fits(d, { ...o, text: '' }) ? null : ['Filtered out', 'Your filters would hide it.'];
 }
 // The questions worth asking when this card leaves the deck, best first.
 export function ideas(c, d, ci) {

@@ -40,7 +40,7 @@ export function createState(code) {
   return {
     code, status: 'lobby', host: null, order: [], players: {}, cards: {}, defs: {}, stack: [],
     turn: { n: 0, active: null, phase: 0 }, combat: [], log: [], logN: 0, monarch: null, initiative: null, day: null,
-    settings: { life: 40, autoUntap: true, autoDraw: true, openTable: true, cmdLethal: 21, rules: true, guide: true, ranked: true }, z: 1, arrows: [],
+    settings: { life: 40, autoUntap: true, autoDraw: true, openTable: true, cmdLethal: 21, rules: true, guide: true, ranked: false, tally: true }, z: 1, arrows: [],
     winner: null, startedAt: 0,
   };
 }
@@ -234,6 +234,8 @@ function settle(s, ev) {
   if (s.settings.guide === false || s.status !== 'playing' || !s.turn.n) { news = []; return; }
   for (let g = 0; g < 6; g++) { tidyUp(s, ev); if (!news.length) return; const n = news; news = []; for (const t of triggers(s, n)) { const iid = toStack(s, t.by, { ...t, trigger: true }); ev.push({ e: 'trigger', iid, src: t.src, pid: t.by }); log(s, `${t.name} triggers: ${str(t.text, 260)}`, t.by, 'cast'); } }
 }
+// A planeswalker comes in with the loyalty it has printed, a token or a copy as well.
+function loyal(s, c) { const n = parseInt(faceOf(s, c)?.loy, 10); if (n) c.counters.loyalty = n; }
 function toStack(s, by, { src, def, face = 0, name, text, does, about, trigger, x }) { const c = { iid: uid(), def, owner: by, ctrl: by, zone: 'stack', token: true, ability: true, trigger: !!trigger, src, name, text: lines(text, 900), does: lines(does, 900), about, commander: false, x: 0, y: 0, z: 0 }; resetCard(c); c.face = face; c.cast = { by, holds: [], xv: x }; s.cards[c.iid] = c; s.stack.push(c.iid); return c.iid; }
 function bury(s, c, ev, why, how = 'destroy') { const from = { x: c.x, y: c.y, ctrl: c.ctrl, zone: c.zone, owner: c.owner }, type = typeOf(s, c), nm = nameOf(s, c), pid = c.ctrl, r = moveTo(s, c, 'graveyard'); ev.push({ e: 'move', iid: c.iid, how, from, to: 'graveyard', gone: r.gone, pid, type, late: true }); if (why) log(s, `${nm} ${why}`, pid, 'combat'); }
 function tidyUp(s, ev) {
@@ -339,7 +341,9 @@ const A = {
   settings(s, p, a) {
     if (s.host !== p.id) return 'Only the host can change table settings.';
     if (a.life != null) s.settings.life = int(a.life, 1, 999, 40);
-    for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide', 'ranked']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
+    // A game moves ranks only when somebody makes it a ranked one. Then everybody else says they're ready again, knowing that.
+    if (a.ranked === true && !s.settings.ranked && s.status === 'lobby') { for (const i of s.order) if (i !== p.id && !s.players[i].bot) s.players[i].ready = false; log(s, 'made this a ranked game', p.id); }
+    for (const k of ['autoUntap', 'autoDraw', 'openTable', 'rules', 'guide', 'ranked', 'tally']) if (a[k] != null) s.settings[k] = !!a[k]; if (a.pace != null) s.settings.pace = paceOf(a.pace);
     if (a.table != null) { s.settings.table = board(a.table); if (s.settings.table === 'own') delete s.settings.table; if (s.status !== 'lobby') retable(s.settings, rnd); }
     if (a.arena != null) { s.settings.arena = choice(a.arena); if (s.status !== 'lobby') { const top = s.settings.top; travel(s.settings, rnd); if (s.settings.table === 'any' && top) s.settings.top = top; } }
   },
@@ -439,7 +443,7 @@ const A = {
     if (perm) {
       const spot = c.cast.x != null ? c.cast : autoSpot(s, by, t, c.def), face = c.face, down = c.down;
       moveTo(s, c, 'battlefield', { ctrl: by, x: spot.x, y: spot.y }); c.face = face; c.down = down;
-      const loy = parseInt(faceOf(s, c)?.loy, 10); if (loy) c.counters.loyalty = loy;
+      loyal(s, c);
     } else { const face = c.face; if (c.token) delete s.cards[c.iid], s.stack.splice(s.stack.indexOf(c.iid), 1); else moveTo(s, c, 'graveyard'); c.face = c.token ? face : 0; }
     delete c.cast; ev.push({ e: 'resolve', iid: c.iid, def: c.def, face: c.face, pid: by, perm, type: t, commander: !!c.commander });
     if (s.settings.guide === false) return; const f0 = s.defs[c.def].faces[perm ? c.face : 0]; if (!perm) { const o = { def: c.def, face: 0, src: null, name: f0.name, xv }; if (!aim) return carryOut(s, s.players[by], { ...o, does: spellText(f0.text) }, ev); return stopSpell(s, c, by, aim, f0, o, ev); } else if (/Aura/.test(t) && !c.down) s.players[by].todo.push({ id: uid(6), src: c.iid, def: c.def, face: c.face, name: f0.name, attach: true, text: (f0.text || '').split('\n')[0] });
@@ -491,7 +495,7 @@ const A = {
     let def = s.defs[a.defId]; if (!def && a.def) { def = { ...cleanDef(a.def), token: true }; s.defs[def.id] = def; } if (!def) return 'That token isn’t available.';
     const room = MOST - Object.values(s.cards).filter(c => c.token).length, n = Math.min(room, int(a.n, 1, 1000, 1)), iids = []; if (room < 1) return `The table is full. It holds ${MOST.toLocaleString('en-US')} tokens at most.`; let spot = null, way = null;
     for (let i = 0; i < n; i++) {
-      const c = { iid: uid(), def: def.id, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); s.cards[c.iid] = c; if (!i && s.settings.guide !== false) way = wayIn(s, c);
+      const c = { iid: uid(), def: def.id, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); s.cards[c.iid] = c; loyal(s, c); if (!i && s.settings.guide !== false) way = wayIn(s, c);
       const at = a.x != null && !i ? a : i && n > 6 ? { x: spot.x + i % 6 * .022, y: spot.y + i % 6 * .01 } : autoSpot(s, p.id, 'Token ' + def.faces[0].type, def.id, n > 6); spot ||= at;
       Object.assign(c, { x: clamp(at.x, 0.03, 0.97), y: clamp(at.y, 0.05, 0.95), z: ++s.z, tapped: !!a.tapped, sick: true }); if (way) comeIn(s, c, way); p.zones.battlefield.push(c.iid); iids.push(c.iid); news.push({ k: 'enter', pid: p.id, c });
     }
@@ -500,7 +504,7 @@ const A = {
   copy(s, p, a, ev) {
     const src = s.cards[a.iid]; if (!src || !visible(s, p.id, src) || !['battlefield', 'stack', 'graveyard', 'exile'].includes(src.zone)) return;
     if (a.n > 1) { const room = MOST - Object.values(s.cards).filter(c => c.token).length, n = Math.min(room, int(a.n, 1, 1000, 1)), got = []; if (n < 1) return `The table is full. It holds ${MOST.toLocaleString('en-US')} tokens at most.`; let at; for (let i = 0; i < n; i++) { const e = []; A.copy(s, p, { iid: a.iid, at: at && n > 6 ? { x: at.x + i % 6 * .022, y: at.y + i % 6 * .01 } : null, lot: n > 6 }, e); got.push(e[0].iids[0]); at ||= s.cards[got[0]]; } ev.push({ e: 'token', iids: got, pid: p.id, src: src.iid }); return; }
-    const c = { iid: uid(), def: src.def, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); c.face = src.face; s.cards[c.iid] = c; recount(s);
+    const c = { iid: uid(), def: src.def, owner: p.id, ctrl: p.id, zone: 'battlefield', token: true, commander: false }; resetCard(c); c.face = src.face; s.cards[c.iid] = c; loyal(s, c); recount(s);
     Object.assign(c, a.at || autoSpot(s, p.id, typeOf(s, c), c.def, a.lot), { z: ++s.z, sick: /Creature/.test(typeOf(s, c)) }); p.zones.battlefield.push(c.iid); if (s.settings.guide !== false && s.turn.n) comeIn(s, c, wayIn(s, c)); news.push({ k: 'enter', pid: p.id, c }); ev.push({ e: 'token', iids: [c.iid], pid: p.id, src: src.iid }); log(s, `copies ${nameOf(s, src)}`, p.id);
   },
   attach(s, p, a, ev) {

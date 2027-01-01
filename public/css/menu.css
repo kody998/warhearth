@@ -688,7 +688,7 @@ html,body{overscroll-behavior:none}.sheet>.body{overscroll-behavior:contain}
 .chip .lf.longer{font-size:15px;letter-spacing:-.4px}.chip .lf.longest{font-size:12.5px;letter-spacing:-.6px}.lifebox .life b.long{font-size:20px;letter-spacing:-.5px;-webkit-text-stroke-width:3px}.bigl b.long{font-size:min(40px,9.4vw);min-width:0;overflow-wrap:anywhere}
 @media(max-width:600px),(max-height:480px){.chip .lf.longer{font-size:12px;-webkit-text-stroke-width:2.6px}.chip .lf.longest{font-size:10.5px;letter-spacing:-.5px;-webkit-text-stroke-width:2.4px}.lifebox .life b.long{font-size:15.5px}}
 .cth>i.lg{font-size:12.5px;letter-spacing:-.3px;padding-inline:5px;right:-3px}
-@media(max-width:600px){.foes.many .cfoe{min-width:62px}.foes.many:has(.cfoe:nth-child(5)) .cfoe{min-width:51px}}
+@media(max-width:600px){.foes.many .cfoe{min-width:62px}.foes.many:has(.cfoe:nth-child(6)) .cfoe{min-width:51px}}
 .sth b{white-space:nowrap}
 @media(max-width:600px),(max-height:480px){.sth .more{display:none}}
 /* Numbers you can tap and type over */
@@ -841,7 +841,7 @@ html,body{overscroll-behavior:none}.sheet>.body{overscroll-behavior:contain}
 @media(min-width:601px){.cfoe.hit .cfn{padding-right:36px;max-width:150px}}
 @media(max-height:480px){.cfoe.hit .cfn{padding-right:28px;max-width:110px}.ctools .cundo{width:40px;height:34px}}
 /* the attack window stands between your own panel and the buttons, never over them */
-@media(min-width:1000px) and (min-height:481px){.warring .midcol{padding:0 min(364px,33vw) 0 min(284px,25vw)}.warring .midcol .askbox.clash.on{max-width:100%}.clash .foes,.clash .foes.many{flex-wrap:wrap;justify-content:center;overflow:visible;gap:12px 11px;padding:9px 4px 4px}.clash .cfoe{min-width:112px}.cfoe.hit .cfn{padding-right:32px}}
+@media(min-width:1000px) and (min-height:481px){.warring .midcol{padding:0 min(364px,33vw) 0 min(298px,25vw)}.warring .midcol .askbox.clash.on{max-width:100%}.clash .foes,.clash .foes.many{flex-wrap:wrap;justify-content:center;overflow:visible;gap:12px 11px;padding:9px 4px 4px}.clash .cfoe{min-width:112px}.cfoe.hit .cfn{padding-right:32px}}
 @media(min-width:1000px) and (max-width:1560px) and (min-height:481px){.crier{top:calc(128px + var(--st));width:min(300px,24vw)}}
 /* five or six names along the top of a smaller window: smaller pictures, whole names */
 @media(min-width:601px) and (max-width:1520px) and (min-height:481px){.chips:is([data-n="5"],[data-n="6"]){gap:8px}.chips:is([data-n="5"],[data-n="6"]) .chip{padding:5px 5px 6px 5px;column-gap:6px}.chips:is([data-n="5"],[data-n="6"]) .pface{width:32px;height:32px}.chips:is([data-n="5"],[data-n="6"]) .lf{width:33px;height:33px;font-size:18px}.chips:is([data-n="5"],[data-n="6"]) .nm{font-size:14px}.topbar:has(.chip:nth-child(5)) .tb .btx,.topbar:has(.chip:nth-child(5)) .tb span:not(.ic){display:none}}
@@ -993,3 +993,33 @@ html:not([data-text=""]) :is(.ctext,.words p,.words summary,.stackbox .st p,.ask
 @media(max-height:480px) and (orientation:landscape){.pzview.k-mat:has(.pzdo){grid-template-columns:auto minmax(200px,1fr);column-gap:20px;align-items:center}.pzview.k-mat:has(.pzdo) .pzbig{grid-row:1/6}.pzview.k-mat:has(.pzdo) .dview{width:min(46vw,390px)!important;height:auto!important}}
 .pzp img.pzb{position:absolute;inset:5% 0;width:auto;height:90%;margin:auto}.pznext .pzp img.pzb{inset:5% 0}
 .dvmat{--fx:linear-gradient(90deg,#0000,#000 7% 93%,#0000);--fy:linear-gradient(#0000,#000 9% 91%,#0000);-webkit-mask:var(--fx),var(--fy);-webkit-mask-composite:source-in;mask:var(--fx),var(--fy);mask-composite:intersect}
+/* What to pay, right above Pay and Cancel. */
+.midcol .askbox.aside{position:fixed;left:auto;right:calc(20px + var(--sr));bottom:var(--up);top:auto;width:320px;min-width:0;max-width:320px;padding:11px 14px 12px}
+/* A table where the game moves everyone's rank says so in gold. */
+.lsum.ranked{color:#f3cf7d;border-color:#c9973f;font-weight:600}
+/* More to the side than fits: an arrow over that edge, which also takes you there. */
+.cmore{position:sticky;z-index:6;flex:0 0 36px;width:36px;align-self:stretch;display:none;place-items:center;padding:0;border:0;color:#ffe2a0;cursor:pointer}
+.hasl>.cmore.l{display:grid;left:-6px;margin-right:-46px;background:linear-gradient(90deg,#120b07f2 30%,#120b0700)}.hasr>.cmore.r{display:grid;right:-6px;margin-left:-46px;background:linear-gradient(270deg,#120b07f2 30%,#120b0700)}
+.cmore span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#3a2612;box-shadow:0 0 0 1.5px #d9b06a,0 2px 8px #000c}.cmore .ic{width:13px;height:13px}.cmore.l .ic{transform:scaleX(-1)}
+.cwho b{color:#ffe2a0}
+/* Held sideways, the attack gets the width of the screen: your own panel makes way, and the total stands beside the tools. */
+@media(max-height:480px){
+.game:not(.lesson):has(.clash.out.on .ctools) .dock .me{visibility:hidden}.game:not(.lesson):has(.clash.out.on .ctools) .midcol{padding:0 calc(188px + var(--sr)) 0 calc(6px + var(--sl))}
+.game:not(.ruled,.lesson):has(.clash.out.on .ctools) .midcol{padding-right:calc(6px + var(--sr))}.game:not(.ruled,.lesson):has(.clash.out.on .ctools) .dock .turnbox{visibility:hidden}
+.midcol .askbox.clash.on.out:has(.ctools){grid-template-columns:auto minmax(0,auto);justify-content:center;gap:1px 14px;padding:6px 10px 7px}
+.clash.out:has(.ctools)>.foes,.clash.out:has(.ctools)>.strip,.clash.out:has(.ctools)>.cnote{grid-column:1/-1}.clash.out>.foes{order:1}.clash.out>.strip{order:2}.clash.out:has(.ctools:not([hidden]))>.chd{order:3;grid-column:1}.clash.out:has(.ctools)>.ctools{order:4;grid-column:2}.clash.out>.cnote{order:5}
+.clash.out:has(.ctools)>.chd:has(+.foes:not([hidden])){display:flex}.clash.out>.chd:has(.ctot)>b{display:none}.clash.out>.ctools[hidden]{display:none}.clash.out:has(.ctools[hidden])>.chd{order:3;grid-column:1/-1}.clash .ctot{margin:0;font-size:14px}
+.clash.out .foes .cfoe{flex:0 0 auto}.clash.out .foes .cfn{max-width:none}.clash.out .foes .cfoe.hit .cfn{max-width:none;padding-right:20px}.clash.out:has(.ctools)>.foes{gap:5px}.clash.out .foes .cfoe{padding-right:9px;grid-template-columns:26px auto}.clash.out .foes .cfoe .cfp{width:26px;height:26px}.clash.out .strip .cth{flex-basis:62px;width:62px}
+.clash.out .cth .at{font-size:10.5px;line-height:1.08;padding:8px 3px 7px 4px;letter-spacing:-.15px;overflow-wrap:anywhere}
+}
+@media(max-height:480px){.game:has(.clash.out.on .ctools) .chips{transform:scale(.86);transform-origin:0 0}.game:has(.clash.out.on .ctools) .chips:has(.chip:nth-child(5)),.game:not(.ruled):has(.clash.out.on .ctools) .chips{visibility:hidden}}
+/* Four or more of them coming at you: the same width. Your life stands in the panel itself. */
+@media(max-height:480px){.game:not(.lesson):has(.clash.in.on .lane:nth-child(5)) .dock .me{visibility:hidden}.game:not(.lesson):has(.clash.in.on .lane:nth-child(5)) .midcol{padding:0 calc(188px + var(--sr)) 0 calc(6px + var(--sl))}.game:not(.lesson):has(.clash.in.on .lane:nth-child(5)) .chips{transform:scale(.86);transform-origin:0 0}.game:not(.lesson):has(.clash.in.on .lane:nth-child(5)) .chips:has(.chip:nth-child(5)){visibility:hidden}}
+@media(max-height:480px) and (max-width:640px){.clash.out>.chd:has(.ctot){display:none!important}.clash.out:has(.ctools)>.ctools{grid-column:1/-1}}
+/* Whose turn it is, held sideways: small, right under the steps, so the table stays in view. */
+@media(max-height:480px){.banner.on.theirs{padding-top:calc(54px + var(--st))}.banner .bs{gap:10px;padding:4px 18px 4px 9px;box-shadow:0 0 0 1.5px #b07b34,0 0 0 3px #0b0605,0 8px 20px #000b}.bs .medal{--m:26px}.banner .bs b{font-size:19px}.banner .bs span{font-size:12.5px}.bs>div:last-child{display:flex;align-items:baseline;gap:9px}.bn{width:min(330px,44vw)}}
+/* The full table on a smaller window or a tablet: the steps stand beside the buttons, and what happens is told just below the first name. */
+@media(min-width:601px) and (max-width:1180px) and (min-height:481px){.flaton .phasebar.on{left:auto;right:calc(206px + var(--sr));margin:0}.flaton .phasebar.on .pb{padding-inline:9px}.flaton .crier{top:calc(92px + var(--st));width:min(300px,34vw)}}
+/* A card whose picture is still being looked up: a plain back, not the browser's sign for a broken picture. */
+img[src=""]{visibility:hidden}
+@media(max-height:480px){.tip{width:auto;max-width:none;padding:4px 5px 4px 11px;font-size:14px;gap:9px}.tip>.ic{width:20px;height:20px}}

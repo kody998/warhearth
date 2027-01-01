@@ -1,7 +1,7 @@
 // The fight forecast: what it says will happen, and that a table without the rules engine then deals exactly that.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forecast, doomed, verdict } from '../shared/fight.js';
+import { forecast, doomed, verdict, stirs } from '../shared/fight.js';
 import { whyNot, shielded } from '../shared/rules.js';
 import { numericPT, act } from '../shared/engine.js';
 // A board on paper: "3/3 flying, trample" and who fights whom.
@@ -36,4 +36,11 @@ test('a table without the rules engine deals exactly what was forecast', () => {
     Object.assign(s, { log: [], logN: 0, turn: { n: 3, active: 'A', phase: 4, set: ['A', 'B'] } }); s.combat.forEach(x => { x.pid = 'A'; }); for (const p of Object.values(s.players)) Object.assign(p, { name: p.id, zones: { library: [], hand: [], graveyard: [], exile: [], command: [], battlefield: p.zones.battlefield }, pool: [], todo: [] }); for (const c of Object.values(s.cards)) { c.x = c.y = .5; c.seen = []; delete c.pt; }
     const f = forecast(s, numericPT, { best: false }), lost = [...doomed(f)].sort(), was = [s.players.A.life, s.players.B.life]; const r = act(s, 'A', { a: 'combatDamage', force: true }, []); assert.ok(!r.error, r.error); assert.deepEqual([...s.players.A.zones.graveyard, ...s.players.B.zones.graveyard].map(i => i).length, lost.length, `run ${run}: ${JSON.stringify([M, T, fights])}`); assert.equal(s.players.B.life, f.players.B.left, `run ${run}`); assert.equal(s.players.A.life, was[0] + (f.gain.A || 0));
   }
+});
+test('the forecast names the cards whose attack effects it can’t count yet', () => {
+  const go = (texts, on, kw = {}) => { const mine = Object.fromEntries(Object.keys(texts).map(k => [k, '2/2'])), s = board(mine, { foe: '2/2' }, Object.fromEntries(on.map(i => [i, []]))); for (const [k, t] of Object.entries(texts)) { s.defs[k].faces[0].text = t; if (kw[k]) s.cards[k].kw = [kw[k]]; } s.cards.foe && (s.defs.foe.faces[0].text = 'Whenever a creature attacks, it gets +9/+9.'); return stirs(s, 'A'); };
+  const edgar = 'Whenever this creature attacks, put a +1/+1 counter on each Vampire you control.'; assert.deepEqual(go({ edgar, vamp: '' }, ['edgar', 'vamp']), ['edgar']); assert.deepEqual(go({ edgar, vamp: '' }, ['vamp']), [], 'it stays home, so it does nothing'); assert.deepEqual(go({ edgar }, []), []);
+  assert.deepEqual(go({ a: 'Whenever you attack, creatures you control get +1/+0 until end of turn.', b: '' }, ['b']), ['a']); assert.deepEqual(go({ a: 'Whenever this creature attacks, draw a card.' }, ['a']), [], 'a card in hand changes no life total'); assert.deepEqual(go({ a: 'Whenever a creature an opponent controls attacks, it gets -1/-0.', b: '' }, ['b']), []); assert.deepEqual(go({ a: 'Whenever a creature attacks you, it gets -1/-0.', b: '' }, ['b']), []);
+  assert.deepEqual(go({ a: 'Battalion — Whenever this creature and at least two other creatures attack, this creature gets +2/+2.', b: '', c: '' }, ['a', 'b']), []); assert.deepEqual(go({ a: 'Battalion — Whenever this creature and at least two other creatures attack, this creature gets +2/+2.', b: '', c: '' }, ['a', 'b', 'c']), ['a']);
+  assert.deepEqual(go({ a: '', b: '' }, ['b'], { a: 'Exalted' }), ['a']); assert.deepEqual(go({ a: '', b: '' }, ['a', 'b'], { a: 'Exalted' }), []); assert.deepEqual(go({ a: '', b: '' }, ['a', 'b'], { a: 'Battle cry' }), ['a']); assert.deepEqual(go({ a: 'Attacking creatures you control have trample.', b: '' }, ['b']), ['a']);
 });

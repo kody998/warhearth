@@ -34,6 +34,6 @@ test('the table really uses it', () => { const s = readFileSync(new URL('../publ
 // The full-rules table is the ordinary one with some parts of its own. A part that takes over another by accident, because the two share a name, leaves something empty or dead.
 test('the full-rules table only takes over what it means to', () => {
   const of = f => new Set([...readFileSync(new URL('../public/js/' + f, import.meta.url), 'utf8').matchAll(/^  (?:async |get |set |static )?([a-zA-Z_$][\w$]*)\([^)]*(?:\([^)]*\)[^)]*)*\) \{/gm)].map(m => m[1])), base = of('hud.js'), own = of('ruled.js'); base.delete('constructor');
-  const meant = 'act drawBack drawTodo steps away tuckKey defend mustBlock why canMove canFling source valid fling setMode army marched charge aim peek update drawAll pick type tap tapHand play dropCard library targets drawHand drawMe drawChips playerSheet combat stepTap due drawTurn fight clashTap clashBack clashDrop mulligan stackFoot groups zoneCard danger over menu tableSet help keys if'.split(' ');
+  const meant = 'act drawBack drawTodo steps away tuckKey defend mustBlock why canMove canFling source valid fling setMode army marched charge aim peek update drawAll pick type tap tapHand play dropCard library targets drawHand drawMe drawChips playerSheet combat stepTap due drawTurn fight clashTap clashBack clashDrop mulligan stackFoot groups panelKey zoneCard danger over menu tableSet help keys if'.split(' ');
   assert.ok(own.size > 60); assert.deepEqual([...own].filter(n => base.has(n) && !meant.includes(n)), []);
 });

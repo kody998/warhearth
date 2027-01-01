@@ -15,3 +15,5 @@ export function handNote(hand, { deck } = {}) {
   if (low && deck) { const all = deck.reduce((a, c) => a + c.q, 0) - n, good = deck.reduce((a, c) => a + (isLand(c.def) || landBack(c.def) ? c.q : 0), 0) - lands - backs, ten = Math.round(within(good, all, 3) * 10); if (all > 0) say += ` Your next 3 draws bring ${lands ? 'another' : 'a'} land ${ten > 9 ? 'nearly every time' : ten < 1 ? 'hardly ever' : `about ${ten} ${ten === 1 ? 'time' : 'times'} in 10`}.`; }
   return { level: low ? 'low' : high ? 'high' : 'fine', lands, backs, mana, say };
 }
+// What the next mulligan costs, after `n` of them when the first `free` cost nothing. `tight` is for small screens.
+export function mullSays(n, free, tight) { const left = Math.max(0, 7 - Math.max(0, n + 1 - free)); return left > 6 ? (tight ? 'Mulligan (free)' : 'Mulligan (first is free)') : tight ? `Mulligan (${left} card${left === 1 ? '' : 's'})` : `Mulligan (down to ${['zero', 'one', 'two', 'three', 'four', 'five', 'six'][left]})`; }

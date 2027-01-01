@@ -12,3 +12,8 @@ export function amount(text, now = 0, lo = 0, hi = 1e9) {
   const m = /^([+\-−]?)(\d+(?:\.\d+)?)([kmb]?)$/i.exec(String(text ?? '').replace(/[,\s]/g, '')); if (!m) return null; const n = Math.floor(+m[2] * ({ k: 1e3, m: 1e6, b: 1e9 }[m[3].toLowerCase()] || 1) + 1e-6);
   return Math.min(hi, Math.max(lo, m[1] ? now + (m[1] === '+' ? n : -n) : n));
 }
+// Cards that are only being shown. The engine heads them "Looking at cards in Pim's library": say whose they are, by what, and that nothing is being asked.
+export function shownSays(msg, n) {
+  const m = /^(?:(.+?)(?: - |: ))?Looking at cards (?:in|from) (your|.+?['’]s?) (hand|library|graveyard|exile|command|sideboard|battlefield)\.?$/i.exec(String(msg || '').trim()); if (!m) return null;
+  return { title: `${n === 1 ? 'A card' : `${n} cards`} from ${m[2].replace("'", '’')} ${m[3].toLowerCase()}`, line: `${m[1] ? `Shown by ${m[1]}.` : 'Shown to you.'} There’s nothing to choose.` };
+}

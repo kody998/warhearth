@@ -72,11 +72,19 @@ export async function tokensFor(defs) {
   const ids = [...new Set(defs.flatMap(d => d?.tokens || []))].slice(0, 90);
   return (await resolveCards(ids.map(id => ({ id })))).filter(Boolean).map(d => ({ ...d, token: true }));
 }
-export async function search(q, page = 1, order = 'edhrec') {
-  const r = await sf(`/cards/search?q=${encodeURIComponent(q)}&page=${page}&order=${order}&unique=cards`);
-  if (r.status === 404) return { total: 0, more: false, cards: [] };
-  if (!r.ok) throw new Error(r.j?.details || 'Card search didn’t answer. Try again in a moment.');
-  return { total: r.j.total_cards, more: r.j.has_more, cards: r.j.data.map(c => keep(toDef(c), c.name)) };
+// `name` is what somebody typed. If it's the whole name of a card, that card comes along as `exact`, whatever the filters in `q` say, so a card that exists is never reported missing.
+export async function search(q, page = 1, order = 'edhrec', name = '') {
+  const exact = page === 1 ? await named(name) : null, r = await sf(`/cards/search?q=${encodeURIComponent(q)}&page=${page}&order=${order}&unique=cards`).catch(() => ({ ok: false })), none = r.status === 404 && (!r.j || r.j.object === 'error' && r.j.code === 'not_found');
+  if (none) return { total: 0, more: false, cards: [], ...(exact && { exact }) };
+  if (!r.ok && exact) return { total: 0, more: false, cards: [], exact, part: true };
+  if (!r.ok) throw new Error(r.status === 400 && r.j?.details || 'The card search isn’t answering right now.');
+  return { total: r.j.total_cards, more: r.j.has_more, cards: r.j.data.map(c => keep(toDef(c), c.name)), ...(exact && { exact }) };
+}
+// The card with exactly this name, or with a side that's called that.
+let whole = null, wholeOf = null;
+async function named(text) {
+  const q = norm(text); if (q.length < 2 || /[:<>=]/.test(text)) return null; const l = await allNames().catch(() => null); if (!l) return fresh(cache.name[q]) || null;
+  if (wholeOf !== l) { wholeOf = l; whole = new Map(); for (const n of l) for (const s of n.split(' // ')) if (!whole.has(norm(s))) whole.set(norm(s), n); for (const n of l) whole.set(norm(n), n); } const n = whole.get(q); return n ? (await resolveCards([{ name: n }]).catch(() => []))[0] || null : null;
 }
 // Card art with its artist, for playmats and sleeves.
 export async function art(q) {

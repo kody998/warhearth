@@ -17,7 +17,7 @@ export class Practice {
   left() { const v = this.g.view; if (v.rules) return { n: v.players[v.me].zones.library, o: v.solo.left }; const s = this.net.s, l = s.players.me.zones.library.map(i => s.defs[s.cards[i].def]).filter(Boolean); return { n: l.length, o: odds(l) }; }
   // `free`: a first mulligan. Seven new cards for nothing is what it would be at a full table, so it's a new deal; the ones after it cost a card.
   again(free = false) { this.freed = free === true; this.card?.remove(); this.card = null; this.told = false; this.g.setMode(null); this.g.select(null); document.querySelectorAll('.sheetwrap').forEach(e => e.remove()); this.net.again ? this.net.again() : this.net.act({ a: 'solo' }); }
-  toggle() { if (tight.matches) return this.window(); this.open = !this.open; savePrefs({ odds: this.open }); audio.sfx('click'); this.draw(true); }
+  toggle() { if (tight.matches) return this.window(); this.open = !this.open; savePrefs({ odds: this.open }); audio.sfx('click'); this.draw(true); this.g.flat?.draw(); }
   window() {
     audio.sfx('click'); const body = h('div.pbody.pwin'), s = this.win = sheet('Practice', body, { onclose: () => { if (this.win === s) this.win = null; } }); this.g.follow(s.el, () => { const k = this.left().n + '|' + this.g.view.players.dummy?.life; if (body.dataset.sig !== k) { body.dataset.sig = k; body.replaceChildren(...this.inside(s)); } });
   }

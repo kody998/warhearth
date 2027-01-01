@@ -8,7 +8,7 @@ const ZONE = { Hand: 'hand', Library: 'library', Graveyard: 'graveyard', Exile: 
 const isPlayer = k => k >= 268435456 && k < 536870912, COLORS = { 1: 'W', 2: 'U', 4: 'B', 8: 'R', 16: 'G', 32: 'C' };
 const counters = o => { const r = {}; for (const [k, n] of Object.entries(o || {})) if (n) r[/[+-]\d/.test(k) ? k : k.toLowerCase().replace(/_/g, ' ')] = n; return r; };
 // The engine tags names with card numbers, "Sol Ring (178)". People don't need them.
-export const plain = s => String(s || '').replace(/ \((\d{1,4})\)/g, '').replace(/\s*\[(?:Zone Changer|Attackers?|Source|Spell|Card|Activator|Phase|Player)[^\]]*\]/g, '').replace(/\r/g, '').trim();
+export const plain = s => String(s || '').replace(/ \((\d{1,4})\)/g, '').replace(/\s*\[(?:Zone Changer|Attackers?|Source|Spell|Card|Activator|Phase|Player)[^\]]*\]/g, '').replace(/\b(un)?tapped \1tapped\b/g, '$1tapped').replace(/\ba\(n\) (?=[aeiou])/gi, 'an ').replace(/\ba\(n\) /gi, 'a ').replace(/\r/g, '').trim();
 
 // Alone with a dummy: what's left in the library by kind, worked out from the deck and the cards seen so far, and turns counted as your own.
 function alone(game, room, me, view, turn) {
@@ -71,12 +71,22 @@ function buildAsk(game, seat, view, put) {
   const loop = game.loops.news(seat); if (loop) out.loop = loop; else if (!out.busy && !request) { const n = game.loops.offer(seat); if (n) out.again = n; }
   if (loop?.pid === seat.p.id && !loop.self) return Object.assign(out, { kind: 'wait', text: '', playable: [], cards: [], players: [], stack: [], chosen: [] });
   if (!p) return out; const kind = kindOf(p); if (seat.run) out.run = { all: seat.run.all, left: seat.run.keys.length }; if (seat.let?.forced) out.letting = true;
-  Object.assign(out, { kind, first: !!p.starterChoice, opening: p.opening, text: plain(p.message), ok: p.ok, cancel: p.cancel, card: p.card ? show(p.card) : null, cards: (p.selectable || []).map(show), min: p.selectableMin || 0, players: (p.selectablePlayers || []).map(r => game.pidOf(M, r)), stack: (p.selectableStack || []).map(k => game.stackTag(M, k)), chosen: (p.highlighted || []).map(k => (isPlayer(k) ? game.pidOf(M, k) : tag(k))), ends: p.endsTurn });
+  Object.assign(out, { kind, first: !!p.starterChoice, opening: p.opening, ...(p.opening && { mulls: game.mulls?.[seat.p.id] || 0 }), ...(p.opening === 'bottom' && seat.tucked === (game.mulls?.[seat.p.id] || 0) && { done: true }), text: plain(p.message), ok: p.ok, cancel: p.cancel, card: p.card ? show(p.card) : null, cards: (p.selectable || []).map(show), min: p.selectableMin || 0, players: (p.selectablePlayers || []).map(r => game.pidOf(M, r)), stack: (p.selectableStack || []).map(k => game.stackTag(M, k)), chosen: (p.highlighted || []).map(k => (isPlayer(k) ? game.pidOf(M, k) : tag(k))), ends: p.endsTurn });
   // While somebody else is being asked something, this player's last prompt is still on file, with buttons that do nothing.
   const by = !request && !p.opening && !p.starterChoice && [...game.table.seats.values()].find(s => s !== seat && s.asks.size && (kind === 'wait' || s.askedAt > (seat.promptAt || 0))); if (by) return Object.assign(out, { kind: 'wait', text: `Waiting for ${game.room.s.players[by.p.id].name}...`, ok: undefined, cancel: undefined, playable: [], cards: [], players: [], stack: [], chosen: [], ends: false });
   // The engine names whoever came next when this player passed. By now it may be somebody else's choice, so the one who really holds things up is named.
   if (kind === 'wait') { const s = !request && game.asking(seat); if (s) out.text = `Waiting for ${game.room.s.players[s.p.id].name}...`; }
   if (kind === 'block') { const m = /block .*?\((\d+)\) or/.exec(p.message); out.attacker = m ? tag(+m[1]) : null; } if (kind === 'pay') out.tap = (seat.playable?.autoTap || []).map(tag); if (kind === 'attack' && !request) out.army = game.roll(seat, view); else if (kind !== 'attack' && !seat.busy) seat.army = null; return out;
+}
+
+// What the engine's own history leaves out, so that it tells the same story as the table: loyalty and defense lost, and a commander going back to the command zone.
+export function missed(ev, was, v) {
+  const out = []; for (const e of ev) {
+    if (e.e === 'counter' && e.d < 0 && (e.kind === 'loyalty' || e.kind === 'defense')) for (const i of e.iids) { if (!v.stack.some(s => v.cards[s]?.src === i)) out.push({ iid: i, text: `loses ${-e.d} ${e.kind}, and has ${v.cards[i]?.counters[e.kind] || 0} left` }); }
+    else if (e.e === 'move' && e.spent) out.push({ iid: e.iid, text: `had ${e.spent} loyalty left, and lost it` });
+    if (e.e === 'move' && e.to === 'command' && e.from.zone !== 'hand' && (v.cards[e.iid] || was.cards[e.iid])?.commander) out.push({ iid: e.iid, text: 'goes to the command zone' });
+  }
+  return out;
 }
 
 // raw: the engine's own events since the last view. hints: sounds it made, which tell a sacrifice from a destruction.
@@ -99,7 +109,7 @@ export function diffEvents(game, seat, was, v, raw, hints) {
   }
   for (const [i, o] of Object.entries(was.cards)) if (o.zone === 'battlefield' && !v.cards[i]) gone.push([i, o, fell[i] && fell[i] !== 'battlefield' ? fell[i] : 'graveyard', true]);
   // A permanent leaving: the engine's own sounds say whether it was sacrificed or destroyed.
-  const how = (o, to) => (to === 'exile' ? 'exile' : to === 'hand' ? 'bounce' : to === 'graveyard' ? (hints.sacrifice > 0 && !(hints.destroy > 0 && o.ctrl !== v.turn.active) ? 'sacrifice' : 'destroy') : 'tuck'), lost = gone.filter(([, o]) => !v.players[o.ctrl]?.out || was.players[o.ctrl]?.out).map(([i, o, to, x]) => ({ e: 'move', iid: i, from: { zone: 'battlefield', owner: o.owner }, to, how: how(o, to), type: type(o), gone: x }));
+  const how = (o, to) => (to === 'command' ? 'home' : to === 'exile' ? 'exile' : to === 'hand' ? 'bounce' : to === 'graveyard' ? (hints.sacrifice > 0 && !(hints.destroy > 0 && o.ctrl !== v.turn.active) ? 'sacrifice' : 'destroy') : 'tuck'), lost = gone.filter(([, o]) => !v.players[o.ctrl]?.out || was.players[o.ctrl]?.out).map(([i, o, to, x]) => ({ e: 'move', iid: i, from: { zone: 'battlefield', owner: o.owner }, to, how: how(o, to), type: type(o), gone: x, ...(o.loy > 0 && was.combat.some(a => a.target === i && !a.blocks.length) && !(hints.destroy > 0) && { spent: o.loy }) }));
   const big = ['destroy', 'exile', 'bounce'].find(h => lost.filter(x => x.how === h).length > 3); if (big) { ev.push({ e: 'wipe', how: big, hit: lost.filter(x => x.how === big).map(x => ({ iid: x.iid, from: x.from })) }); } const fights = of('attackersDeclared').flatMap(e => e.attacks), struck = [...of('playerDamaged'), ...of('cardDamaged')];
   for (const x of lost) if (x.how !== big) ev.push({ ...x, late: struck.length > 0 });
   for (const [p, iids] of Object.entries(mills)) ev.push({ e: 'mill', pid: p, iids }); for (const [p, iids] of Object.entries(tokens)) ev.push({ e: 'token', iids, pid: p, src: v.cards[src]?.src || src });
