@@ -159,7 +159,7 @@ async function handle(req, res) {
   const base = p.startsWith('/uploads/') ? DATA : p.startsWith('/shared/') ? ROOT : join(ROOT, 'public'), f = join(base, p);
   if (!f.startsWith(base + sep) || p.includes('\0')) return res.writeHead(403).end();
   try {
-    const st = await stat(f); if (!st.isFile()) throw 0; const tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, ext = extname(f), text = /\.(html|js|mjs|css|json|svg|webmanifest|glb|wasm)$/.test(ext), long = /^\/(vendor|uploads)\//.test(p);
+    const st = await stat(f); if (!st.isFile()) throw 0; const tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`, ext = extname(f), text = /\.(html|js|mjs|css|json|svg|webmanifest|glb|wasm|bin)$/.test(ext), long = /^\/(vendor|uploads)\//.test(p);
     const head = { 'Content-Type': TYPES[ext] || 'application/octet-stream', ...(ext === '.mp3' && { 'Accept-Ranges': 'bytes' }), ETag: tag, 'Cache-Control': long ? 'public, max-age=604800' : 'no-cache', ...(ext === '.html' && { 'Content-Security-Policy': CSP }) };
     if (req.headers['if-none-match'] === tag) return res.writeHead(304, head).end();
     let c = files.get(f); if (c?.tag !== tag) { const raw = await readFile(f); c = { tag, raw, gz: text && raw.length > 900 ? gzipSync(raw) : null }; if (raw.length < 12e6 && !p.startsWith('/uploads/')) files.set(f, c); }

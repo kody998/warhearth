@@ -1,6 +1,6 @@
 // Who plays here, who is friends with whom, and how everyone's games went.
 // A player is a long random key kept on their own device, and everybody else only ever sees the id made from it. Whoever wants a password on top makes an account (accounts.js).
-import { newly, pointsOf } from '../shared/rewards.js';
+import { DEEP, newly, pointsOf } from '../shared/rewards.js';
 import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -45,7 +45,7 @@ export const keeps = () => ({ lasting, players: Object.values(L.players).filter(
 // Nothing in a returned copy is believed as it stands: every field is rebuilt.
 function rebuild(id, x) {
   const board = b => { const o = blank(), n = int(b?.n, 0, 1e6); Object.assign(o, { n, w: int(b?.w, 0, n), p: int(b?.p, 0, 1e5), run: int(b?.run, -1e6, 1e6), best: int(b?.best, 0, 1e6) }); o.top = Math.max(o.p, int(b?.top, 0, 1e5)); for (const [k, v] of Object.entries(b?.cmd || {}).slice(0, 60)) if (!(k in {})) o.cmd[str(k, 80)] = [int(v?.[0], 0, 1e6), int(v?.[1], 0, 1e6), PIC(v?.[2])]; return o; };
-  const p = { id, name: tidyName(x.name) || 'Player', face: FACE(x.face), pic: PIC(x.pic), at: int(x.at, 0, 9e15), seen: int(x.seen, 0, 9e15), rev: int(x.rev, 1, 1e9), real: board(x.real), npc: board(x.npc), friends: {}, vs: {}, log: [] }; if (x.gone) p.gone = 1; if (x.cw) p.cw = int(x.cw, 0, 9999); if (x.lg) p.lg = { s: /^\d{4}-\d\d$/.test(x.lg.s) ? x.lg.s : L.season, ...Object.fromEntries(LEAGUES.filter(l => x.lg[l.b]).map(l => { const { cmd, ...b } = board(x.lg[l.b]); return [l.b, b]; })) }; const cups = (Array.isArray(x.cups) ? x.cups : []).filter(c => /^\d{4}-\d\d$/.test(c?.s) && leagueOf(c.b)).slice(0, 60).map(c => ({ s: c.s, b: +c.b, at: int(c.at, 1, CUPS), p: int(c.p, 0, 1e5) })); if (cups.length) p.cups = cups; for (const [k, v] of Object.entries(x.cut || {}).slice(-PARTED)) if (isId(k)) (p.cut ||= {})[k] = int(v, 0, 1e6);
+  const p = { id, name: tidyName(x.name) || 'Player', face: FACE(x.face), pic: PIC(x.pic), at: int(x.at, 0, 9e15), seen: int(x.seen, 0, 9e15), rev: int(x.rev, 1, 1e9), real: board(x.real), npc: board(x.npc), friends: {}, vs: {}, log: [] }; if (x.gone) p.gone = 1; if (Array.isArray(x.own) && x.own.length) p.own = DEEP.map(s => s.id).filter(i => x.own.includes(i)); if (x.cw) p.cw = int(x.cw, 0, 9999); if (x.lg) p.lg = { s: /^\d{4}-\d\d$/.test(x.lg.s) ? x.lg.s : L.season, ...Object.fromEntries(LEAGUES.filter(l => x.lg[l.b]).map(l => { const { cmd, ...b } = board(x.lg[l.b]); return [l.b, b]; })) }; const cups = (Array.isArray(x.cups) ? x.cups : []).filter(c => /^\d{4}-\d\d$/.test(c?.s) && leagueOf(c.b)).slice(0, 60).map(c => ({ s: c.s, b: +c.b, at: int(c.at, 1, CUPS), p: int(c.p, 0, 1e5) })); if (cups.length) p.cups = cups; for (const [k, v] of Object.entries(x.cut || {}).slice(-PARTED)) if (isId(k)) (p.cut ||= {})[k] = int(v, 0, 1e6);
   for (const [k, v] of Object.entries(x.friends || {}).slice(0, FRIENDS + ASKS * 4)) if (isId(k) && ['yes', 'in', 'out', 'no', 'block'].includes(v)) p.friends[k] = v; for (const [k, v] of Object.entries(x.vs || {}).slice(0, 300)) if (isId(k)) p.vs[k] = [0, 1, 2].map(i => int(v?.[i], 0, 1e6));
   for (const g of (Array.isArray(x.log) ? x.log : []).slice(0, LOG)) p.log.push({ t: int(g.t, 0, 9e15), b: g.b === 'npc' ? 'npc' : 'real', ...(leagueOf(g.l) && { l: +g.l, ld: int(g.ld, -999, 999) }), p: int(g.p, 1, 6), of: int(g.of, 2, 6), w: g.w ? 1 : 0, d: int(g.d, -999, 999), cmd: str(g.cmd, 80), turn: int(g.turn, 0, 9999), mins: int(g.mins, 0, 9999), who: (Array.isArray(g.who) ? g.who : []).slice(0, 5).map(w => ({ n: str(w?.n, 24), p: int(w?.p, 1, 6), ...(isId(w?.i) && { i: w.i }), ...(w?.b && { b: 1 }) })) }); return p;
 }
@@ -102,7 +102,7 @@ const face = (p, me) => (p.face.startsWith('/') && p !== me && tie(me, p) !== 'y
 const place = p => { const w = whereIs(p.id); return w ? { on: true, table: { status: w.status, n: w.n, ...(w.open && { code: w.code }) } } : Date.now() - (seen.get(p.id) || 0) < HERE ? { on: true } : { on: false, seen: p.seen }; };
 // What decides which prizes somebody has won (shared/rewards.js). How many commanders they've won with never goes down, even when old ones are dropped from the list.
 const wonWith = p => { p.cw = Math.max(p.cw || 0, new Set([p.real, p.npc].flatMap(b => Object.entries(b.cmd).filter(([, c]) => c[1]).map(([k]) => k))).size); return p.cw; };
-const feats = p => ({ real: short(p.real), npc: short(p.npc), cw: wonWith(p), cups: p.cups || [], top: { real: p.real.top, npc: p.npc.top } });
+const feats = p => ({ real: short(p.real), npc: short(p.npc), cw: wonWith(p), cups: p.cups || [], top: { real: p.real.top, npc: p.npc.top }, ...(p.own && { own: p.own }) });
 export const feat = id => { const p = at(id); return p ? feats(p) : null; };
 const best = b => Object.entries(b.cmd).map(([name, [n, w, pic]]) => ({ name, n, w, pic })).sort((a, b) => b.n - a.n || b.w - a.w).slice(0, 5);
 export function home(id) {

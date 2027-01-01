@@ -1,7 +1,7 @@
 // Dice you can throw. The physics of a twenty-sided die in a tray, the roll that decides who goes first, and the dice to choose from.
 // The number itself always comes from whoever runs the game, so a throw can't be aimed. Every screen works out the same tumble from
 // the same throw, looks which face comes up, and turns the die beforehand so that this face carries the number.
-import { SETS } from './rewards.js';
+import { SETS, DEEP } from './rewards.js';
 export const DICE = [
   ['shadow', 'Shadow Wizard', 'Violet glass, with the mob’s mark on the 20.'], ['vault', 'Vault Gold', 'Solid gold, a little scratched.'], ['money', 'Mob Money', 'Pressed from fresh banknotes.'],
   ['blood', 'Dragon’s Blood', 'Deep red, and still warm.'], ['obsidian', 'Obsidian', 'Black glass with gold numbers.'], ['bone', 'Old Bone', 'Best not to ask whose.'], ['frost', 'Frostheart', 'Ice that never melts.'],
@@ -14,7 +14,7 @@ export const DICE = [
   ['spirit', 'Spirit Glass', 'Somebody is in there.'], ['jester', 'Court Jester', 'It laughs when you roll a 1.'], ['potion', 'Mixed Potion', 'Nobody remembers what went in.'], ['turq', 'Turquoise', 'Desert stone with dark veins.'], ['foil', 'Foil', 'Shiny. Everyone wants one.'],
 ].map(([id, name, note]) => ({ id, name, note }));
 // The ones you win. They're alive inside.
-export const LIVE = SETS.map(s => ({ id: 'live-' + s.id, name: s.name, note: 'Alive inside. You won it.' })), given = id => DICE.find(d => d.id === id) || LIVE.find(d => d.id === id);
+export const LIVE = SETS.map(s => ({ id: 'live-' + s.id, name: s.name, note: 'Alive inside. You won it.' })).concat(DEEP.map(s => ({ id: 'deep-' + s.id, name: s.name, note: 'Somebody lives in it.' }))), given = id => DICE.find(d => d.id === id) || LIVE.find(d => d.id === id);
 export const someDie = (rnd = Math.random) => DICE[Math.floor(rnd() * DICE.length)].id;
 
 // ---- dice players make themselves. One is written as a single line: what it's made of, its colors, its numbers, and where its pictures go.

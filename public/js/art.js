@@ -2,12 +2,12 @@
 import { MATS } from '../shared/mats.js';
 import { shade, CARDART } from '../shared/shades.js';
 import { isMine, picture } from './pics.js';
-import { setOf } from './living.js';
+import { setOf, deepOf, deepPic } from './living.js';
 export { MATS };
 const PREVIEW = !!globalThis.WARHEARTH_PREVIEW, HOME_MAT = 'gang', isMat = id => MATS.some(m => m.id === id);
-export const matUrl = (m, small) => m?.url || `assets/mats/${small && !PREVIEW ? 's/' : ''}${setOf(m?.id)?.id || (isMat(m?.id) ? m.id : HOME_MAT)}.jpg`;
+export const matUrl = (m, small) => m?.url || (deepOf(m?.id) ? deepPic(deepOf(m.id)) : '') || `assets/mats/${small && !PREVIEW ? 's/' : ''}${setOf(m?.id)?.id || (isMat(m?.id) ? m.id : HOME_MAT)}.jpg`;
 // Who made the picture on a mat: a museum painting, or a Magic card's art with its artist.
-export const matCredit = m => { if (m?.url) return m.by ? `${m.name ? m.name + ', ' : ''}art by ${m.by}` : ''; const v = setOf(m?.id); if (v) return `${v.name}, ${v.from}`; const x = MATS.find(k => k.id === m?.id); return x ? `${x.name}, ${x.by}${x.year ? `, ${x.year}. ${x.home}` : ''}` : ''; };
+export const matCredit = m => { if (m?.url) return m.by ? `${m.name ? m.name + ', ' : ''}art by ${m.by}` : ''; const v = setOf(m?.id) || deepOf(m?.id); if (v) return `${v.name}, ${v.from}`; const x = MATS.find(k => k.id === m?.id); return x ? `${x.name}, ${x.by}${x.year ? `, ${x.year}. ${x.home}` : ''}` : ''; };
 // Every seat has its own wizard, picked by the player's color.
 const WIZ = { '#8f63cf': 'purple', '#2f9c88': 'teal', '#d3a03f': 'gold', '#c5434f': 'crimson', '#cf7238': 'orange', '#86a83f': 'lime', '#a35cf0': 'purple', '#2bb894': 'teal', '#ffb01f': 'gold', '#ef3b63': 'crimson', '#ff8a24': 'orange', '#84dc2e': 'lime' };
 export const wizUrl = color => `assets/gang/${WIZ[color] || 'blue'}.webp`;
@@ -20,7 +20,7 @@ export const freshMat = used => (MATS.find(m => !used.includes(m.id) && !['wildh
 export const BACK = 'https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg';
 export const COLORS = ['gang', '#14171a', '#7c1d1a', '#1c3f73', '#1f5a37', '#54307a', '#b98a2f', '#d9d2c3'], CARDS = CARDART.flatMap(([, l]) => l);
 const tone = s => { const t = shade(s); return t ? t.name + ({ glare: ', non-glare', classic: ', classic' }[t.finish] || '') : 'Colored sleeve'; };
-export const sleeveName = s => (!s || s === 'classic' ? 'Original card back' : setOf(s) ? setOf(s).name : isMine(s) || s.startsWith('pic:') ? 'Your picture' : s === 'gang' ? 'Mana Mob' : s.startsWith('mat:') ? MATS.find(m => m.id === s.slice(4))?.name || 'Painting' : s.startsWith('art:') ? CARDS.find(c => c[2] === s.slice(4))?.[0] || 'Card art' : s.startsWith('ds:') ? tone(s) : `Mana Mob, ${{ '#14171a': 'black', '#7c1d1a': 'red', '#1c3f73': 'blue', '#1f5a37': 'green', '#54307a': 'violet', '#b98a2f': 'gold', '#d9d2c3': 'bone' }[s] || 'color'}`);
+export const sleeveName = s => (!s || s === 'classic' ? 'Original card back' : setOf(s) || deepOf(s) ? (setOf(s) || deepOf(s)).name : isMine(s) || s.startsWith('pic:') ? 'Your picture' : s === 'gang' ? 'Mana Mob' : s.startsWith('mat:') ? MATS.find(m => m.id === s.slice(4))?.name || 'Painting' : s.startsWith('art:') ? CARDS.find(c => c[2] === s.slice(4))?.[0] || 'Card art' : s.startsWith('ds:') ? tone(s) : `Mana Mob, ${{ '#14171a': 'black', '#7c1d1a': 'red', '#1c3f73': 'blue', '#1f5a37': 'green', '#54307a': 'violet', '#b98a2f': 'gold', '#d9d2c3': 'bone' }[s] || 'color'}`);
 export const TINT = { W: '#f7e3a6', U: '#4aa3df', B: '#8f6bb8', R: '#ee5a2f', G: '#4fae5b', M: '#e8b54a', C: '#b9c4c6' };
 const FRAME = { W: ['#fff3d6', '#8a6a2c'], U: ['#cfe8f5', '#1d5675'], B: ['#d9cfe0', '#3f2f52'], R: ['#fbd5c2', '#8a2f1c'], G: ['#d3ebd0', '#27583a'], M: ['#f8e6b8', '#7a5316'], C: ['#dfe9e8', '#3c5658'] };
 // Which paintings stand in for the art on cards that have no picture, by kind of creature and then by color.
@@ -119,7 +119,7 @@ export function shadeCanvas(t, w = 366, under) {
 export function backCanvas(sleeve = 'classic', later) {
   const s = isMine(sleeve) && !picture(sleeve) ? 'classic' : String(sleeve), own = s.startsWith('pic:') ? s.slice(4) : isMine(s) ? picture(s) : null; if (own) return printed(own, later);
   const t = shade(s); if (t) { const c = shadeCanvas(t); if (/^(?:clear|smoke)$/.test(t.color) && !PREVIEW) remote(BACK).then(i => { c.getContext('2d').drawImage(shadeCanvas(t, 366, i), 0, 0); later?.(c); }).catch(() => { /* a plain brown back stays */ }); return c; }
-  const live = setOf(s), pic = live ? `assets/living/${live.id}-back.webp` : s.startsWith('mat:') ? matUrl({ id: s.slice(4) }) : s.startsWith('art:') ? s.slice(4) : s === 'gang' ? 'assets/gang/back.jpg' : s === 'classic' && !PREVIEW ? BACK : null, c = paintBack(/^#/.test(s) ? s : s === 'classic' ? '#4a2b18' : '#14171a');
+  const live = setOf(s) || deepOf(s), pic = deepOf(s) ? deepPic(live, true) : live ? `assets/living/${live.id}-back.webp` : s.startsWith('mat:') ? matUrl({ id: s.slice(4) }) : s.startsWith('art:') ? s.slice(4) : s === 'gang' ? 'assets/gang/back.jpg' : s === 'classic' && !PREVIEW ? BACK : null, c = paintBack(/^#/.test(s) ? s : s === 'classic' ? '#4a2b18' : '#14171a');
   if (pic) remote(pic).then(i => { const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; if (live || s === 'classic' || s === 'gang') g.drawImage(i, 0, 0, 366, 510); else { g.fillStyle = '#0d0b0a'; g.fillRect(0, 0, 366, 510); const k = Math.max(342 / i.width, 486 / i.height); g.save(); rr(g, 12, 12, 342, 486, 12); g.clip(); g.drawImage(i, 183 - i.width * k * .5, 255 - i.height * k / 2, i.width * k, i.height * k); g.restore(); g.strokeStyle = '#d8b063'; g.lineWidth = 2.5; rr(g, 12, 12, 342, 486, 12); g.stroke(); } later?.(c); }).catch(() => { /* the painted back stays */ }); return c;
 }
 // The finished back, picture and all. One that can't be loaded comes as it is after a moment.

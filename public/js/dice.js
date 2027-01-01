@@ -4,6 +4,7 @@ import { CORNERS, FACES, NORMALS, NUMBERS, INNER, SIZE, GLOW, TRIM, BARE, GILT, 
 import { solid } from './pics.js';
 import { soften, wipe } from './light.js';
 import { ALIVE, enliven } from './livedice.js';
+import { ROOMS, inhabit, stir } from './deepdice.js';
 const V = a => new THREE.Vector3(...a), hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255), mix = (a, b, k) => a + (b - a) * k, mix3 = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)], step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const COLS = 5, ROWS = 4, cell = f => [f % COLS, Math.floor(f / COLS)], FLAT = Math.sqrt(1 - INNER * INNER), RAD = .56; // a face's own circle, and how much of its square on the sheet it fills
 
@@ -81,6 +82,7 @@ const LOOKS = {
 };
 // The living ones are painted plainly: what's inside them moves, so it isn't paint.
 for (const [id, a] of Object.entries(ALIVE)) { const mid = hex(a.c[1]), up = hex(a.c[2]); LOOKS['live-' + id] = { inkRough: .35, ...a, live: id, base: (x, y) => { const n = fbm(x * 4, y * 4); return [mix3(mid, up, n * .5), a.ro + n * .1, 0, .3 + n * .4, NONE]; } }; }
+for (const [id, a] of Object.entries(ROOMS)) LOOKS['deep-' + id] = { inkRough: .3, clear: 1, ...a, rim: null, deep: id, base: () => [[1, 1, 1], .06, 0, .5, NONE] };
 // ---- materials you color yourself: how much of the second color, height, glow, white
 const PAT = {
   smooth: () => [0], marble: (x, y) => { const q = fbm(x * 2, y * 2, 3), v = step(.76, .98, vein(x * 1.2 + q * 1.6, y * 1.2 + q, 5)); return [Math.min(1, v + step(.62, .85, q) * .25)]; }, swirl: (x, y) => { const q = fbm(x * 1.3, y * 1.3, 3), r = fbm(x * 1.3 + 3 * q, y * 1.3 + 5, 3); return [step(.12, .88, .5 + .5 * Math.sin((r * 2.2 + q) * 8))]; },
@@ -143,12 +145,12 @@ function skin(L, q, art) {
 }
 // The scenes a kept die can be seen in right now, and how many dice are kept for when they're wanted again.
 const seen = m => { const o = new Set(); for (const x of m.userData.on) { let p = x; while (p.parent) p = p.parent; if (p.isScene) o.add(p); } return o; }, KEEP = 8, tidy = () => { for (const [k, m] of kept) { if (kept.size <= KEEP) return; if (!seen(m).size && m !== [...kept.values()].at(-1)) { strip(m); kept.delete(k); } } };
-export const strip = m => { const T = m.userData.T; T.map.dispose(); T.mat.dispose(); T.glow?.dispose(); m.dispose(); };
+export const strip = m => { const T = m.userData.T; T.map.dispose(); T.mat.dispose(); T.glow?.dispose(); for (const x of m.userData.on || []) if (x.material !== m) x.material.dispose(); m.dispose(); };
 // One die, ready to throw. `q` is the picture quality of the table.
 export async function makeDie(id, q = 'high') {
   id = dieOf(solid(id)).id; await ready(); const own = readDie(id), art = own?.url ? await sheetOf(own.url) : null, key = q + id; let m = kept.get(key);
   if (!m) m = skin(own ? ownLook(own) : LOOKS[id], q, art); if (!own?.url || art) { kept.delete(key); kept.set(key, m); tidy(); }
-  const o = new THREE.Mesh(dieGeo(), m); for (const x of m.userData.on) if (!x.parent) m.userData.on.delete(x); m.userData.on.add(o); o.scale.setScalar(SIZE); o.renderOrder = 7; o.userData.die = id; if (m.userData.tick) o.onBeforeRender = m.userData.tick; return o;
+  const o = new THREE.Mesh(dieGeo(), m); for (const x of m.userData.on) if (!x.parent) { m.userData.on.delete(x); if (x.material !== m) x.material.dispose(); } m.userData.on.add(o); const room = LOOKS[id]?.deep; if (room) { o.material = inhabit(m, room, q); o.onBeforeRender = () => stir(o); } o.scale.setScalar(SIZE); o.renderOrder = 7; o.userData.die = id; if (m.userData.tick) o.onBeforeRender = m.userData.tick; return o;
 }
 // A flat patch of what a die is made of.
 export function swatch(d, S = 52) { const L = ownLook(d), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), i = g.createImageData(S, S); for (let y = 0, k = 0; y < S; y++) for (let x = 0; x < S; x++, k += 4) { const X = 1 + x / S, Y = 2 + y / S, u = (X - 1.5) / RAD, v = -(Y - 2.64) / RAD, C = d.p === 'pair' ? (x + y < S ? 10 : 12) : 11, [q, , , , em] = L.base(X, Y, C, Math.max(0, Math.min(.5 + v, .5 - v * .5 + u * .866, .5 - v * .5 - u * .866)) * 2), z = 1 - .28 * (y / S); for (let e = 0; e < 3; e++) i.data[k + e] = Math.min(1, q[e] * z + (em ? em[e] * .4 : 0)) * 255; i.data[k + 3] = 255; } g.putImageData(i, 0, 0); return c; }
