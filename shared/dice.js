@@ -21,11 +21,11 @@ export const someDie = (rnd = Math.random) => DICE[Math.floor(rnd() * DICE.lengt
 // The pictures travel as one sheet that holds all twenty sides, so a die is never more than one picture to load.
 export const MADE = [['smooth', 'Smooth'], ['marble', 'Marble'], ['swirl', 'Swirl'], ['crystal', 'Crystal'], ['smoke', 'Smoke'], ['glitter', 'Glitter'], ['cracks', 'Cracked'], ['night', 'Starry'], ['scales', 'Scales'], ['beaten', 'Hammered'], ['grain', 'Wood'], ['checks', 'Diamonds'], ['fade', 'Fade'], ['pair', 'Two-tone']];
 export const FINISH = [['satin', 'Satin'], ['gloss', 'Glossy'], ['glass', 'Glass'], ['metal', 'Metal'], ['pearl', 'Pearl']], NUMS = [['old', 'Classic'], ['plain', 'Clean'], ['fine', 'Elegant'], ['roman', 'Roman'], ['gothic', 'Gothic']];
-export const GLOW = 1, TRIM = 2, BARE = 4, GILT = 8; // glowing numbers, a trim round each side, no number on a side with its own picture, metal numbers
+export const GLOW = 1, TRIM = 2, BARE = 4, GILT = 8, TINY = 16, HUGE = 32; // glowing numbers, a trim round each side, no number on a side with its own picture, metal numbers, small numbers, large ones
 const OWN = /^own:([a-z]{2,10})\.([0-9a-f]{6})\.([0-9a-f]{6})\.([0-9a-f]{6})\.([0-9a-f]{6})\.([a-z]{3,6})\.([a-z]{3,6})\.(\d{1,2})(?:\.([nbe])([0-9a-f]{1,5})\.([^\s"'\\()]+))?$/, among = (l, k) => l.some(x => x[0] === k);
 // `m` is the picture round the whole die: none, one big one, or the same on every side. `k` has a bit for each number whose side has a picture of its own.
 export function readDie(v) {
-  const x = typeof v === 'string' && v.startsWith('own:') && OWN.exec(v); if (!x) return null; const o = +x[8]; if (!(among(MADE, x[1]) || DICE.some(d => d.id === x[1])) || !among(FINISH, x[6]) || !among(NUMS, x[7]) || o > 15) return null;
+  const x = typeof v === 'string' && v.startsWith('own:') && OWN.exec(v); if (!x) return null; const o = +x[8]; if (!(among(MADE, x[1]) || DICE.some(d => d.id === x[1])) || !among(FINISH, x[6]) || !among(NUMS, x[7]) || o > 63 || o >= TINY + HUGE) return null;
   const d = { p: x[1], a: '#' + x[2], b: '#' + x[3], n: '#' + x[4], t: '#' + x[5], f: x[6], s: x[7], o, m: 'n', k: 0, url: '' }; if (x[11]) { d.m = x[9]; d.k = parseInt(x[10], 16) & 0xfffff; d.url = x[11]; if (d.m === 'n' && !d.k) d.url = ''; } return d;
 }
 export const writeDie = (d, url = d.url) => `own:${[d.p, ...[d.a, d.b, d.n, d.t].map(c => c.slice(1).toLowerCase()), d.f, d.s, d.o].join('.')}${url && (d.m !== 'n' || d.k) ? `.${d.m}${d.k.toString(16)}.${url}` : ''}`;

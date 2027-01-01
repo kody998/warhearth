@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Names } from '../server/rules/names.js';
 import { arrange } from '../shared/layout.js';
-import { deckText, engineName, loadNames, unknownCards } from '../server/rules/table.js';
+import { deckText, engineName, loadNames, unknownCards, RulesTable } from '../server/rules/table.js';
+import { kindOf } from '../server/rules/view.js';
 import { Mirror } from '../server/rules/mirror.js';
 import { friendly } from '../server/rooms.js';
 import { PREFS } from '../server/rules/engine.js';
@@ -39,4 +40,16 @@ test('no folder the rules engine needs is empty', async () => {
   const { readdir } = await import('node:fs/promises'), empty = [];
   const walk = async d => { const all = await readdir(d, { withFileTypes: true }); if (!all.length) empty.push(d); for (const e of all) if (e.isDirectory() && e.name !== 'java') await walk(`${d}/${e.name}`); };
   await walk(new URL('../rules', import.meta.url).pathname.replace(/%20/g, ' ')); assert.deepEqual(empty, []);
+});
+
+test('a question whose buttons the engine switched off by mistake gets them back, and a real "nothing to press" stays as it is', async () => {
+  let say; const engine = { dead: false, seat: (id, on) => { say = on; return { send() {} }; } }, got = [], T = new RulesTable(engine, [{ id: 'a', name: 'Ana' }], (id, m) => got.push(m)), s = T.open(T.players[0]), nap = ms => new Promise(r => setTimeout(r, ms));
+  const b = (label, enabled) => ({ label, enabled }), p = (message, ok, cancel, more) => say({ t: 'prompt', message, ok, cancel, selectable: [], selectablePlayers: [], selectableStack: [], ...more }), off = [b('OK', false), b('Cancel', false)], coin = [b('heads', true), b('tails', true)], WAIT = 'Waiting for Ben...', Q = 'Planar Chaos - Call coin flip';
+  // As it was recorded: the new buttons, the engine's note, the note switches them off, and then the words of the question.
+  p('', ...coin); p(WAIT, ...coin); p(WAIT, ...off); p(Q, ...off); p(Q, ...off); assert.equal(kindOf(s.prompt), 'wait'); await nap(260); assert.equal(kindOf(s.prompt), 'pick'); assert.deepEqual([s.prompt.message, s.prompt.ok.label, s.prompt.cancel.label, s.prompt.ok.enabled], [Q, 'heads', 'tails', true]); assert.equal(got.at(-1), s.prompt); assert.equal(got.length, 6);
+  // The right way round nothing is added.
+  p(WAIT, ...coin); p(Q, ...coin); await nap(260); assert.equal(got.length, 8);
+  // Waiting for somebody else, and a choice among cards, are meant to have no buttons. Nor does a question bring back what an earlier one had.
+  p(WAIT, ...coin); p(WAIT, ...off); await nap(260); assert.equal(got.length, 10); p('Choose a creature', ...off); p('Choose a creature', ...off, { selectable: [{ ref: 7 }] }); await nap(260); assert.equal(got.length, 12); assert.equal(s.prompt.ok.enabled, false);
+  s.litAt -= 5000; p('Something else', ...off); await nap(260); assert.equal(got.length, 13);
 });

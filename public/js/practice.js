@@ -27,6 +27,11 @@ export class Practice {
     this.el.classList.toggle('shut', !open);
     this.el.replaceChildren(h('header', h('button.ptog', { type: 'button', ...(tight.matches ? { 'aria-haspopup': 'dialog' } : { 'aria-expanded': String(open) }), onclick: () => this.toggle() }, h('b', `Turn ${v.turn.n}`), h('span', size ? `Land next: ${pct(o[0][2])}` : 'No cards left'), icon('down')), ibtn('Start over with a new hand', 'shuffle', () => this.again(), 'pagain')), ...(open ? [h('div.pbody', ...this.inside())] : []));
   }
+  // It ends above your deck, which is there to be tapped. What doesn't fit scrolls.
+  fit() {
+    if (this.el.hidden || !this.open || tight.matches || performance.now() < (this.next || 0)) return; this.next = performance.now() + 200; const g = this.g, e = this.el, r = g.flat?.on ? null : g.board.deckRect(g.view.me), room = r ? Math.round(r.t - e.offsetTop - 8) : 0;
+    const cap = !r || r.r < e.offsetLeft - 6 ? 0 : room > 230 ? room : this.cap || 0; if (Math.abs(cap - (this.cap || 0)) > 3) { this.cap = cap; e.style.maxHeight = cap ? `min(${cap}px, calc(100% - 116px - var(--st,0px) - var(--turnh,190px)))` : ''; }
+  }
   // What it knows: the chances for your next card, what you've dealt, and the way out.
   inside(s) {
     const v = this.g.view, { n: size, o } = this.left(), all = o.reduce((s, x) => s + x[1], 0), dealt = v.settings.life - (v.players.dummy?.life ?? v.settings.life), seven = all ? 1 - Array.from({ length: Math.min(3, all) }, (_, i) => (all - o[0][1] - i) / (all - i)).reduce((a, b) => a * Math.max(0, b), 1) : 0;

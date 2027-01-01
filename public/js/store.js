@@ -9,7 +9,7 @@ export const set = async (k, v) => { mem.set(k, v); heard(k); await kv('readwrit
 let P; try { P = JSON.parse(localStorage.getItem('warhearth') || '{}'); } catch { P = {}; }
 export const prefs = P; export const savePrefs = o => { Object.assign(P, o); try { localStorage.setItem('warhearth', JSON.stringify(P)); } catch { /* private mode */ } if (Object.keys(o).some(k => LOOK.includes(k) || k === 'looks' || SET.includes(k))) heard('prefs'); };
 // How you look at the table, and the settings that are about you rather than about this device.
-export const LOOK = ['mat', 'sleeve', 'face', 'die'], SET = ['rivals', 'perDeck', 'handDice', 'handNote', 'pace', 'menu', 'learn', 'tips', 'toyed', 'watch', 'calls', 'follow', 'prices', 'arena', 'table', 'pokes', 'hues', 'side'];
+export const LOOK = ['mat', 'sleeve', 'shell', 'face', 'die'], SET = ['rivals', 'perDeck', 'handDice', 'handNote', 'pace', 'menu', 'learn', 'tips', 'toyed', 'watch', 'calls', 'follow', 'prices', 'arena', 'table', 'pokes', 'hues', 'side'];
 // With an account, throwing something out is written down, so your other devices throw it out too. Something that's merely missing here is fetched again instead.
 export const threwOut = (...ks) => { if (P.acct) savePrefs({ gone: [...new Set([...P.gone || [], ...ks])].slice(-600) }); };
 export const newId = () => Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
@@ -19,7 +19,7 @@ export async function deleteDeck(id) { threwOut('d:' + id); await set('decks', (
 export const collection = async () => get('collection', {}); // oracle id -> {q, def}
 export async function own(def, d) { const c = { ...await collection() }, k = def.oid || def.id, q = (c[k]?.q || 0) + d; if (q <= 0) { delete c[k]; if (!Object.keys(c).some(x => x[0] === k[0])) threwOut('c:' + k[0]); } else c[k] = { q, def }; await set('collection', c); return Math.max(0, q); }
 export const customCards = async () => get('custom', []);
-export async function exportAll() { return { v: 1, key: P.key, decks: await decks(), collection: await collection(), custom: await customCards(), prefs: { name: P.name, mat: P.mat, sleeve: P.sleeve, face: P.face, die: P.die, looks: P.looks } }; }
+export async function exportAll() { return { v: 1, key: P.key, decks: await decks(), collection: await collection(), custom: await customCards(), prefs: { name: P.name, mat: P.mat, sleeve: P.sleeve, shell: P.shell, face: P.face, die: P.die, looks: P.looks } }; }
 // A new device takes on the look you bring. One where you've already chosen keeps its own.
 const USUAL = { mat: 'gang', sleeve: 'classic', die: 'shadow' };
 export async function importAll(j) {

@@ -25,10 +25,17 @@ export class RulesTable {
   constructor(engine, players, onSeat) { this.engine = engine; this.seats = new Map(); this.onSeat = onSeat; const used = new Set(); this.players = players.map((p, i) => { const base = clean(p.name) || `Player ${i + 1}`; let n = base, k = 2; while (used.has(n.toLowerCase())) n = `${base.slice(0, 20)} ${k++}`; used.add(n.toLowerCase()); return { ...p, name: n }; }); }
   open(p) {
     const s = { p, mirror: new Mirror(), lobby: null, hello: null, prompt: null, asks: new Map(), notes: [], choice: null, imported: null }; this.seats.set(p.id, s);
-    s.link = this.engine.seat(p.id, m => {
-      this.heard = Date.now(); if (m.t === 'state') { s.mirror.apply(m); if (m.full) s.fulls = (s.fulls || 0) + 1; } else if (m.t === 'hello') s.hello = m; else if (m.t === 'lobby') s.lobby = m.table; else if (m.t === 'prompt') s.prompt = m; else if (m.t === 'request' && /^AI can't play these cards/.test(m.message || m.title || '')) return void s.link.send('reply', { id: m.id, value: true }); else if (m.t === 'request') s.asks.set(m.id, m); else if (m.t === 'notice' || m.t === 'error') s.notes.push([m.title, m.message].filter(Boolean).join(': ')); else if (m.t === 'hostChoice') s.choice = m; else if (m.t === 'importResult') s.imported = m; else if (m.t === 'gameOver') s.over = m;
+    const hear = m => {
+      this.heard = Date.now(); if (m.t === 'state') { s.mirror.apply(m); if (m.full) s.fulls = (s.fulls || 0) + 1; } else if (m.t === 'hello') s.hello = m; else if (m.t === 'lobby') s.lobby = m.table; else if (m.t === 'prompt') { s.prompt = m; this.relight(s, m, hear); } else if (m.t === 'request' && /^AI can't play these cards/.test(m.message || m.title || '')) return void s.link.send('reply', { id: m.id, value: true }); else if (m.t === 'request') s.asks.set(m.id, m); else if (m.t === 'notice' || m.t === 'error') s.notes.push([m.title, m.message].filter(Boolean).join(': ')); else if (m.t === 'hostChoice') s.choice = m; else if (m.t === 'importResult') s.imported = m; else if (m.t === 'gameOver') s.over = m;
       this.onSeat?.(p.id, m, s);
-    }); return s;
+    }; s.link = this.engine.seat(p.id, hear); return s;
+  }
+  // A yes-or-no question comes with its buttons first and its words right after. When the engine's own "Waiting for ..." falls between the two, it switches
+  // the new buttons off for good: the question stands there and nobody can answer it. So if a question stays dark, the buttons it came with are put back.
+  relight(s, m, hear) {
+    clearTimeout(s.dark); if (m.ok?.enabled || m.cancel?.enabled) { s.lit = { ok: m.ok, cancel: m.cancel, focusOk: m.focusOk }; s.litAt = Date.now(); return; }
+    if (!s.lit || Date.now() - s.litAt > 2000 || !m.message || /^Waiting for /.test(m.message) || m.priority || m.opening || m.starterChoice || [m.selectable, m.selectablePlayers, m.selectableStack].some(l => l?.length)) return;
+    s.dark = setTimeout(() => { if (s.prompt === m && !this.engine.dead) hear({ ...m, ...s.lit }); }, 200); s.dark.unref?.();
   }
   async until(what, f, ms = 30000) { const t = Date.now(), step = [what, 0]; (this.steps ||= []).push(step); for (const end = t + ms; Date.now() < end; await nap(40)) { if (this.engine.dead) throw new Error('The rules engine stopped.'); const v = f(); step[1] = Date.now() - t; if (v) return v; } throw Object.assign(new Error(`The rules engine didn’t finish: ${what}.`), { notes: [...this.seats.values()].flatMap(s => s.notes) }); }
   async start({ anyway = false } = {}) {

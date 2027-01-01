@@ -139,6 +139,8 @@ export class Window {
   async build() { const ok = await this.w.build(); if (!ok) return null; this.w.react('turn', { on: true }); this.look(0, 0); this.w.tick(.016); return this; }
   // From here. The frame stays where it is, and everything behind it shifts.
   look(x, y) { const c = this.cam, [W, D] = this.half, h = this.far, n = 1, k = n / h; this.x = x; this.y = y; c.position.set(x, h, y); c.quaternion.set(-Math.SQRT1_2, 0, 0, Math.SQRT1_2); c.updateMatrixWorld(); c.near = n; c.far = h + 30; c.projectionMatrix.makePerspective((-W - x) * k, (W - x) * k, (D + y) * k, (-D + y) * k, n, h + 30, c.coordinateSystem, c.reversedDepth); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
+  // From a real place: what you see through the opening is exactly what you'd see through a hole in the card.
+  from(x, h, y) { const c = this.cam, [W, D] = this.half, n = Math.max(h * .12, h - 9), f = h + 30, k = n / h; c.position.set(x, h, y); c.quaternion.set(-Math.SQRT1_2, 0, 0, Math.SQRT1_2); c.updateMatrixWorld(); c.near = n; c.far = f; c.projectionMatrix.makePerspective((-W - x) * k, (W - x) * k, (D + y) * k, (-D + y) * k, n, f, c.coordinateSystem, c.reversedDepth); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); }
   tick(dt) { const t = this.t = (this.t || 0) + dt; if (t > (this.next || 0)) { this.next = t + 1.6 + Math.random() * 3; const a = this.w.part?.at || [0, 0]; this.w.gaze((a[0] + (Math.random() - .5) * 5) * this.w.k, (a[1] + (Math.random() - .5) * 5) * this.w.k); } this.w.tick(dt); }
   dispose() { this.w.dispose(); }
 }

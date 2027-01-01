@@ -16,6 +16,7 @@ import { quickActions, colorOf } from '../shared/cardtext.js';
 import { hasArt } from '../shared/dice.js';
 import { numericPT, gift } from '../shared/engine.js';
 import { badge } from '../shared/badge.js';
+import { DeckPop } from './deckpop.js';
 import { Flat } from './flat.js';
 import { whyNot, read, has, choosing, mostX, tell } from '../shared/rules.js';
 import { counters } from '../shared/count.js';
@@ -89,7 +90,7 @@ export class Game {
     const v = this.view, c = v.cards[iid], at = v.cards[id], k = at?.n || 1, go = (n, w) => { this.act({ a: 'block', iid, attacker: id, many: n, each: w === 'each' }); then?.(); }; if (!(c?.n > 1)) return go(1);
     this.many(c, { title: `How many block ${this.name(at)}?`, value: k > 1 ? undefined : Math.min(c.n, 1), ways: k > 1 ? [['each', 'One on each', Math.min(c.n, k)], ['one', 'All on one', c.n]] : null, ok: n => `Block with ${num(n)}`, go, no: then });
   }
-  destroy() { clearTimeout(this.auto); this.net.linger = null; this.watcher.clear(); this.roller?.destroy(); this.gates?.remove(); this.arrow?.hide(); audio.hush(); removeEventListener('keydown', this.key); clearInterval(this.tipT); this.asleep?.(); this.reader?.destroy(); this.big?.destroy(); this.stage?.dispose(); this.root.remove(); document.querySelectorAll('.sheetwrap').forEach(s => s.remove()); }
+  destroy() { clearTimeout(this.auto); this.decks?.shut(); this.net.linger = null; this.watcher.clear(); this.roller?.destroy(); this.gates?.remove(); this.arrow?.hide(); audio.hush(); removeEventListener('keydown', this.key); clearInterval(this.tipT); this.asleep?.(); this.reader?.destroy(); this.big?.destroy(); this.stage?.dispose(); this.root.remove(); document.querySelectorAll('.sheetwrap').forEach(s => s.remove()); }
   get my() { return this.view.players[this.view.me]; }
   get myTurn() { return this.view.turn.active === this.view.me; }
   def(c) { return c && !c.hidden ? this.net.defs[c.def] : null; }
@@ -254,9 +255,10 @@ export class Game {
 
   // ---- selecting and acting on cards
   tap(x, dbl, menu) {
-    if (x.who) return this.mode ? this.pick(x.who, {}) : this.lookAt(x.who); if (x.dial && this.mode?.kind !== 'ping') return this.lifeSheet(); if (this.mode) return this.pick(x.iid || (x.pile ? null : x.seat?.pid), x); if (x.pile && !x.iid) return x.pile.pid === this.view.me ? this.library() : this.playerSheet(x.pile.pid); if (!x.iid) { const had = this.sel; this.select(null); if (!had) this.lookAt(x.seat?.pid); return; }
+    if (x.who) return this.mode ? this.pick(x.who, {}) : this.lookAt(x.who); if (x.dial && this.mode?.kind !== 'ping') return this.lifeSheet(); if (this.mode) return this.pick(x.iid || (x.pile ? null : x.seat?.pid), x); if (x.pile && !x.iid) return this.deckTap(x.pile.pid, x); if (!x.iid) { if (this.decks?.el) return this.decks.shut(); /* a tap beside the deck's panel only puts it away */ const had = this.sel; this.select(null); if (!had) this.lookAt(x.seat?.pid); return; }
     const c = this.view.cards[x.iid]; if (!c) return; if (['graveyard', 'exile'].includes(c.zone)) return this.zone(c.owner, c.zone); if (dbl && c.zone === 'battlefield' && this.canMove(x.iid) && !menu) { this.act({ a: 'tap', iids: [x.iid] }); return; } audio.sfx('click'); this.tapped = c.zone === 'battlefield' && !menu && performance.now(); this.select(x.iid);
   }
+  deckTap(pid, x) { (this.decks ||= new DeckPop(this)).tap(pid, x && { x: x.px, y: x.py }); }
   // Tapping a mat sits you in front of it. Tapping again brings you back.
   lookAt(pid) { if (!pid) return; if (this.flat?.on) noGhost(this.root); /* the turn bar slides in right under the finger */ if (this.flat?.on && pid === this.view.me) { this.flat.near = true; return this.board.home(); } if (this.board.focus === pid || pid === this.view.me) { if (this.board.focus) this.board.home(); } else this.board.focusSeat(pid); }
   select(iid) { if (this.part?.iid !== iid) this.part = null; if (iid && this.panel.hidden && window.event?.type === 'pointerup') noGhost(this.panel); this.sel = iid; this.board.sel = new Set(iid ? [iid] : []); for (const [i, e] of this.handEls) e.classList.toggle('on', i === iid); this.drawPanel(); if (!iid) this.watcher?.late(); }
@@ -483,12 +485,12 @@ export class Game {
   }
   float(p, t, cls) { if (this.flat?.on) return; const s = this.stage.screen(p); if (!s.ok || s.x < -40 || s.x > this.stage.w + 40) return; const e = h('div.fl', { class: cls, style: { left: Math.max(30, Math.min(this.stage.w - 30, s.x)) + 'px', top: Math.max(70, s.y) + 'px' } }, t); this.floats.append(e); setTimeout(() => e.remove(), 1700); }
   drawLabels(b) {
-    this.big?.check(); if (this.flat?.on) return;
+    this.big?.check(); this.decks?.place(); this.prac?.fit(); if (this.flat?.on) return;
     const v = this.view, S = this.stage, out = [], unit = S.h / (2 * Math.tan(S.camera.fov * Math.PI / 360)); const put = (key, p, cls, make, sig, sc = 1) => { const s = S.screen(p), dist = p.distanceTo(S.camera.position), z = unit * b.cw / dist / 74 * sc; if (!s.ok || z < (cls === 'qty' ? .1 : .3) || s.x < -20 || s.y < 40 || s.x > S.w + 20 || s.y > S.h) return; if (cls === 'np') s.x = Math.max(62, Math.min(S.w - 62, s.x)); out.push([key, s, Math.max(cls === 'qty' ? .62 : 0, Math.min(1.5, z)), cls, make, sig]); // how many there are is worth reading from any distance
     };
     for (const [iid, m] of b.cards) { const c = v.cards[iid]; if (c?.n > 1 && (c.zone === 'battlefield' || c.zone === 'stack')) put('q' + iid, m.localToWorld(m.position.clone().set(0, .5, 0)), 'qty', () => [h('b', `×${brief(c.n)}`)], String(c.n), c.zone === 'stack' ? 1.1 : .95); if (!c || c.zone !== 'battlefield') continue; const g = badge(this.rs, c, this.def(c)?.faces[c.face || 0]); if (g) put(iid, m.localToWorld(m.position.clone().set(0, -.34, 0)), 'cl', () => [g.text && h('b', { class: g.hurt ? 'dmg' : '' }, g.text, g.hit && h('i', { 'aria-label': `${g.hit.slice(1)} damage` }, g.hit)), ...g.ks.map(([k, n]) => h('span', { class: k === '+1/+1' ? 'pl' : k === '-1/-1' ? 'mi' : '' }, k === 'loyalty' ? h('b', brief(n)) : /\/|loy/.test(k) ? `${brief(n)}× ${k}` : `${k} ${brief(n)}`)), g.note && h('em', g.note)], g.sig, .76); if (this.doom?.has(iid)) put('d' + iid, m.localToWorld(m.position.clone().set(0, .1, 0)), 'doom', () => [icon('skull')], '1', 1); }
     for (const pid of v.order) if (pid !== v.me && b.focus !== pid) { const p = v.players[pid]; put('n' + pid, b.handPos(pid).setY(2.7), 'np', () => [p.face ? h('i.npf', { style: { '--pc': p.color } }, portrait(p)) : h('i', { style: { background: p.color } }), p.name], p.name + p.out + p.face, 1.15 * b.ps); }
-    for (const [pid] of b.seats) { const p = v.players[pid], pile = { library: p.zones.library, graveyard: p.zones.graveyard.length, exile: p.zones.exile.length }; for (const [z, n] of Object.entries(pile)) if (n) put(pid + z, b.world(pid, PILES[z][0], PILES[z][1], z === 'library' ? n * .0085 + .1 : .3), 'pl2', () => [n], String(n), .85 * b.ps); }
+    for (const [pid] of b.seats) { const p = v.players[pid], pile = { library: p.zones.library, graveyard: p.zones.graveyard.length, exile: p.zones.exile.length }; for (const [z, n] of Object.entries(pile)) if (n) put(pid + z, b.world(pid, PILES[z][0], PILES[z][1], z === 'library' ? (b.seats.get(pid).deck?.h || 0) + .1 : .3), 'pl2', () => [n], String(n), .85 * b.ps); }
     const live = new Set(); this.lb ||= new Map(); for (const [k, s, z, cls, make, sig] of out) { live.add(k); let e = this.lb.get(k); if (!e) { e = h('div'); this.lb.set(k, e); this.labels.append(e); } if (e.sig !== sig) { e.sig = sig; e.className = cls; e.replaceChildren(...make().filter(Boolean)); } e.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px) translate(-50%,-50%) scale(${z.toFixed(2)})`; } for (const [k, e] of this.lb) if (!live.has(k)) { e.remove(); this.lb.delete(k); }
   }
 }

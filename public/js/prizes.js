@@ -4,6 +4,7 @@ import { prefs as P, savePrefs } from './store.js';
 import { OFFLINE } from './api.js';
 import { DEEP, PRIZES, KINDS, REAL, best, has, won, howTo, nameOf, nextDeep, nextUp, pointsOf, prizeOf, progress, setNamed } from '../shared/rewards.js';
 import { moving } from './living.js';
+import { closeup, small } from './closeup.js';
 import { dieUrl } from './roller.js';
 import { worn, wearHere, sleeved } from './look.js';
 import { L, on } from './league.js';
@@ -29,8 +30,8 @@ export async function use(app, p, after) { const was = worn(app, p.kind); if (p.
 // ---- one of them, up close
 export function prizeSheet(app, p, after) {
   const got = has(p, rec()), body = h('div.pzview', { class: 'k-' + p.kind }), pic = h('div.pzbig'); let spin; const s = sheet(nameOf(p), body, { cls: 'pzone', onclose: () => spin?.dispose() }), acts = h('div.row.mid'), draw = () => acts.replaceChildren(using(p) ? h('p.pzin', icon('check'), 'You’re using it') : btn('Use it', 'check', () => use(app, p, () => { draw(); after?.(); }), 'go big')); draw();
-  body.append(pic, h('p.pzk', h('b', kindOf(p)), h('small', setNamed(p.set).from)), p.deep && p.kind === 'mat' && tries(() => spin), p.deep && h('p.pzsay', p.kind === 'die' ? 'Look behind the numbers: somebody lives in there. They like a 20, and they don’t like a 1.' : p.kind === 'sleeve' ? 'A window the size of a card. It looks deeper as it moves in your hand.' : setNamed(p.set).say), got ? acts : h('div.pzfar', h('b', icon('lock'), howTo(p)), bar(progress(p, rec())), h('span', far(p)), p.need.points && h('small', WAYS)));
-  if (p.kind === 'die') { pic.append(picOf(p)); spun(pic, p.v).then(x => { if (s.el.isConnected) spin = x; else x?.dispose(); }).catch(() => { /* the photo stays */ }); } else { const w = Math.min(p.kind === 'mat' ? 520 : 230, innerWidth - 60); pic.append(picOf(p, w)); if (p.deep) look(pic, p, w).then(x => { if (s.el.isConnected) spin = x; else x?.dispose(); }).catch(() => { /* the picture stays */ }); } return s;
+  body.append(pic, h('p.pzk', h('b', kindOf(p)), h('small', setNamed(p.set).from)), p.deep && p.kind === 'mat' && tries(() => spin), p.deep && h('p.pzsay', p.kind === 'die' ? 'Look behind the numbers: somebody lives in there. They like a 20, and they don’t like a 1.' : p.kind === 'sleeve' ? 'A window the size of a card, in a frame of its own. Turn it, tilt it, tap it.' : setNamed(p.set).say), got ? acts : h('div.pzfar', h('b', icon('lock'), howTo(p)), bar(progress(p, rec())), h('span', far(p)), p.need.points && h('small', WAYS)));
+  if (p.kind === 'die') { pic.append(picOf(p)); spun(pic, p.v).then(x => { if (s.el.isConnected) spin = x; else x?.dispose(); }).catch(() => { /* the photo stays */ }); } else { if (p.kind === 'sleeve') { const cu = spin = closeup({ w: Math.round(Math.min(250, innerWidth - 60, innerHeight * .34)), sleeve: p.v }); pic.append(cu.el); return s; } const w = Math.min(520, innerWidth - 60); pic.append(picOf(p, w)); if (p.deep) look(pic, p, w).then(x => { if (s.el.isConnected) spin = x; else x?.dispose(); }).catch(() => { /* the picture stays */ }); } return s;
 }
 // A die turning slowly in the light. Drag it to look at it from all sides.
 async function spun(host, id) {
@@ -42,7 +43,7 @@ async function spun(host, id) {
 // ---- a small one, to tap. Locked ones can be looked at too, and say what they take.
 export function prizeTile(app, p, { pick, w = 190, after } = {}) {
   const got = has(p, rec()), on = got && using(p); return h('button.pz', { type: 'button', class: `k-${p.kind} ${got ? 'got' : 'lock'} ${on ? 'on' : ''}`, 'aria-label': `${nameOf(p)}, ${kindOf(p)}. ${on ? 'In use' : got ? 'Yours' : howTo(p)}`, onclick: () => (got && pick ? pick(p) : prizeSheet(app, p, after)) },
-    h('i.pzp', picOf(p, p.kind === 'mat' ? w : Math.round(w * .44)), p.deep && h('i.pz3', '3D'), !got && h('i.pzl', icon('lock'))), h('span', h('b', nameOf(p)), h('small', kindOf(p)), h('em', on ? [icon('check'), 'In use'] : got ? 'Yours' : howTo(p))));
+    h('i.pzp', p.kind === 'sleeve' ? small(p.v, Math.round(w * .41), picOf(p, 90)) : picOf(p, p.kind === 'mat' ? w : Math.round(w * .44)), p.deep && h('i.pz3', '3D'), !got && h('i.pzl', icon('lock'))), h('span', h('b', nameOf(p)), h('small', kindOf(p)), h('em', on ? [icon('check'), 'In use'] : got ? 'Yours' : howTo(p))));
 }
 // The tab in the pickers: the ones of a kind, yours first.
 export function prizeGrid(app, kind, pick) { const l = PRIZES.filter(p => p.kind === kind), r = rec(); return h('div', h('div.pzgrid', [...l.filter(p => has(p, r)), ...l.filter(p => !has(p, r))].map(p => prizeTile(app, p, { pick: x => pick(x.v), w: 170 }))), h('p.dim.fine', 'You win these by playing. ', WAYS, ' The ones in 3D come with your rank, or with the games you finish.')); }
