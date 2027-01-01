@@ -1023,3 +1023,8 @@ html:not([data-text=""]) :is(.ctext,.words p,.words summary,.stackbox .st p,.ask
 /* A card whose picture is still being looked up: a plain back, not the browser's sign for a broken picture. */
 img[src=""]{visibility:hidden}
 @media(max-height:480px){.tip{width:auto;max-width:none;padding:4px 5px 4px 11px;font-size:14px;gap:9px}.tip>.ic{width:20px;height:20px}}
+/* A second commander: the way in stands under the first one, and every choice shows the colors the deck would have. */
+.mateb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin:10px 0 2px;padding:8px 10px;border:1.5px dashed #d9b06a99;border-radius:10px;background:#2a1a0e99;color:#ffe2a0;font:700 15px/1.2 var(--btn);text-align:center;cursor:pointer}
+.mateb .ic{flex:0 0 auto;width:15px;height:15px}.mateb:hover{background:#3d2713;border-color:#ffd98a}.mateb:focus-visible{outline:2px solid #ffe2a0;outline-offset:2px}
+.swaps .bopt>.mcol{display:flex;gap:3px;min-height:0;margin-top:3px;font-size:14px}
+@media(max-width:350px){.btool{flex-wrap:wrap}.sprb{flex:1 1 100%}.sprw button{font-size:15px}.mtabs.four button{font-size:13px;padding-inline:2px}}

@@ -252,7 +252,7 @@ check('a loop that runs by itself: two triggers feed each other until somebody i
   assert.equal(a.view.status, 'ended', 'it ends'); assert.equal(a.view.winner, a.pid); assert.ok(let1 >= 3 && most > let1, `seen from round ${let1} to ${most}`); assert.ok(asked <= 2 * let1 + 4, `Ben was asked ${asked} times`); assert.ok(a.me(b).life <= 0); assert.equal(a.me().life, 40 + 60 - a.me(b).life, 'and gained exactly what Ben lost, but for the last of it: he was dead first');
 }));
 check('a loop nobody can stop ends the game as a draw, and the screen can say why', () => crew(['Ana', 'Ben', 'Cy'], async (P, a, b, c) => {
-  await P.board([{ battlefield: ['Marauding Raptor', ...lands('GGGGGGGG')], hand: ['Polyraptor'] }, {}, {}]); for (const s of P.seats) s.act({ a: 'auto', v: true }); await a.play('Polyraptor'); for (const end = Date.now() + 52000; a.view.status === 'playing' && Date.now() < end;) await wait(60);
+  await P.board([{ battlefield: ['Marauding Raptor', ...lands('GGGGGGGG')], hand: ['Polyraptor'] }, {}, {}]); const g = P.rules, end1 = g.finish.bind(g); g.finish = (...x) => { g.loops.spun(g.table.host); return end1(...x); }; /* as on a busy server: word of the end comes when the stack has long been empty */ for (const s of P.seats) s.act({ a: 'auto', v: true }); await a.play('Polyraptor'); for (const end = Date.now() + 52000; a.view.status === 'playing' && Date.now() < end;) await wait(60);
   assert.equal(a.view.status, 'ended'); assert.ok(!a.view.winner, 'nobody won'); assert.equal(a.view.why, 'loop'); await P.until(() => b.view.why === 'loop' && c.view.why === 'loop', 4000);
 }));
 check('sixty-one triggers at once are a lot of triggers, not an endless loop', () => crew(['Ana', 'Ben'], async (P, a, b) => {

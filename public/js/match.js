@@ -17,7 +17,7 @@ import * as lg from './league.js';
 import * as audio from './audio.js';
 const mugs = () => h('img.crest.mugs', { src: 'assets/menu/mugs.webp', alt: '' });
 const { L } = lg, WANT = [['any', 'Any number'], ['duel', '2 players'], ['pod', '3 or 4']], many = (n, w) => `${n} ${n === 1 ? w : w + 's'}`, clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const fit = d => problems(d).filter(x => !/may not be able/.test(x))[0], slim = d => ({ name: d.name, tokens: (d.tokens || []).slice(0, 60), cards: d.cards.map(c => ({ q: c.q, commander: !!c.commander, def: { name: c.def.name, id: c.def.id } })) });
+const fit = d => problems(d)[0], slim = d => ({ name: d.name, tokens: (d.tokens || []).slice(0, 60), cards: d.cards.map(c => ({ q: c.q, commander: !!c.commander, def: { name: c.def.name, id: c.def.id } })) });
 
 // ---- standing in line
 const S = { state: null, app: null, deck: null, casual: false, band: 0, since: 0, here: {}, offer: null }; let ws, timer, tries = 0, lock, title, found, pill, ticking; const subs = new Set();

@@ -167,7 +167,7 @@ export class Loops {
     const fresh = !s.seen.includes(list[0]) && !list.includes(s.seen[0]); s.seen = list; if (!fresh) return; /* one more on a pile isn't another round */ if (s.on) { if (s.list.at(-s.on) !== t.sig) return this.spun(seat, t.sig); s.list.push(t.sig); s.list.shift(); s.n += 1 / s.on; return; }
     s.list = [...s.list, t.sig].slice(-60); const l = s.list, p = rounds(l); if (!p || l.length < 3 * p || l.slice(-3 * p, -2 * p).some((x, i) => x !== l[l.length - p + i])) return; this.quick(true); Object.assign(s, { on: p, n: 3, pid: this.g.pidOf(seat.mirror, seat.mirror.at(list[0])?.ActivatingPlayer) }); this.g.soon(seat);
   }
-  spun(seat, next) { const s = seat.spin, was = s?.on; if (!s) return; seat.spin = { seen: s.seen, list: next ? [next] : [] }; if (was) { if (!this.on && ![...this.g.table.seats.values()].some(x => x.spin?.on)) this.quick(false); this.g.soon(seat); } }
+  spun(seat, next) { const s = seat.spin, was = s?.on; if (!s) return; seat.spin = { seen: s.seen, list: next ? [next] : [], was: was ? Date.now() : s.was }; if (was) { if (!this.on && ![...this.g.table.seats.values()].some(x => x.spin?.on)) this.quick(false); this.g.soon(seat); } }
   // What everybody sees of it.
   news(seat) { const o = this.on, w = seat.spin; if (o?.hold) return null; if (!o) return w?.on ? { pid: w.pid, at: Math.floor(w.n), self: true, ...(w.calm && { calm: true }) } : null; const s = (Date.now() - o.t) / 1000, done = o.at - 1; return { pid: o.seat.p.id, at: o.at, of: o.of, ...(o.calm.has(seat) && { calm: true }), ...(s > 3 && done > 2 && { left: Math.ceil(s / done * (o.of - done)) }) }; }
 }

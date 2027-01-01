@@ -46,6 +46,8 @@ Real cards load from the internet as you play, with their full official artwork 
 - **Scan cards** reads the card's name with your camera and asks before adding it.
 - **Make a custom card** lets you design your own, with your own picture.
 
+**Two commanders.** When your commander can share the lead, **Add a partner** stands under it (or **Add a Background**, **Add a Doctor**, **Add a companion**, or the one card it's named for). It only offers cards that can really lead beside it, because the kinds of partner don't mix, and shows the colors your deck would have with both. A full deck then asks which card comes out.
+
 **See the whole deck as cards.** A deck opens laid out in overlapping piles, sorted by type, cost, color or what each card does. Point at a card and it grows; on a phone, tap one and it slides out with buttons to read or swap it. **List** shows the same deck as plain rows. The buttons beside them make the cards bigger or smaller.
 
 **Test it alone** opens a deck on the real table with only a practice dummy across from you. Draw a hand, mulligan, play your turns, attack the dummy, and press **Start over** for a new shuffle and hand as often as you like. A panel shows the chance that your next card is a land, a creature and so on. Beating the dummy tells you which turn you would have won. Nothing you do there counts toward rankings.

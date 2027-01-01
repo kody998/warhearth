@@ -27,7 +27,7 @@ export function lay(list, cols, { most = 14, strip = .118, head = .14 } = {}) {
   const H = Array(cols).fill(0), out = H.map(() => []); for (const p of list) { const parts = Math.ceil(p.cards.length / most), size = Math.ceil(p.cards.length / parts); for (let i = 0; i < parts; i++) { const cards = p.cards.slice(i * size, (i + 1) * size), k = H.indexOf(Math.min(...H)); out[k].push({ ...p, cards, more: i > 0 }); H[k] += head + 1 + strip * (cards.length - 1); } } return out;
 }
 const SIZES = [118, 158, 212], phone = () => matchMedia('(max-width:700px)').matches;
-// `on`: { open, swap, take, add, one (a card there can be many of) }
+// `on`: { open, swap, take, add, one (a card there can be many of), mate (what stands under the commander) }
 export function spread(on) {
   let deck = [], ro = false, fresh = null, up = null, was = 0; const el = h('div.sprc'), bar = h('div.sprb'), size = () => prefs.cardsize ?? 1, way = () => (WAYS[prefs.spread] ? prefs.spread : 'type');
   const cols = () => { const w = el.clientWidth || innerWidth - 40; return phone() ? [3, 2, 1][size()] : Math.max(2, Math.floor((w + 18) / (SIZES[size()] + 18))); };
@@ -38,7 +38,7 @@ export function spread(on) {
   };
   const draw = () => {
     const n = cols(), now = fresh; was = n; up = null; el.style.setProperty('--n', n); bar.replaceChildren(h('div.seg.sprw', { role: 'group', 'aria-label': 'Sort the piles by' }, Object.entries(WAYS).map(([k, [l]]) => h('button', { type: 'button', 'aria-pressed': String(k === way()), onclick: () => { savePrefs({ spread: k }); draw(); } }, l))), h('div.sprz', ibtn('Change the size of the cards', 'grid', () => { savePrefs({ cardsize: (size() + 1) % 3 }); draw(); }, 'cyc'), ibtn('Smaller cards', 'minus', () => { savePrefs({ cardsize: Math.max(0, size() - 1) }); draw(); }, '', { disabled: !size() }), icon('cards'), ibtn('Bigger cards', 'plus', () => { savePrefs({ cardsize: Math.min(2, size() + 1) }); draw(); }, '', { disabled: size() === 2 })));
-    el.replaceChildren(...lay(piles(deck, way()), n, { most: phone() ? 12 : 14 }).map(col => h('div.spcol', col.map(p => h('section.spile', { class: p.more ? 'more' : '' }, h('h3', p.name, p.more ? '' : h('small', String(p.n))), h('div', { role: 'list', 'aria-label': p.name }, p.cards.map(c => card(c, now))))))));
+    el.replaceChildren(...lay(piles(deck, way()), n, { most: phone() ? 12 : 14 }).map(col => h('div.spcol', col.map(p => h('section.spile', { class: p.more ? 'more' : '' }, h('h3', p.name, p.more ? '' : h('small', String(p.n))), h('div', { role: 'list', 'aria-label': p.name }, p.cards.map(c => card(c, now))), !p.more && p.cards[0]?.commander && on.mate?.() || '')))));
     const f = now && el.querySelector('.fresh'); fresh = null; if (f) { const r = f.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 20) f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   };
   new ResizeObserver(() => { if (el.isConnected && el.clientWidth && cols() !== was) draw(); }).observe(el);
