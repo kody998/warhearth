@@ -148,10 +148,11 @@ The host can turn off **Enforce the rules** in the lobby for a free-form table, 
 
 ## Prizes
 
-Winning gets you things: eight paintings that come alive, each as a playmat, a card back and a die, 24 prizes in all. They move on the table, and everyone you play with sees them. Nothing is for sale and nothing is left to luck.
+Winning gets you things: eight paintings that come alive and six worlds in 3D, each as a playmat, a card back and a die, 42 prizes in all. They move on the table, and everyone you play with sees them. Nothing is for sale and nothing is left to luck.
 
 - **Most come with points.** A win against the computer is one point, a win against people is three, and your very first win already earns something.
 - **Some are for something special:** three or five wins in a row, winning with five or twelve different commanders, wins against people, a high rank, or a top-three finish in a league month.
+- **The worlds in 3D** come with your rank, whole, or piece by piece for the games you finish, won or lost. A clock that shows the real time, an old oak, a kraken, graves, the open sky and a dragon's hoard lie under the glass of the playmat. They wake on your turn and react to attacks, hits and your commander. The card backs are windows that look deeper as the card turns, and somebody lives in each die.
 - **You can see them all**, and how far you are, behind the gift button on the first screen. A prize you've won is yours for good, on every device you sign in on.
 
 ## If you run the game

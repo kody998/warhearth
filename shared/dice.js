@@ -103,7 +103,8 @@ export function rollOff(order, winner = null, rnd = Math.random) {
   const rounds = []; let who = [...order]; for (;;) { const r = Object.fromEntries(who.map(i => [i, 1 + Math.floor(rnd() * 20)])); rounds.push(r); const top = Math.max(...Object.values(r)); who = who.filter(i => r[i] === top); if (who.length < 2) break; }
   const got = who[0], to = winner && order.includes(winner) ? winner : got, name = i => (i === got ? to : i === to ? got : i); return { rounds: rounds.map(r => Object.fromEntries(Object.entries(r).map(([i, n]) => [name(i), n]))), winner: to };
 }
-const WAIT = 30000, SLOW = 90000, LAND = 3400;
+// After a tie there's a breath before the next throw counts. It has to be shorter than the .7 s the screen takes to put the die back in your hand (roller.js).
+const WAIT = 30000, SLOW = 90000, LAND = 3400, BREATH = 400;
 export function openRolls(s, winner, now = Date.now(), rnd = Math.random) { const { rounds, winner: w } = rollOff(s.order, winner, rnd); s.first = { id: s.first?.id || 1 + Math.floor(rnd() * 1e9), rounds, winner: w, k: 0, who: Object.keys(rounds[0]), got: {}, thrown: {}, here: {}, at: now, done: 0 }; return s.first; }
 // The table is laid out, but the rules engine hasn't said yet who starts.
 export function holdRolls(s, rnd = Math.random) { s.first = { id: 1 + Math.floor(rnd() * 1e9), k: 0, who: [...s.order], got: {}, thrown: {}, here: {} }; }
@@ -118,7 +119,7 @@ export function throwDie(s, pid, v, ev, now = Date.now(), rnd = Math.random) {
 }
 // Computer players throw a moment after a person has, and nobody can keep the table waiting. Returns the winner once it's settled.
 export function rollTick(s, ev, now = Date.now(), rnd = Math.random) {
-  const f = s.first; if (!f?.rounds) return null; if (f.done) { if (now < f.done) return null; if (f.over) { const i = s.order.indexOf(f.winner), w = [...s.order.slice(i), ...s.order.slice(0, i)].find(x => !s.players[x].out) || f.winner; s.first = null; ev.push({ e: 'first', pid: w }); return w; } Object.assign(f, { k: f.k + 1, got: {}, thrown: {}, done: 0, open: now + 900, at: now, last: 0 }); f.who = Object.keys(f.rounds[f.k]); for (const i in f.here) f.here[i] = now; ev.push({ e: 'again', who: f.who }); return null; }
+  const f = s.first; if (!f?.rounds) return null; if (f.done) { if (now < f.done) return null; if (f.over) { const i = s.order.indexOf(f.winner), w = [...s.order.slice(i), ...s.order.slice(0, i)].find(x => !s.players[x].out) || f.winner; s.first = null; ev.push({ e: 'first', pid: w }); return w; } Object.assign(f, { k: f.k + 1, got: {}, thrown: {}, done: 0, open: now + BREATH, at: now, last: 0 }); f.who = Object.keys(f.rounds[f.k]); for (const i in f.here) f.here[i] = now; ev.push({ e: 'again', who: f.who }); return null; }
   if (now < (f.open || 0)) return null; const here = Object.values(f.here), seen = here.length ? Math.min(...here) : 0, people = f.who.filter(i => !s.players[i].bot), lead = f.last || (!people.length ? (seen || f.at) + 500 : seen && now - seen > 9000 && f.who.length > people.length ? now : 0);
   f.who.forEach((i, n) => { if (f.got[i]) return; const p = s.players[i], due = p.bot ? lead && lead + 420 + n * 260 : !p.connected || p.out ? f.at + 9000 : f.here[i] ? f.here[i] + WAIT : f.at + SLOW; if (due && now >= due && (!p.bot || !ev.length)) throwDie(s, i, null, ev, now, rnd); }); return null;
 }

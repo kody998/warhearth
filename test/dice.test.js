@@ -1,7 +1,8 @@
 // The dice: every throw settles in the tray on the right number, and the roll for the first turn is fair and always ends.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DICE, NUMBERS, FACES, NORMALS, TRAY, toss, tidy, fling, dress, turn, faceUp, headOf, rollOff } from '../shared/dice.js';
+import { readFileSync } from 'node:fs';
+import { DICE, NUMBERS, FACES, NORMALS, TRAY, toss, tidy, fling, dress, turn, faceUp, headOf, rollOff, throwDie, rollTick } from '../shared/dice.js';
 import { createState, addPlayer, act, view, rolling } from '../shared/engine.js';
 
 const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -33,5 +34,10 @@ test('somebody who never throws, or gives up, does not hold the table up', () =>
 });
 test('computer players who tie roll again by themselves, even when no screen is showing the dice', () => {
   const s = table(3); act(s, 'a', { a: 'start', roll: true }); Object.assign(s.first, { rounds: [{ a: 2, b: 9, c: 9 }, { b: 4, c: 17 }], winner: 'c', k: 0, who: ['a', 'b', 'c'] }); let t = Date.now(); const t0 = t; for (let i = 0; s.first && i < 2000; i++) rolling(s, t += 250); assert.equal(s.first, null); assert.equal(s.turn.active, 'c'); assert.ok(t - t0 < 12e4);
+});
+test('after a tie, a throw counts as soon as the screen has put the die back in your hand', () => {
+  const src = readFileSync(new URL('../public/js/roller.js', import.meta.url), 'utf8'), hand = +src.match(/this\.s\.wait\(f\.k \? ([\d.]+) : /)[1] * 1000; assert.ok(hand >= 300);
+  const s = table(2); act(s, 'a', { a: 'start', roll: true }); const [a, b] = s.order; Object.assign(s.first, { rounds: [{ [a]: 9, [b]: 9 }, { [a]: 4, [b]: 17 }], winner: b, k: 0, who: [a, b] }); let t = Date.now(); throwDie(s, a, toss(), [], t); throwDie(s, b, toss(), [], t); while (!s.first.k) rollTick(s, [], t += 200);
+  const ev = []; assert.match(throwDie(s, a, toss(), ev, t + 50), /picked up/); assert.ok(!throwDie(s, a, toss(), ev, t + hand - 200)); assert.equal(ev[0].r, 4);
 });
 test('a die rolled by hand carries the throw, and a chosen die is seen by all', () => { const s = table(2); act(s, 'a', { a: 'start' }); act(s, 'a', { a: 'keep' }); const v = toss(), e = act(s, 'a', { a: 'roll', sides: 20, v }).events[0]; assert.equal(e.v.length, 1); assert.ok(e.v[0].every((x, i) => Math.abs(x - v[i]) < .003)); assert.ok(e.r[0] >= 1 && e.r[0] <= 20); act(s, 'a', { a: 'profile', die: 'storm' }); act(s, 'a', { a: 'profile', die: 'nonsense' }); assert.equal(view(s, 'b').view.players.a.die, 'storm'); });
