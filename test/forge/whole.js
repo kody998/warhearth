@@ -19,6 +19,8 @@ class Player extends Seat {
   take(m) { this.sent.push(JSON.stringify(m, (k, v) => k === 'options' && v?.length > 2000 ? 'every name there is' : k === 'deck' && v?.name ? { ...v, name: 'a deck' } : v)); super.take(m); /* naming a card: the whole dictionary gives nobody away, and neither does a deck that's called after one of its cards */ this.window(); this.look(); clearTimeout(this.t); this.t = setTimeout(() => this.move(), 15); }
   // A card that says to reveal something, or to look at it, among what has just happened. Sometimes it's only on the table a moment after.
   why(back = 25) { const v = this.view, said = v.log.slice(-back).map(l => l.text).join('\n') + '\n' + v.stack.map(i => this.name1(i)).join('\n'); return Object.values(this.defs).find(d => d.faces.some(f => /\breveal|look at|exiles? (the top|cards from the top)/i.test(f.text || '')) && d.faces.some(f => said.includes(f.name)))?.name; }
+  // The text without the longer names this player knows openly: Llanowar Wastes on the table doesn't give away the Wastes in somebody's hand.
+  apart(all, n) { for (const x of [this.shown, this.mine, this.T.common].flatMap(s => [...s.keys()])) if (x.length > n.length && hears(x, n)) all = all.replaceAll(JSON.stringify(x).slice(1, -1), '·'); return all; }
   // Something looks wrong. It is, unless there's a reason for it within a few seconds.
   doubt(what, reason) { this.doubts.push({ what, reason, at: Date.now() }); }
   settled() { this.doubts = this.doubts.filter(d => { if (d.reason()) return false; if (Date.now() - d.at < 6000) return true; this.leaks.push(d.what); return false; }); }
@@ -36,7 +38,7 @@ class Player extends Seat {
   }
   // Once everybody has caught up: is there anything in what was sent to this player that names a card in somebody's hand they've never been shown?
   overheard() {
-    const all = this.sent.splice(0).join('\n'); for (const q of this.T.seats) if (q !== this && q.view?.status === 'playing') for (const i of [...q.view.players[q.pid].zones.hand, ...q.view.players[q.pid].zones.battlefield.filter(i => q.view.cards[i]?.down)]) { const n = q.defs[q.view.cards[i]?.def]?.name; if (n && !this.shown.has(n) && !this.mine.has(n) && !this.T.common.has(n) && hears(all, JSON.stringify(n).slice(1, -1))) this.leaks.push(`“${n}” is ${q.view.cards[i].zone === 'hand' ? 'in the hand of' : 'face down with'} ${q.name}, and ${this.name} was sent it: …${all.slice(Math.max(0, all.indexOf(n) - 160), all.indexOf(n) + 80)}`); }
+    const all = this.sent.splice(0).join('\n'); for (const q of this.T.seats) if (q !== this && q.view?.status === 'playing') for (const i of [...q.view.players[q.pid].zones.hand, ...q.view.players[q.pid].zones.battlefield.filter(i => q.view.cards[i]?.down)]) { const n = q.defs[q.view.cards[i]?.def]?.name; if (n && !this.shown.has(n) && !this.mine.has(n) && !this.T.common.has(n) && hears(this.apart(all, n), JSON.stringify(n).slice(1, -1))) this.leaks.push(`“${n}” is ${q.view.cards[i].zone === 'hand' ? 'in the hand of' : 'face down with'} ${q.name}, and ${this.name} was sent it: …${all.slice(Math.max(0, all.indexOf(n) - 160), all.indexOf(n) + 80)}`); }
   }
   // A card in somebody else's hand may be known when it was on the table before, or when something that was just played says to reveal it or to look at a hand.
   may(i) {
