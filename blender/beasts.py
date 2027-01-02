@@ -426,4 +426,91 @@ def tome():
     for i in range(nx):
         for j in range(ny): a = i*(ny+1)+j; t += [(a, a+ny+1, a+ny+2), (a, a+ny+2, a+1)]
     V_ = np.array(V_); ed = np.minimum(np.minimum(6.6-V_[:, 0], 4.6-abs(V_[:, 1])), 9); b = Bit(V_, t, PAPER, mixc(hexc('#a8813f'), hexc('#efdfb6'), step(-.1, .9, ed)), thin=.75); row(parts, hinge, 'p', [0, 1.5, 3.0, 4.7], [b]); keep('tome-page', parts, hinge, lods=((1, ''), (1, '-m'), (1, '-s')))
+# ---- a whale that leaps through a porthole, and the moon that pulls it
+def curve(xs, ys):
+    from scipy.interpolate import PchipInterpolator
+    f = PchipInterpolator(xs, ys); return lambda x: f(np.clip(x, xs[0], xs[-1]))
+def whale():
+    """Lies along x, its nose at 6. Its back is up (z), its throat is folded like a fan."""
+    parts, hinge = {}, {}; X_ = [0, .35, .9, 1.6, 2.3, 3.0, 3.7, 4.3, 4.8, 5.25, 5.65, 5.95, 6.12]
+    top = curve(X_, [.10, .17, .22, .31, .47, .63, .72, .70, .60, .46, .32, .20, .05]); low = curve(X_, [.09, .16, .22, .32, .50, .72, .88, .92, .86, .72, .52, .30, .06]); wide = curve(X_, [.07, .12, .16, .27, .46, .66, .78, .79, .73, .62, .47, .29, .05]); mid = curve(X_, [.02, .03, .03, .0, -.02, -.02, 0, .02, .03, .04, .03, .0, -.02])
+    f = Field((-.15, -1.0, -1.15), (6.35, 1.0, 1.0), .034); x, y, z = np.moveaxis(f.p, -1, 0); zc = z-mid(x); h_ = np.where(zc > 0, top(x), low(x)); w_ = wide(x); e = np.where(zc > 0, 2.0, 2.25); k0 = (abs(y/w_)**e+abs(zc/h_)**e)**(1/e); d = (k0-1)*np.minimum(w_, h_)*.92; d = np.maximum(d, np.maximum(x-6.12, -.05-x)); f.add(d, 0)
+    for i, a in enumerate(np.linspace(0, 1, 12)): f.add(f.ball((3.95+1.95*a, 0, float(mid(3.95+1.95*a)+top(3.95+1.95*a))-.03), (.20, .09-.05*a, .065)), .10) # the ridge on its nose
+    f.path([(1.95, 0, .36), (1.78, 0, .60), (1.52, 0, .62)], lambda u: .13-.085*u, .20, (1, .42, 1)) # a small fin on its back
+    for i in range(6): f.add(f.ball((1.42-.20*i, 0, float(mid(1.42-.20*i)+top(1.42-.20*i))-.005), (.07, .05, .045)), .06)
+    both(lambda q: f.add(f.ball((4.52, .69*q, -.10), (.15, .08, .12)), .09)); both(lambda q: f.cut(f.ball((4.55, .785*q, -.10), (.075, .07, .06)), .025)) # where its eyes are
+    f.cut(f.bone((4.30, -.055, .78), (4.16, -.055, .78), .030), .05); f.cut(f.bone((4.30, .055, .78), (4.16, .055, .78), .030), .05) # two holes to breathe through
+    v, t = f.mesh(); n = normals(v, t); X1, Y1 = v[:, 0], v[:, 1]; Z1 = v[:, 2]-mid(X1); an = np.arctan2(abs(Y1)/wide(X1), -Z1/np.where(Z1 > 0, top(X1), low(X1))) # 0 is its belly, pi its back
+    lip = np.interp(X1, [4.35, 4.62, 5.0, 5.5, 6.1], [-.42, -.19, .02, .10, .05]); ld = Z1-lip*np.where(lip > 0, top(X1)*1.25, low(X1)*1.0); mouth = np.exp(-(ld/.034)**2)*step(4.30, 4.55, X1); lipv = step(.0, .10, ld)*np.exp(-np.maximum(ld, 0)/.11)*step(4.5, 4.8, X1); v = v-n*(mouth*.062)[:, None]+n*(lipv*.022)[:, None]
+    throat = step(2.55, 3.15, X1)*step(6.02, 5.75, X1)*step(1.62, 1.30, an)*np.where(X1 > 4.4, step(-.02, -.10, ld), 1); ph = an*wide(X1)/wide(3.9)**.5*15.5; pleat = .5+.5*np.cos(ph); v = v-n*(throat*(1-pleat)**1.6*.060)[:, None]
+    n = normals(v, t); r = SEED(5); knobs = [(5.95-.20*i, q*(.02+.052*i+.02*(i % 2)), None) for i in range(7) for q in (1, -1)]+[(5.85-.24*i, q*(.10+.082*i), None) for i in range(5) for q in (1, -1)]+[(5.80-.19*i, .42*q*(.35+.5*i/6), 'low') for i in range(6) for q in (1, -1)]; kn = np.zeros(len(v)); tr = cKDTree(v)
+    for a, b_, s_ in knobs: # the bumps whales have on their heads, one hair in each
+        W_ = float(wide(a)); c_ = float(mid(a)); zz = (float(top(a))*math.sqrt(max(0, 1-min(1, abs(b_)/W_)**2)) if s_ is None else -float(low(a))*.10); q = np.array((a, b_ if s_ is None else math.copysign(W_*.985, b_), c_+zz)); i = tr.query(q)[1]; dd = np.linalg.norm(v-v[i], axis=1); kn = np.maximum(kn, np.clip(1-(dd/.082)**2, 0, 1)**1.3)
+    v = v+n*(kn*.050)[:, None]; n = normals(v, t); v = v+n*(.012*(noise3(v, 2.6, 3)-.5)*2*(1-throat))[:, None]; k = bend(v, t, normals(v, t), 1); dark, blue, pale, cream = hexc('#0b1d2b'), hexc('#1f4a61'), hexc('#a9b7b4'), hexc('#efe6d2')
+    edge = an+.30*(noise3(v, 1.5, 11)-.5)+.10*(noise3(v, 5, 12)-.5); up_ = step(1.28, 1.62, edge+np.where(X1 > 4.4, .32*step(4.4, 5.2, X1), 0)); c = mixc(mixc(cream, pale, noise3(v, 1.2, 9)*.9), mixc(blue, dark, step(1.6, 2.7, an)*.85+.2*noise3(v, 1.1, 4)), up_); c = mixc(c, hexc('#3c6b7c'), step(.52, .80, noise3(v, 2.1, 21))*up_*.35); c = mixc(c, hexc('#0d2733'), throat*(1-pleat)**1.4*.78); c = mixc(c, hexc('#08131b'), mouth*.85); c = mixc(c, hexc('#4d8494'), kn*.45*up_); c *= (.72+.42*np.clip(.5+k*.5, 0, 1))[:, None]
+    for i in range(16): # old scratches
+        a = r.uniform(.8, 5.0); u0 = r.uniform(1.5, 2.7); sl = r.uniform(-.5, .5); ln = r.uniform(.25, .75); q = (X1-a); on = np.exp(-((an-u0-q*sl-.05*np.sin(q*6))/.020)**2)*(abs(q) < ln)*(1-(q/ln)**2)*(Y1*(1 if i % 2 else -1) > 0); c = mixc(c, hexc('#9ab6bb'), on*.55)
+    body = Bit(v, t, WET, c).less(.34); L = [body]
+    for q in (1, -1): w, t_ = ball((0, 0, 0), .070, 14, 10); i = tr.query((4.55, .745*q, -.10))[1]; L.append(Bit(w[:, [1, 0, 2]] if False else w, t_, 12, '#0b1016').move(Matrix.Translation(Vector(v[i])+Vector((0, -.022*q, 0))))) # dark and shiny
+    for i in range(34): # barnacles on its chin and along its jaw
+        a = r.uniform(5.0, 5.95) if i < 20 else r.uniform(4.2, 5.4); b_ = r.uniform(.15, .95)*(1 if i % 2 else -1); q = np.array((a, float(wide(a))*b_, float(mid(a))-float(low(a))*math.sqrt(1-b_*b_))); j = tr.query(q)[1]; s_ = r.uniform(.030, .058); w, t_ = spun([(1.0, -.3), (.78, .55), (.50, .72), (.34, .60), (.20, .25), (0, .15)], 9); w = w*s_; nn = Vector(n[j]); L.append(Bit(w, t_, BONE, mixc(hexc('#5d6a60'), hexc('#e6dcc4'), step(0, .6, w[:, 2]/s_)), sharp=50).move(Matrix.Translation(Vector(v[j]))@nn.to_track_quat('Z', 'Y').to_matrix().to_4x4()))
+    def fluke(q, f2): f2.path([(.30, .0, 0), (.12, .34*q, .0), (-.10, .80*q, .02), (-.42, 1.20*q, .05), (-.78, 1.46*q, .09)], lambda u: .165*(1-u)**.75+.028, .14, (1, 1, .38)); f2.path([(-.02, .12*q, 0), (-.22, .50*q, .01), (-.48, .92*q, .03)], lambda u: .20-.09*u, .14, (1, 1, .24))
+    f2 = Field((-1.05, -1.65, -.25), (1.0, 1.65, .32), .030); f2.add(f2.bone((.85, 0, .02), (.10, 0, .0), .05, .135, (1, 1, .95)), 0); both(lambda q: fluke(q, f2)); f2.cut(f2.ball((-.42, 0, 0), (.34, .075, .3)), .05)
+    for i in range(7): both(lambda q: f2.cut(f2.ball((-.40-.060*i, (.24+.19*i)*q, .02), (.085, .035, .2)), .03))
+    v2, t2 = f2.mesh(); n2 = normals(v2, t2); rib = .5+.5*np.cos((abs(v2[:, 1])*1.0-v2[:, 0]*.6)*24); v2 = v2+n2*(.010*rib)[:, None]; low_ = step(.0, -.3, n2[:, 2]); c2 = mixc(mixc(blue, dark, .55+.4*noise3(v2, 2, 3)), mixc(cream, dark, step(.52, .72, noise3(v2, 2.4, 6)+.25*step(.9, 1.5, abs(v2[:, 1])))), low_); c2 = mixc(c2, hexc('#6fa3ad'), step(-.30, -.9, v2[:, 0]-abs(v2[:, 1])*.1)*.35); L.append(Bit(v2, t2, WET, c2*(.78+.3*rib)[:, None], thin=.35*step(.16, .03, abs(v2[:, 2]))).less(.42))
+    row(parts, hinge, 'b', list(np.linspace(0, 6, 9)), L)
+    for q, name in ((1, 'finL'), (-1, 'finR')): # arms as long as a third of the whale, with knobs along the front
+        f3 = Field((-1.05, -.25, -.22), (.55, 2.75, .22), .030); pts = [(0, -.1, 0), (.05, .45, 0), (-.06, 1.05, .0), (-.28, 1.65, .0), (-.66, 2.30, .0)]; f3.path(pts, lambda u: .21*(1-.78*u**1.3)+.018, .08, (1, 1, .40)); A_ = arc(pts, 12)
+        for i in range(10): a = A_[4+int(i*4.1)]; f3.add(f3.ball((a[0]+.165*(1-.70*i/9), a[1], 0), (.075-.030*i/9, .085-.032*i/9, .058-.02*i/9)), .05)
+        v3, t3 = f3.mesh(); v3, h3 = bumps(v3, normals(v3, t3), .07, .008, 7, .9); n3 = normals(v3, t3); under = step(.10, -.25, n3[:, 2]); mot = noise3(v3, 2.2, 31); c3 = mixc(mixc(blue, dark, .5), cream, np.clip(step(.50, .62, mot)*.55+step(1.1, 2.3, v3[:, 1])*.35, 0, .85)); c3 = mixc(c3, mixc(cream, pale, mot), under); v3[:, 1] *= q; t3 = t3 if q > 0 else t3[:, ::-1]; parts[name] = [Bit(v3, t3, WET, c3, thin=.15).less(.30)]
+        for i in range(9): a = A_[6+int(i*4)]; w, t_ = spun([(1.0, -.3), (.78, .55), (.50, .72), (.34, .60), (.20, .25), (0, .15)], 7); s_ = .040-.0016*i; parts[name].append(Bit(w*s_, t_, BONE, '#d9cfb8', sharp=50).move(Matrix.Translation((a[0]+.20*(1-.70*i/9), a[1]*q, .035))))
+        hinge[name] = (0, 0, 0)
+    far_ = {k: [p.copy().move(Matrix.Translation((4.05, .62 if k == 'finL' else -.62, -.38))) if k.startswith('fin') else p for p in l] for k, l in parts.items()}; occlude(far_, 30, .8)
+    for k in ('finL', 'finR'):
+        for p, q in zip(parts[k], far_[k]): p.ao = q.ao
+    for p in (body, L[-1]): x_ = p.v[:, 0]; p.ao = np.maximum(p.ao, .72*step(1.5, .9, x_)*step(-.25, .0, x_)) # where the tail goes into the body it's one piece
+    keep('tide-whale', parts, hinge, most=(13000, 4600))
+def tide():
+    parts, hinge = {}, {}; R_ = 2.42; gold, old_ = hexc('#f0b76a'), hexc('#7a4a1c')
+    # the rim of the window: bolted down, worn bright where hands have been
+    prof = [(R_-.02, -.20), (R_-.02, .30), (R_+.03, .38), (R_+.10, .38), (R_+.15, .30), (R_+.15, .20), (R_+.55, .20), (R_+.55, .27), (R_+.60, .32), (R_+.68, .30), (R_+.74, .18), (R_+.76, -.06)]; v, t = spun(prof, 132); t = t if normals(v, t)[:, 2].mean() > 0 else t[:, ::-1]; L = [Bit(v, t, BRASS, mixc(old_, gold, step(.10, .36, v[:, 2])), sharp=38)]
+    for i in range(96): a = i/96*T; M_ = Matrix.Rotation(a, 4, 'Z')@Matrix.Translation((R_+.665, 0, .285))@Matrix.Rotation(.62, 4, 'X'); w, t_ = ball((0, 0, 0), (.058, .100, .060), 6, 4); L.append(Bit(w, t_, BRASS, mixc(old_, gold, step(-.03, .05, w[:, 2]))).move(M_)) # a rope of brass round the outside
+    parts['ring'] = L; hinge['ring'] = (0, 0, 0)
+    L = []; v, t = spun([(R_+.16, .18), (R_+.16, .245), (R_+.54, .245), (R_+.54, .18)], 132); t = t if normals(v, t)[:, 2].mean() > 0 else t[:, ::-1]; L.append(Bit(v, t, 12 if False else OBSID, '#15394a', sharp=30)) # a dial that turns in it, with eight moons
+    for i in range(8):
+        a = i/8*T; M_ = Matrix.Rotation(a, 4, 'Z')@Matrix.Translation((R_+.35, 0, .235)); w, t_ = spun([(.175, -.04), (.175, .05), (.150, .075), (.128, .058)], 30); L.append(Bit(w, t_ if normals(w, t_)[:, 2].mean() > 0 else t_[:, ::-1], BRASS, '#f0b76a', sharp=40).move(M_)); w, t_ = ball((0, 0, .0), (.135, .135, .052), 26, 9); g = t_[w[t_][:, :, 2].mean(1) > .004]; L.append(Bit(w, g, PEARL, '#ffeac5').move(M_))
+        for j in (-1, 0, 1): b_ = a+(j*.20+T/16); w, t_ = ball((0, 0, 0), (.042 if j == 0 else .024,)*2+(.03,), 8, 5); L.append(Bit(w, t_, BRASS, '#f0b76a').move(Matrix.Rotation(b_, 4, 'Z')@Matrix.Translation((R_+.35, 0, .245))))
+    parts['dial'] = L; hinge['dial'] = (0, 0, 0); L = []
+    for a, b_, c_ in ((.84, .105, .15), (1.00, .062, .13), (1.10, .034, .12)): w, t_ = ball((0, R_+a, c_), (b_, b_, b_*.8), 14, 9); L.append(Bit(w, t_, BRASS, '#ffd08a')) # what points at the moon of the day
+    for a in (math.pi, 0): # a hinge on one side, a bolt on the other
+        M_ = Matrix.Rotation(a, 4, 'Z')@Matrix.Translation((R_+.86, 0, .10))
+        if a: 
+            for j in (-1, 0, 1): w, t_ = spun([(0, -.14), (.11, -.14), (.125, -.11), (.125, .11), (.11, .14), (0, .14)], 14); L.append(Bit(w, t_, BRASS, '#d69c52' if j else '#f0b76a', sharp=35).move(M_@Matrix.Translation((0, j*.30, .06))@Matrix.Rotation(math.pi/2, 4, 'X')))
+        else:
+            g = Field((-.3, -.55, -.12), (.3, .55, .36), .030); g.add(g.bone((0, -.30, .14), (0, .30, .14), .062), 0); both(lambda q: g.add(g.ball((0, .36*q, .15), (.10, .13, .085)), .05)); g.add(g.ball((0, 0, .12), (.13, .13, .15)), .05); v, t = g.mesh(); L.append(Bit(v, t, BRASS, mixc(old_, gold, step(.0, .25, v[:, 2]))).less(.35).move(M_@Matrix.Rotation(.5, 4, 'Z')))
+    parts['fit'] = L; hinge['fit'] = (0, 0, 0)
+    # the sea comes out of the window and over the frame: three breakers, one in front of the other
+    deep_, glass, light_, foam = hexc('#04202e'), hexc('#12798a'), hexc('#7fe3d2'), hexc('#f6f3e6')
+    def breaker(line_, rad, under, seed, z0, lift, froth, thick=.17):
+        from skimage.draw import polygon as fill; from scipy.ndimage import distance_transform_edt as edt
+        r = SEED(seed); P_ = np.array(arc([(x, y, 0) for x, y in line_], 24))[:, :2]; N = len(P_); q = np.linspace(0, 1, N); R1 = np.interp(q, np.linspace(0, 1, len(rad)), rad); d = np.gradient(P_, axis=0); d /= np.linalg.norm(d, axis=1, keepdims=True); nr = np.stack([d[:, 1], -d[:, 0]], 1); turn = (d[:-1, 0]*d[1:, 1]-d[:-1, 1]*d[1:, 0]).sum(); nr = nr if turn > 0 else -nr # nr looks away from what it curls round
+        h_ = .030; pad = .5; lo = np.minimum(P_.min(0), np.min(under, 0))-max(rad)*.2-pad; hi = np.maximum(P_.max(0), np.max(under, 0))+max(rad)*.2+pad; gx = np.arange(lo[0], hi[0], h_); gy = np.arange(lo[1], hi[1], h_); GX, GY = np.meshgrid(gx, gy, indexing='ij'); G = np.stack([GX.ravel(), GY.ravel()], 1); tr = cKDTree(P_); D, I = tr.query(G); e = ((G-P_[I])*nr[I]).sum(1); rope = (D-R1[I]).reshape(GX.shape); e = e.reshape(GX.shape); Q_ = q[I].reshape(GX.shape); RR = R1[I].reshape(GX.shape); D = D.reshape(GX.shape)
+        U_ = np.array(under); m = np.zeros(GX.shape, bool); a, b_ = fill((U_[:, 0]-lo[0])/h_, (U_[:, 1]-lo[1])/h_, GX.shape); m[a, b_] = True; mass = gaussian_filter((edt(~m)-edt(m))*h_, 2.2); k_ = np.clip(.5+.5*(mass-rope)/.25, 0, 1); sil = mass*(1-k_)+rope*k_-.25*k_*(1-k_); inn = step(.10, -.25, rope)
+        flow = np.where(rope < .05, e/np.maximum(RR, .05)*1.0, 1.0*np.sign(e)*(1+(D-RR)/.52)); g1 = .5+.5*np.cos(flow*8.2+4.5*Q_+.5*np.sin(Q_*19+flow*2)); g2 = .5+.5*np.cos(flow*19.+9*Q_); gr = .72*g1**.8+.28*g2; dome = np.sqrt(np.clip(1-(D/np.maximum(RR, .04))**2, 0, 1)); zc = z0+lift*Q_**1.5*inn; th = np.maximum(thick*np.clip(-mass/.16, 0, 1)**.5, dome*RR*.58); th = gaussian_filter(th, 1.5); up_ = zc+th*(1-.24*(1-gr))+.030*gr; dn = zc-np.minimum(th, .22)-.10
+        zs = np.arange(z0-.5, z0+lift+max(rad)*.62+.25, h_); F_ = np.maximum(np.maximum(sil[..., None], zs-up_[..., None]), dn[..., None]-zs); from skimage.measure import marching_cubes as mc; v, t, _, _ = mc(F_, 0, spacing=(h_,)*3); v = v+np.array((lo[0], lo[1], zs[0])); vol = (v[t[:, 0]]*np.cross(v[t[:, 1]], v[t[:, 2]])).sum(); t = t if vol > 0 else t[:, ::-1]
+        from scipy.ndimage import map_coordinates as mp; at = lambda A_: mp(A_, np.stack([(v[:, 0]-lo[0])/h_, (v[:, 1]-lo[1])/h_]), order=1, mode='nearest'); g, qq, ss, rp, ee = at(gr), at(Q_), at(sil), at(rope), at(e/np.maximum(RR, .05)); depth = np.clip((v[:, 1]-lo[1]-pad)/max(1e-3, P_[:, 1].max()-lo[1]-pad), 0, 1); k = step(.0, .9, depth)*.75+step(.1, -.3, rp)*.25; c = mixc(deep_, glass, k); c = mixc(c, light_, g**2.4*(.10+.55*k*k)); c = mixc(c, deep_, (1-g)**1.6*.72); rim = step(-.085, -.015, ss+.035*(noise3(v, 4, seed)-.5))*np.where(rp < .1, step(-.35, .25, ee)*step(.12, .35, qq), .55); tip = step(.93, 1.0, qq)*(rp < .1); c = mixc(c, foam, np.clip(rim+tip, 0, 1)*.95); L = [Bit(v, t, WET, c, thin=.45).less(.16)]
+        fz = lambda x, y: float(np.interp(0, [0, 1], [mp(up_, [[(x-lo[0])/h_], [(y-lo[1])/h_]], order=1, mode='nearest')[0]]*2)); E_ = lambda k, o: P_[k]+nr[k]*R1[k]*o
+        f = Field((lo[0], lo[1], z0-.25), (hi[0], hi[1], z0+lift+max(rad)*.62+.45), .030)
+        for m_ in range(froth): # froth on the outside of the curl; here and there it reaches out like a little hand
+            u = .20+.80*r.uniform()**.75; k = min(N-1, int(u*(N-1))); o = r.uniform(.80, 1.06); b_ = E_(k, o); s_ = r.uniform(.026, .078)*(.75+.45*u); z = z0+lift*q[k]**1.5+max(.02, R1[k]*.40*math.sqrt(max(0, 1-min(1, o)**2)))+r.uniform(.0, .06); f.add(f.ball((b_[0], b_[1], z), (s_*1.12, s_*1.12, s_)), .028)
+            if m_ % 4 == 0: w_ = nr[k]*r.uniform(.05, .16)+d[k]*r.uniform(.10, .26); e_ = b_+w_; e2 = e_+d[k]*r.uniform(.04, .14)-nr[k]*r.uniform(.02, .08); f.path([(b_[0], b_[1], z), (e_[0], e_[1], z+.04), (e2[0], e2[1], z+.03)], lambda y_: s_*.62*(1-.62*y_), .03)
+            if m_ % 7 == 0: w_ = b_+nr[k]*r.uniform(.18, .42)+d[k]*r.uniform(.1, .5); s2 = r.uniform(.022, .046); L.append(Bit(*ball((w_[0], w_[1], z+r.uniform(.0, .22)), (s2, s2, s2), 8, 5), PAPER, foam, thin=.4))
+        v, t_ = f.mesh(); nn = normals(v, t_); L.append(Bit(v, t_, PAPER, mixc(hexc('#8fcfc8'), foam, step(-.6, .55, nn[:, 2])), thin=.5).less(.24)); return L
+    W_ = [([(-3.30, -3.9), (-3.42, -3.05), (-3.16, -2.15), (-2.52, -1.58), (-1.78, -1.55), (-1.34, -2.02), (-1.58, -2.42), (-1.96, -2.34)], [.42, .50, .52, .44, .33, .22, .13, .05], [(-3.72, -4.97), (-3.78, -3.2), (-3.2, -2.3), (-2.72, -2.55), (-2.15, -3.05), (-1.1, -3.42), (.3, -3.62), (1.6, -3.95), (1.7, -4.97)], 21, .22, .34, 150),
+        ([(3.32, -4.2), (3.46, -3.55), (3.24, -2.88), (2.72, -2.50), (2.16, -2.58), (1.90, -2.98), (2.12, -3.24), (2.40, -3.12)], [.34, .42, .43, .35, .26, .17, .10, .04], [(3.74, -4.97), (3.80, -3.7), (3.3, -3.0), (2.85, -3.20), (2.3, -3.66), (1.2, -3.95), (-.3, -4.12), (-1.5, -4.35), (-1.6, -4.97)], 22, .40, .30, 125),
+        ([(-1.9, -4.35), (-1.25, -4.02), (-.55, -3.72), (.05, -3.66), (.42, -3.92), (.24, -4.14), (-.02, -4.08)], [.16, .24, .28, .22, .14, .08, .03], [(-3.4, -4.97), (-3.0, -4.60), (-1.9, -4.35), (-.8, -4.05), (.2, -4.20), (1.3, -4.42), (2.6, -4.62), (3.4, -4.97)], 23, .56, .20, 90)]
+    for i, w_ in enumerate(W_): parts[f'wave{i}'] = breaker(*w_); hinge[f'wave{i}'] = ((-2.6, -3.9, 0), (2.5, -4.1, 0), (0, -4.5, 0))[i]
+    occlude(parts, 34, .8, own=['dial']); parts['dial'][0].ao[:] = .9
+    for p in parts['ring']+parts['fit']: g = step(.80, .35, p.ao)*(.35+.65*noise3(p.v, 1.8, 40))+.55*step(.60, .74, noise3(p.v, 1.1, 41)); p.c = mixc(p.c, hexc('#4f8f7c'), np.clip(g, 0, .85)) # green where the salt got to it
+    keep('tide', parts, hinge, most=(17000, 5600))
 if __name__ == '__main__': globals()[ID]()

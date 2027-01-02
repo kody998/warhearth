@@ -48,3 +48,7 @@ test('a table from before, when every game was ranked, wakes up friendly', async
   const s = { ...(await getRoom(createRoom(true).code)).s, settings: { life: 40, rules: true, ranked: true } }; await writeFile(join(dir, 'rooms', 'ABCDE.json'), JSON.stringify({ s, tokens: {}, who: {}, open: false }));
   const r = await getRoom('ABCDE'); assert.ok(r, 'it’s found'); assert.equal(r.s.settings.ranked, false); assert.equal((await peek('ABCDE')).ranked, false);
 });
+test('a finished game is counted once, however often its end comes in, and one that was given up early isn’t counted at all', async () => {
+  const { code } = createRoom(true), a = await sit(code, 'Ana', keys[0]), b = await sit(code, 'Ben', keys[1], 1), r = await getRoom(code), n = () => points(ana)[4], was = n(), g = { began: true, order: [...r.s.order], gave: [], down: [[b.pid]], winner: a.pid, turnN: 30 }; r.s.startedAt = Date.now() - 6e5;
+  r.settle(g); r.settle(g); r.settle(g, true); assert.equal(n(), was + 1); r.s.result = null; await play(code, a.pid, { turnN: 2, gave: [b.pid] }); assert.equal(n(), was + 1, 'two turns and somebody left: that wasn’t a game'); r.s.result = null; r.settle({ ...g, began: false }); assert.equal(n(), was + 1, 'it never began'); a.close(); b.close();
+});

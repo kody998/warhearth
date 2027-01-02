@@ -12,7 +12,7 @@
     "online": "node server/online.js",
     "vendor": "node server/vendor.js",
     "test": "node --test test/*.test.js",
-    "test:rules": "node --test --test-concurrency=1 test/forge/rules.js test/forge/solo.js test/forge/again.js test/forge/mend.js test/forge/back.js test/forge/absent.js test/forge/down.js test/forge/refused.js test/forge/deal.js test/forge/partners.js test/forge/steady.js",
+    "test:rules": "node --test --test-concurrency=1 test/forge/rules.js test/forge/solo.js test/forge/again.js test/forge/mend.js test/forge/back.js test/forge/absent.js test/forge/down.js test/forge/refused.js test/forge/late.js test/forge/deal.js test/forge/partners.js test/forge/steady.js",
     "test:whole": "node --test test/forge/whole.js",
     "test:screen": "node --test --test-concurrency=1 test/screen.js test/forge/alone.js test/forge/rematch.js test/forge/casual.js test/forge/mended.js test/forge/defend.js test/forge/away.js test/forge/charge.js test/forge/decktap.js",
     "voices": "node --env-file-if-exists=.env voice/record.js"

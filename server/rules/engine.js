@@ -1,5 +1,5 @@
 // Runs the Forge rules engine (github.com/Card-Forge/forge, GPL-3) as a program of its own, one per table. Its rules are untouched; rules/steady.jar
-// stands in for five of its classes, so that its threads take turns (see rules/steady/README.md).
+// stands in for eight of its classes, so that its threads take turns and taking back stays cheap (see rules/steady/README.md).
 // Warhearth talks to it over a local socket: every seat at the table is one connection.
 import { safely } from '../mishap.js';
 import { spawn, execFile } from 'node:child_process';
