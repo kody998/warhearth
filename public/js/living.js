@@ -1,6 +1,6 @@
 // Paintings that move, for the playmats and card backs you win. The painting stays one picture. A small map beside it (made by blender/living.py)
 // says what drifts and where to, what glows, ripples, flashes, throws sparks or gleams. It costs a phone about as much as drawing the picture three times.
-import { SETS, DEEP } from '../shared/rewards.js';
+import { SETS, DEEP, POPS } from '../shared/rewards.js';
 import { still as lessMotion } from './comfort.js';
 // Three panes side by side: drift x, drift y, glow | ripple, flash, sparks | gleam. Nothing moves is exactly 128.
 export const GLSL = `uniform sampler2D uPic,uMap;uniform vec4 uHow;uniform vec3 uSpark;uniform vec2 uGrain;
@@ -15,13 +15,14 @@ c+=(c*1.7+vec3(.035,.05,.085))*B.g*bolt(t+uHow.w)*uHow.y;
 if(B.r>.02){vec2 g=(uv+w*2.)*vec2(62.,210.)*uGrain;g.x+=lh(vec2(floor(g.y),7.))*9.+t*.12;float h=lh(floor(g)+3.);vec2 o=abs(fract(g)-.5);c+=c*B.r*step(.5,h)*smoothstep(.5,.12,o.x)*smoothstep(.5,.15,o.y)*pow(.5+.5*sin(t*(1.2+2.4*fract(h*31.))+h*60.),5.)*1.25;}
 if(uHow.z>0.&&B.b>.01)for(int i=0;i<2;i++){float s=float(i);vec2 g=uv*(i==0?vec2(24.,15.):vec2(41.,25.))*uGrain;g.y-=t*(1.1-.35*s);g.x+=.35*sin(t*.8+floor(g.y)*2.1+s);vec2 e=floor(g);float h=lh(e+s*19.);vec2 o=fract(g)-.5-.55*(vec2(h,fract(h*17.3))-.5);c+=uSpark*smoothstep(.13,.0,length(o))*step(.7,h)*(.55+.45*sin(t*7.*h+h*50.))*B.b*uHow.z;}
 float b=uv.x*.75-uv.y*.35-(fract(t*.085+uHow.w*.13)*3.4-1.);c+=(c*2.2+.02)*G*exp(-b*b*60.);return c;}`;
-export const setOf = v => SETS.find(s => 'live:' + s.id === v) || null, deepOf = v => DEEP.find(s => 'deep:' + s.id === v) || null;
+export const setOf = v => SETS.find(s => 'live:' + s.id === v) || null, deepOf = v => DEEP.find(s => 'deep:' + s.id === v) || null, popOf = v => POPS.find(s => 'pop:' + s.id === v) || null;
 // What the shader needs to know about one of them: how far things drift, how hard it flashes, how bright the sparks are, and a different clock for each.
 export const how = (s, back) => ({ uHow: [back ? .075 : .05, s.flash || 0, s.sparks || 0, s.id.length * 1.7 + (back ? 2.3 : 0)], uSpark: s.spark || [1, .5, .15], uGrain: back ? [.6, 1.25] : [1, 1] });
 export const files = (s, back) => (back ? { pic: `assets/living/${s.id}-back.webp`, map: `assets/living/${s.id}-back.png` } : { pic: `assets/mats/${s.id}.jpg`, map: `assets/living/${s.id}.png` });
 // The worlds have pictures too, for wherever they can't be drawn for real: seen from above, and as a card.
+export const popPic = (s, out) => `assets/pop/${s.id}-${out ? 'pop' : 'back'}.webp`; // `out`: with everything that sticks out past the card, half as big again
 export const deepPic = (s, back) => `assets/deep/${s.id}-${back ? 'back' : 'mat'}.webp`;
-export const skinOf = v => setOf(v) || deepOf(v);
+export const skinOf = v => setOf(v) || deepOf(v) || popOf(v);
 const still = () => lessMotion();
 
 // ---- on a page: small moving pictures, all drawn by one hidden canvas and copied out, so a page full of them is still only one 3D surface.
@@ -51,6 +52,7 @@ const eye = globalThis.IntersectionObserver && new IntersectionObserver(l => { f
 function off(o) { shown.delete(o); eye?.unobserve(o.el); if (!shown.size) setTimeout(() => { if (shown.size || !eng || eng.dead) return; eng.g.getExtension('WEBGL_lose_context')?.loseContext(); eng.c.width = 0; eng = null; }, 1500); }
 // A moving picture for a page, `w` pixels wide where it stands. Until it's ready, and where there's no 3D, the still one shows through.
 export function moving(s, back, w, cls = '') {
+  if (POPS.includes(s)) return Object.assign(document.createElement('img'), { className: 'livep on popp ' + cls, src: popPic(s, true), alt: '', draggable: false, loading: 'lazy' });
   if (DEEP.includes(s)) return Object.assign(document.createElement('img'), { className: 'livep on ' + cls, src: deepPic(s, back), alt: '', draggable: false, loading: 'lazy' });
   const k = Math.min(2, devicePixelRatio || 1), W = Math.round(w * k), el = Object.assign(document.createElement('canvas'), { className: 'livep ' + cls, width: W, height: Math.round(W * (back ? 765 / 549 : 1120 / 1920)) }), E = engine(), f = files(s, back); el.setAttribute('aria-hidden', 'true'); el.style.backgroundImage = `url("${back ? f.pic : `assets/mats/s/${s.id}.jpg`}")`; if (E.dead) return el;
   const o = el.live = { el, g: el.getContext('2d', { alpha: false }), how: how(s, back), seen: !eye, still: still() }, W2 = Math.min(back ? 549 : 1920, W * 1.15); el.g = o.g; o.g.clearRect(0, 0, 1, 1); shown.add(o); eye?.observe(el); textures(E, `${s.id}${back ? 1 : 0}${Math.ceil(W2 / 160)}`, s, back, W2).then(t => { o.t = t; }).catch(() => off(o)); if (!E.raf) E.raf = requestAnimationFrame(frame); return el;

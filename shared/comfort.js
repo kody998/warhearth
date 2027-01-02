@@ -1,12 +1,12 @@
 // How you like to see the game: what can be set, four ready-made ways, and what each of them changes. Plain data, so it can be tested on its own.
 // Nothing here changes the rules or what anybody may see. The pages that draw it are comfort.js and menu.js in public/js.
-export const KEYS = ['view', 'cam', 'quality', 'motion', 'text', 'ui', 'side', 'bold', 'hues', 'watch', 'shows', 'follow', 'hud', 'noGlow', 'worlds', 'frames'];
+export const KEYS = ['view', 'cam', 'quality', 'motion', 'text', 'ui', 'side', 'bold', 'hues', 'watch', 'shows', 'follow', 'hud', 'noGlow', 'worlds', 'beasts'];
 // `off` is the screen layout (see tidy.js): what's put away. Left out means the usual one for this kind of screen.
 export const PRESETS = {
   usual: { name: 'Usual', icon: 'table', say: 'The way the game comes', set: () => ({}) },
   clear: { name: 'Easy to read', icon: 'eye', say: 'Big words, strong outlines, everybody’s mat at once', set: () => ({ view: 'full', text: 'l', bold: true, motion: 'calm', hand: 'l' }) },
   show: { name: 'Showpiece', icon: 'star', say: 'Down at the table, with every effect', set: k => ({ view: 'low', cam: k === 'phone' ? undefined : 'close', motion: 'full', quality: k === 'phone' ? undefined : 'high', off: ['view', 'chat', 'life', 'quick'] }) },
-  quick: { name: 'Light and fast', icon: 'bolt', say: 'Less movement and simple graphics, kind to older devices', set: () => ({ quality: 'low', motion: 'calm', worlds: 'off', frames: 'deck', watch: false, shows: false, follow: false }) },
+  quick: { name: 'Light and fast', icon: 'bolt', say: 'Less movement and simple graphics, kind to older devices', set: () => ({ quality: 'low', motion: 'calm', worlds: 'off', beasts: 'mine', watch: false, shows: false, follow: false }) },
 };
 // Everything a preset stands for, spelled out, so that choosing one never leaves something behind from the last.
 export function patch(id, kind, prefs = {}) {

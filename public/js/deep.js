@@ -9,12 +9,12 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const C = (c, k = 1) => new THREE.Color(c).multiplyScalar(k), LAMPS = 4, BONES = 30, DIR = 'assets/deep/', HIGH = new Set(['arms', 'grab', 'up', 'breath', 'roots']); // what may come out over the glass
 
 // ---- the files. Every one is fetched once, however many players have it on the table.
-const got = new Map(), once = (k, f) => { if (!got.has(k)) got.set(k, f().catch(e => { got.delete(k); throw e; })); return got.get(k); };
-const bytes = u => once(u, () => fetch(DIR + u).then(r => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); })), pic = u => once(u, () => loadPic(DIR + u));
+const got = new Map(); export const once = (k, f) => { if (!got.has(k)) got.set(k, f().catch(e => { got.delete(k); throw e; })); return got.get(k); };
+const bytes = (u, dir = DIR) => once(dir + u, () => fetch(dir + u).then(r => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); })), pic = u => once(u, () => loadPic(DIR + u));
 // What creatures.py wrote: a few words about the parts, then their points.
-const cast = async u => {
-  const b = await bytes(u), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), N = head.n, g = new THREE.BufferGeometry(); let at = 4 + n; const take = (T, k, norm) => { const a = new T(b, at, N * k); at += a.byteLength; return new THREE.BufferAttribute(a, k, norm); };
-  g.setAttribute('position', take(Int16Array, 4, true)); g.setAttribute('normal', take(Int8Array, 4, true)); g.setAttribute('aC', take(Uint8Array, 4, true)); g.setAttribute('aK', take(Uint8Array, 4, false)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, at, head.i), 1)); g.boundingSphere = new THREE.Sphere(V(), 1e3); return { g, head };
+export const cast = async (u, dir = DIR) => {
+  const b = await bytes(u, dir), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), N = head.n, g = new THREE.BufferGeometry(); let at = 4 + n; const take = (T, k, norm) => { const a = new T(b, at, N * k); at += a.byteLength; return new THREE.BufferAttribute(a, k, norm); };
+  g.setAttribute('position', take(Int16Array, 4, true)); g.setAttribute('normal', take(Int8Array, 4, true)); g.setAttribute('aC', take(Uint8Array, 4, true)); g.setAttribute('aK', take(Uint8Array, 4, false)); g.setIndex(new THREE.BufferAttribute(head.wide ? new Uint32Array(b, at, head.i) : new Uint16Array(b, at, head.i), 1)); g.boundingSphere = new THREE.Sphere(V(), 1e3); return { g, head };
 };
 // The ground: how deep it is at every spot of a grid, and its picture on top.
 const ground = async (u, nx, ny, w, d) => {
@@ -22,7 +22,7 @@ const ground = async (u, nx, ny, w, d) => {
 };
 
 // ---- the light. Every surface ends here: lamps that move, mist that gets thicker further down, and the dark when a player is out.
-const LIT = `uniform vec4 uL[${LAMPS}];uniform vec3 uLC[${LAMPS}];uniform vec3 uFog;uniform vec2 uDeep;uniform float uDim,uT,uTone,uShOn;uniform vec3 uAir;uniform highp sampler2D uDark;uniform mat4 uSM;uniform mat4 modelViewMatrix;${CALM}
+export const LIT = `uniform vec4 uL[${LAMPS}];uniform vec3 uLC[${LAMPS}];uniform vec3 uFog;uniform vec2 uDeep;uniform float uDim,uT,uTone,uShOn;uniform vec3 uAir;uniform highp sampler2D uDark;uniform mat4 uSM;uniform mat4 modelViewMatrix;${CALM}
 #ifndef MVL
 #define MVL modelViewMatrix
 #endif
@@ -39,7 +39,7 @@ export const GLOW = { blending: THREE.CustomBlending, blendEquation: THREE.AddEq
 // Cards lie on the glass, so whatever lives below it stays below, unless it's coming out for a moment.
 const UNDER = 'uniform float uTop;vec3 under(vec3 p){p.y=min(p.y,uTop)+max(p.y-uTop,0.)*.03;return p;}';
 // An eye, painted where it is round: the pupil is a slit that opens in the dark and narrows when it sees you.
-const EYE = `uniform vec3 uE0,uE1;uniform vec2 uEy;vec3 eyeball(vec3 o,vec3 v,vec3 n){vec3 q=normalize(o);float r=acos(clamp(q.x,-1.,1.)),a=atan(q.y,q.z+1e-5);float sl=mix(length(q.yz),length(vec2(q.y*.28,q.z/max(uEy.x,.03)*.3)),uEy.y),pu=smoothstep(.30,.24,sl),iris=smoothstep(.98,.86,r),f=.82+.18*sin(a*17.+sin(a*5.)*2.)*smoothstep(.25,.6,r);
+export const EYE = `uniform vec3 uE0,uE1;uniform vec2 uEy;vec3 eyeball(vec3 o,vec3 v,vec3 n){vec3 q=normalize(o);float r=acos(clamp(q.x,-1.,1.)),a=atan(q.y,q.z+1e-5);float sl=mix(length(q.yz),length(vec2(q.y*.28,q.z/max(uEy.x,.03)*.3)),uEy.y),pu=smoothstep(.30,.24,sl),iris=smoothstep(.98,.86,r),f=.82+.18*sin(a*17.+sin(a*5.)*2.)*smoothstep(.25,.6,r);
 vec3 c=mix(vec3(.05,.012,.01),mix(uE1,uE0,smoothstep(.85,.25,r))*f,iris);c*=1.-pu*.97;c*=smoothstep(1.15,.9,r)*.35+.65;float f2=.04+.96*pow(1.-max(dot(n,v),0.),5.);return c*(.55+.75*max(dot(n,normalize(vec3(-.5,.65,.6))),0.))+sky(reflect(-v,n),.05)*(f2+.05);}`;
 
 export class World {
@@ -50,6 +50,7 @@ export class World {
     this.shape = [w, d, r]; this.rim = rim;
   }
   mine(x) { this.ours.push(x); return x; }
+  fetch(c) { return once(`c:${c}`, () => cast(c + '-cast.bin')); }
   mat(vs, fs, more = {}, o = {}) { const { rest = {}, ...u } = { rest: o, ...more }; return this.mine(new THREE.ShaderMaterial({ defines: { SOFT: this.s.low ? 4 : this.s.small ? 6 : 10 }, uniforms: { ...this.U, ...u }, vertexShader: vs, fragmentShader: fs, ...rest })); }
   add(g, m, order, to = this.in) { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = order; o.raycast = () => { /* cards and toys are for touching, this isn't */ }; to.add(o); return o; }
   // Fetches everything and builds it. Nothing is shown before it's all there.
@@ -57,8 +58,8 @@ export class World {
     const { spec, s } = this, tex = (i, o = {}) => { const t = new THREE.Texture(i); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.anisotropy = s.low ? 2 : 8; t.needsUpdate = true; return this.mine(s.give ? s.give(t) : t); };
     // A card shows only a piece of the world, so it gets a sharper picture of just that piece.
     this.cut = !s.low && !spec.ground?.sky && this.part?.cut || null;
-    const [kit, top, land, ...crew] = await Promise.all([shine(s.renderer, s.low), spec.ground && pic(spec.ground.pic + (this.cut ? '-c' : s.low || s.small ? '-s' : '') + '.webp'), spec.ground && once(`g:${spec.ground.pic}`, () => ground(spec.ground.pic + '.bin', ...spec.ground.grid)), ...(spec.cast || []).map(c => once(`c:${c}`, () => cast(c + '-cast.bin')))]); if (this.gone) return null;
-    Object.assign(this.U.uEnv, kit.uEnv); Object.assign(this.U.uGrain, kit.uGrain); this.shades(); if (this.rim) this.hole(); if (top) this.land(land, tex(top)); crew.forEach(c => this.crew(c)); this.ahead(); spec.make(this); this.part?.make?.(this); this.poses(); return this;
+    const [kit, top, land, ...crew] = await Promise.all([shine(s.renderer, s.low), spec.ground && pic(spec.ground.pic + (this.cut ? '-c' : s.low || s.small ? '-s' : '') + '.webp'), spec.ground && once(`g:${spec.ground.pic}`, () => ground(spec.ground.pic + '.bin', ...spec.ground.grid)), ...(spec.cast || []).map(c => this.fetch(c))]); if (this.gone) return null;
+    Object.assign(this.U.uEnv, kit.uEnv); Object.assign(this.U.uGrain, kit.uGrain); this.shades(); if (this.rim) this.hole(); if (top) this.land(land, tex(top)); crew.forEach((c, i) => this.crew(c, i)); this.ahead(); spec.make(this); this.part?.make?.(this); this.poses(); return this;
   }
 
   // ---- what it's made of

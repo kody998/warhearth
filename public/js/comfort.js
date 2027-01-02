@@ -18,6 +18,6 @@ export const frame = () => CAM[prefs.cam] || CAM[''];
 export function change(o, g = globalThis.warhearth?.game) {
   const hues = 'hues' in o && o.hues !== prefs.hues; savePrefs(o); wear(); if (!g?.root?.isConnected || !g.board) return; const calm = still(); g.stage.calm = calm; for (const x of [g.big, g.reader, g.arrow, g.watcher?.arrow]) if (x) x.calm = calm;
   if ('quality' in o) g.stage.setQuality(prefs.quality || (matchMedia('(pointer:coarse)').matches ? 'medium' : 'high')); if (hues && g.view) { tint(g.net.view); for (const [id, s] of g.board.seats) s.edge.material.uniforms.uC.value.set(g.net.view.players[id].color); g.net.emit('state', g.net.view, [], []); }
-  if (['frames', 'worlds', 'quality'].some(k => k in o)) g.board.reskin(); g.tidied?.(); if ('view' in o || 'cam' in o) { if (g.flat) g.flat.near = false; g.board.home(); } else g.board.relook(); g.drawView(); g.redrawTurn?.(); g.watcher?.look?.();
+  if (['beasts', 'worlds', 'quality'].some(k => k in o)) g.board.reskin(); g.tidied?.(); if ('view' in o || 'cam' in o) { if (g.flat) g.flat.near = false; g.board.home(); } else g.board.relook(); g.drawView(); g.redrawTurn?.(); g.watcher?.look?.();
 }
 export function dressUp() { wear(); addEventListener('resize', wear); onChange(k => k === 'prefs' && wear()); /* signing in brings your colors and your side along */ }

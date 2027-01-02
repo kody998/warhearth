@@ -58,20 +58,22 @@ export function grain(r, low) {
 // What a material needs to use the words below. uTurn: for pictures of things that will be seen from somewhere else, so that they mirror the room from there.
 export async function shine(r, low = false) { const g = await grain(r, low); return { uEnv: { value: dome(r) }, uGrain: { value: g }, uTurn: { value: new THREE.Matrix3() } }; }
 
-// ---- sixteen surfaces: gold, brass, steel, iron, bone, scale, horn, flesh, skin, stone, bark, leaf, glass, obsidian, pearl, clay
+// ---- the surfaces: gold, brass, steel, iron, bone, scale, horn, flesh, skin, stone, bark, leaf, glass, obsidian, pearl, clay
 const C = h => new THREE.Color(h), v3 = h => { const c = C(h); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; }, v4 = a => `vec4(${a.map(x => x.toFixed(3)).join()})`;
 //              color      rough metal coat soft | grain, size, how much, how it changes the shine | color along the edges
 const KINDS = [['#ffc45c', .20, 1, 0, 0, /**/ 0, .62, .30, .22, '#000000'], ['#d08a48', .30, 1, 0, 0, /**/ 0, .55, .42, .30, '#04140e'], ['#cfd6e0', .20, 1, 0, 0, /**/ 0, .60, .32, .24, '#000000'], ['#54525a', .40, 1, 0, 0, /**/ 1, .42, .70, .25, '#000000'],
   ['#d9c49a', .48, 0, .25, .5, /**/ 2, .40, .80, .20, '#1a0c04'], ['#9a1c12', .34, .15, .75, .15, /**/ 4, .55, .34, .18, '#5a1206'], ['#34231a', .30, 0, .8, .1, /**/ 2, .55, .60, .15, '#2a1608'], ['#31566c', .52, 0, .28, .45, /**/ 4, .42, .62, .2, '#0e4038'],
   ['#c98a90', .42, 0, .5, .7, /**/ 4, .50, .55, .2, '#4a1a14'], ['#7d8186', .74, 0, 0, 0, /**/ 5, .30, .95, .2, '#000000'], ['#5f4024', .70, 0, .08, .1, /**/ 6, .34, .95, .2, '#120a02'], ['#558a28', .46, 0, .35, .8, /**/ 7, .80, .55, .2, '#2a3a08'],
-  ['#a8d8f0', .05, 0, 1, 1, /**/ 0, .50, .06, .04, '#0a1418'], ['#0a0a10', .07, 0, 1, 0, /**/ 0, .50, .10, .08, '#0c0828'], ['#ece6f2', .22, 0, .9, .8, /**/ 4, .30, .12, .05, '#1c2438'], ['#b8b4ae', .58, 0, .15, .2, /**/ 5, .45, .60, .15, '#000000']];
+  ['#a8d8f0', .05, 0, 1, 1, /**/ 0, .50, .06, .04, '#0a1418'], ['#0a0a10', .07, 0, 1, 0, /**/ 0, .50, .10, .08, '#0c0828'], ['#ece6f2', .22, 0, .9, .8, /**/ 4, .30, .12, .05, '#1c2438'], ['#b8b4ae', .58, 0, .15, .2, /**/ 5, .45, .60, .15, '#000000'],
+  // ...and what the unbound sleeves are made of: hide, feathers, what's wet, paper, leather, wood. Their color comes with them.
+  ['#8a1a10', .50, 0, .34, .30, /**/ 4, .55, .30, .16, '#3a1006'], ['#e8e2d6', .60, 0, .10, .75, /**/ 2, .40, .22, .12, '#3a3020'], ['#a02a30', .28, 0, .95, .7, /**/ 4, .60, .40, .15, '#4a1210'], ['#d8c49a', .82, 0, 0, .3, /**/ 5, .55, .18, .1, '#201808'], ['#4a2a18', .46, 0, .30, .2, /**/ 4, .60, .55, .25, '#180a04'], ['#6a4424', .56, 0, .18, .1, /**/ 6, .30, .35, .2, '#140a04']];
 // The grain of each kind: which picture, its size, how much, how it changes the shine.
 export const GRAIN = KINDS.map(k => k.slice(5, 9)), ofKind = k => v4(GRAIN[k]);
 // Bright things keep their color instead of turning white all at once.
 export const CALM = `vec3 calm(vec3 c,float top){float m=max(c.r,max(c.g,c.b)),a=.62;if(m<=a)return c;float n=a+(top-a)*(1.-exp(-(m-a)/(top-a))),w=clamp((m-n)*.09,0.,.34);return mix(c*(n/m),vec3(n),w);}`;
 export const SHINE = `
 uniform samplerCube uEnv;uniform highp sampler2DArray uGrain;uniform mat3 uTurn;
-const vec3 AL[16]=vec3[16](${KINDS.map(k => v3(k[0])).join()});const vec4 RM[16]=vec4[16](${KINDS.map(k => v4(k.slice(1, 5))).join()}),GR[16]=vec4[16](${KINDS.map(k => v4(k.slice(5, 9))).join()});const vec3 RI[16]=vec3[16](${KINDS.map(k => v3(k[9])).join()});
+const vec3 AL[${KINDS.length}]=vec3[${KINDS.length}](${KINDS.map(k => v3(k[0])).join()});const vec4 RM[${KINDS.length}]=vec4[${KINDS.length}](${KINDS.map(k => v4(k.slice(1, 5))).join()}),GR[${KINDS.length}]=vec4[${KINDS.length}](${KINDS.map(k => v4(k.slice(5, 9))).join()});const vec3 RI[${KINDS.length}]=vec3[${KINDS.length}](${KINDS.map(k => v3(k[9])).join()});
 const vec3 KEY=vec3(-.5369,.5846,.6084);
 vec3 sky(vec3 d,float r){return textureLod(uEnv,uTurn*d,5.*sqrt(r)).rgb;}
 // The grain, laid on from three sides. p: where on the thing, on: which way it faces there. Gives which way it leans, and how deep it lies.

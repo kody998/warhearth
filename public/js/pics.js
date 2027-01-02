@@ -2,7 +2,6 @@
 import { get, set, newId, prefs as P, savePrefs, saveDeck, threwOut } from './store.js';
 import { api, OFFLINE } from './api.js';
 import { readDie, writeDie } from '../shared/dice.js';
-import { shellOk } from '../shared/frames.js';
 export const KINDS = { mat: { list: 'mats', w: 1600, h: 933, most: 520 }, sleeve: { list: 'sleeves', w: 549, h: 765, most: 260 }, face: { list: 'faces', w: 384, h: 384, most: 110 } }, MOST = 24;
 const all = new Map(), sent = new Map(), have = { mat: [], sleeve: [], face: [], die: [] }, LIST = k => KINDS[k]?.list || 'dice';
 export const isMine = v => typeof v === 'string' && v.startsWith('my-');
@@ -26,13 +25,12 @@ async function share(id, online, data) {
 const there = new Set(); async function alive(u) { if (OFFLINE || !u?.startsWith('/uploads/') || there.has(u)) return true; try { const r = await fetch(u, { method: 'HEAD', cache: 'no-store' }); if (r.status === 404) return false; if (r.ok) there.add(u); } catch { /* can't tell, so it stays */ } return true; }
 // What a choice looks like to the table. A picture that isn't here (or can't be sent) falls back to the usual one.
 export async function wire(kind, v, online) {
-  if (kind === 'shell') return shellOk(v) ? v : '';
   if (kind === 'die') { await ready; const x = myDie(v); if (!x?.sheet) return x ? solid(v) : isMine(v) || !v ? 'shadow' : v; try { return writeDie(x.d, await share(v, online, x.sheet)); } catch (e) { return { failed: e, plain: writeDie(x.d, '') }; } }
   if (!isMine(v) && !await alive(kind === 'mat' ? v?.url : typeof v === 'string' && v.startsWith('pic:') ? v.slice(4) : '')) { if (JSON.stringify(P[kind]) === JSON.stringify(v)) savePrefs({ [kind]: kind === 'mat' ? 'gang' : 'classic' }); return PLAIN[kind]; }
   if (!isMine(v)) return kind === 'mat' ? (v?.url ? v : { id: v || 'gang' }) : kind === 'sleeve' ? v || 'classic' : v || ''; let u; try { u = await share(v, online); } catch (e) { return { failed: e }; }
   return u ? (kind === 'mat' ? { url: u } : kind === 'sleeve' ? 'pic:' + u : u) : kind === 'mat' ? { id: 'gang' } : kind === 'sleeve' ? 'classic' : '';
 }
-const PLAIN = { mat: { id: 'gang' }, sleeve: 'classic', face: '', die: 'shadow', shell: '' };
+const PLAIN = { mat: { id: 'gang' }, sleeve: 'classic', face: '', die: 'shadow' };
 // Everything about you that a table needs, with your pictures sent ahead.
 // A deck can have a playmat, a card back and a die of its own. One of your decks keeps them itself, an official deck's are kept beside your settings.
 // Without its own, or when its picture is gone from this device, it gets the ones you usually use.
@@ -42,7 +40,7 @@ export async function dress(d, kind, v) { if (d.cards && !d.starter) { if (v) d[
 // The deck you last picked, as far as this device knows it.
 export const chosen = async () => (P.deck ? (await get('decks', [])).find(d => d.id === P.deck) || { id: P.deck } : null);
 // `plain`: as you usually look, whatever deck you last picked.
-export async function outfit(online, onfail, plain, deck) { await ready; const d = plain ? null : deck || await chosen(); const slow = new Promise(r => setTimeout(() => r({ failed: true }), 9000)), [mat, sleeve, face, die, shell] = await Promise.all([...Object.keys(KINDS), 'die', 'shell'].map(k => Promise.race([wire(k, lookOf(d, k), online), slow]).then(v => { if (!v?.failed) return v; onfail?.(); return v.plain || PLAIN[k]; }))); return { name: P.name?.trim() || 'You', mat, sleeve, shell, face, die }; }
+export async function outfit(online, onfail, plain, deck) { await ready; const d = plain ? null : deck || await chosen(); const slow = new Promise(r => setTimeout(() => r({ failed: true }), 9000)), [mat, sleeve, face, die] = await Promise.all([...Object.keys(KINDS), 'die'].map(k => Promise.race([wire(k, lookOf(d, k), online), slow]).then(v => { if (!v?.failed) return v; onfail?.(); return v.plain || PLAIN[k]; }))); return { name: P.name?.trim() || 'You', mat, sleeve, face, die }; }
 // What your account brings from another device: pictures and dice made there, and ones thrown out there.
 export async function adopt(kind, add, gone = []) {
   await ready; const fits = x => { try { return kind === 'die' ? goodDie(x) : isMine(x?.id) && PIC.test(x.data); } catch { return false; } }, l = add.filter(fits), out = new Set([...gone, ...l.map(x => x.id)]); if (!out.size) return; have[kind] = [...have[kind].filter(x => !out.has(x.id)), ...l].slice(0, MOST); for (const i of out) { all.delete(i); sent.delete(i); } if (kind !== 'die') for (const x of have[kind]) all.set(x.id, x.data); await set(LIST(kind), have[kind]);

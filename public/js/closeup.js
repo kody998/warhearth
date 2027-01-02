@@ -1,30 +1,34 @@
 // A sleeved card close up: turn it, tilt it, tap it, and see what it does. In the picker, with the prizes, and during a game.
 import { h, icon } from './ui.js';
 import { backImg, faceUrl } from './art.js';
-import { FRAMES, THICK, frameOf, frameNamed, ownFrame, splitShell } from '../shared/frames.js';
+import { deepOf, popOf, popPic, setOf } from './living.js';
 import { still } from './comfort.js';
 import { prefs } from './store.js';
 import * as audio from './audio.js';
-// What it sounds like depends on what it's made of.
-const MADE = { brass: ['clack', 1.1], oak: ['thock', .9], tide: ['water', 1.15], bone: ['bones', 1.1], night: ['orb', 1.2], hoard: ['coins', 1], gilt: ['ping', .9], iron: ['metal', .85], stone: ['stone', 1.1], hide: ['tap2', .8], glass: ['clink', 1.1] }, WHAT = { attack: 'whoosh', hurt: 'hurt', boss: 'rise', win: 'win' };
-export const sleeveSound = (f, what) => { const [n, rate] = MADE[f?.id] || ['tap2', 1]; audio.sfx(n, { v: .7, rate }); if (what && WHAT[what]) audio.sfx(WHAT[what], { v: .45 }); };
+// What it sounds like depends on what it is. For the creatures: a sound, how loud, how high, and how long after.
+const MADE = { clockwork: ['clack', 1.1], grove: ['thock', .9], kraken: ['water', 1.15], boneyard: ['bones', 1.1], stars: ['orb', 1.2], dragon: ['coins', 1] }, WHAT = { attack: 'whoosh', hurt: 'hurt', boss: 'rise', win: 'win' };
+const TALK = {
+  wyrm: { attack: [['wings', .6, .8, .15], ['roar', .9, .8, .4], ['flame', .9, .9, .75]], boss: [['roar', 1, .7, .3], ['flame', .9, .8, .9]], hurt: [['roar', .5, 1.25, 0]], win: [['roar', 1, .75, .5], ['flame', 1, .8, 1.3]] },
+  lurker: { attack: [['water', .9, .8, 0], ['boom', .9, .85, 1.18], ['water', .7, 1.2, 1.3]], hurt: [['water', .8, 1.35, 0]] },
+  lich: { attack: [['bones', .9, .9, .1], ['soul', .8, .8, .2], ['bones', .7, 1.25, 1.1]], hurt: [['bones', 1, 1.2, 0]] },
+  hydra: { attack: [['roar', .6, 1.45, .1], ['grab', .8, .8, 0]], boss: [['roar', .9, 1.2, .3], ['roar', .7, 1.5, .5]], hurt: [['hit', .7, 1.1, 0], ['roar', .5, 1.6, .2]] },
+  seraph: { attack: [['wings', .9, .9, .05], ['rise', .6, 1.2, .2]], hurt: [['wings', .6, 1.3, 0]] },
+  mimic: { attack: [['lock', .8, .8, 0], ['coins', 1, 1, .45], ['coins', .8, 1.15, .8], ['clack', 1, .7, 1.52]], hurt: [['clack', .9, .8, 0]] },
+  tome: { attack: [['lock', .6, 1.2, .1], ['page', .9, .9, .45], ['page', .8, 1.1, .85], ['orb', .5, .9, .7], ['thock', 1, .75, 2.55]], hurt: [['thock', .8, .9, 0]] },
+};
+export function sleeveSound(sleeve, what) {
+  const pop = popOf(sleeve), t = pop && TALK[pop.id]; if (t) { for (const [n, v, rate, at] of t[what] || (what && t.attack) || [['tap2', .7, 1, 0]]) audio.sfx(n, { v: v * .8, rate, at }); return; }
+  const [n, rate] = MADE[deepOf(sleeve)?.id] || (setOf(sleeve) ? ['ping', .9] : ['tap2', 1]); audio.sfx(n, { v: .7, rate }); if (what && WHAT[what]) audio.sfx(WHAT[what], { v: .45 });
+}
 const DOES = [['attack', 'Attack', 'sword'], ['boss', 'Commander', 'crown'], ['hurt', 'Damage', 'heart'], ['win', 'Win', 'trophy']];
-// w: how wide. def: the card on the front. acts: with the buttons. Until it's there, and where there's no 3D, its picture is.
-export function closeup({ w = 200, sleeve = 'classic', shell = '', def = null, acts = true, tilt = -.14, cls = '' }) {
-  const H = Math.round(w * 1.36), pic = h('i.custill', backImg(sleeve, '')), hold = h('div.cuhold', { style: { width: w + 'px', height: H + 'px' } }, pic), now = { sleeve, shell }, fr = () => frameOf(now.shell, now.sleeve); let v = null, dead = false;
-  const bar = h('div.cudo', { role: 'group', 'aria-label': 'See what it does', hidden: true }, h('button', { type: 'button', onclick: () => { if (!v) return; v.flip(); audio.sfx('draw', { v: .6 }); } }, icon('flip'), h('span', 'Turn over')), still() ? '' : DOES.map(([k, n, i]) => h('button', { type: 'button', onclick: () => { if (!v) return; v.poke(k); sleeveSound(fr(), k); } }, icon(i), h('span', n)))), el = h('div.cu', { class: cls }, hold, acts ? bar : '');
-  const go = import('./sleeve3d.js').then(async m => { const face = def ? await faceUrl(def, 0, false, true).catch(() => '') : ''; if (dead) return null; v = m.sleeveView({ w, h: H, sleeve: now.sleeve, frame: fr(), face, drag: true, tilt, label: 'The sleeved card. Drag to turn it, tap to see it move.' }); v.ontap = () => sleeveSound(fr()); v.onlost = () => { v = null; }; hold.append(v.el); await v.coming; bar.hidden = false; return v; }).catch(() => null);
-  return { el, go, get view() { return v; }, set(o) { Object.assign(now, o); pic.replaceChildren(backImg(now.sleeve, '')); return v?.set({ sleeve: now.sleeve, frame: fr(), face: v.face0 }); }, poke: k => v?.poke(k), dispose() { dead = true; v?.dispose(); v = null; } };
+// Its picture, for until it's there and for where there's no 3D: with everything that sticks out.
+const flat = (sleeve, cls = '') => { const p = popOf(sleeve); return p ? h('img', { class: 'popp ' + cls, src: popPic(p, true), alt: '', draggable: false }) : backImg(sleeve, cls); };
+// w: how wide. def: the card on the front. acts: with the buttons.
+export function closeup({ w = 200, sleeve = 'classic', def = null, acts = true, tilt = -.14, cls = '' }) {
+  const H = Math.round(w * 1.36), pic = h('i.custill', flat(sleeve)), hold = h('div.cuhold', { style: { width: w + 'px', height: H + 'px' } }, pic), now = { sleeve }; let v = null, dead = false;
+  const bar = h('div.cudo', { role: 'group', 'aria-label': 'See what it does', hidden: true }, h('button', { type: 'button', onclick: () => { if (!v) return; v.flip(); audio.sfx('draw', { v: .6 }); } }, icon('flip'), h('span', 'Turn over')), still() ? '' : DOES.map(([k, n, i]) => h('button', { type: 'button', onclick: () => { if (!v) return; v.poke(k); sleeveSound(now.sleeve, k); } }, icon(i), h('span', n)))), el = h('div.cu', { class: cls }, hold, acts ? bar : '');
+  const go = import('./sleeve3d.js').then(async m => { const face = def ? await faceUrl(def, 0, false, true).catch(() => '') : ''; if (dead) return null; v = m.sleeveView({ w, h: H, sleeve: now.sleeve, face, drag: true, grip: hold, tilt, label: 'The sleeved card. Drag to turn it, tap to see it move.' }); v.ontap = what => sleeveSound(now.sleeve, what); v.onlost = () => { v = null; }; hold.append(v.el); await v.coming; bar.hidden = false; return v; }).catch(() => null);
+  return { el, go, get view() { return v; }, set(o) { Object.assign(now, o); pic.replaceChildren(flat(now.sleeve)); return v?.set({ sleeve: now.sleeve, face: v.face0 }); }, poke: k => v?.poke(k), dispose() { dead = true; v?.dispose(); v = null; } };
 }
 // A small one for a list, always moving a little. A weak phone keeps the picture.
-export function small(sleeve, w, pic, shell = '') { const el = h('i.cusmall', { style: { width: w + 'px', height: Math.round(w * 1.4) + 'px' } }, pic || backImg(sleeve, '')); if (prefs.quality === 'low') el.classList.add('flat'); else import('./sleeve3d.js').then(async m => { for (let i = 0; i < 20 && !el.isConnected; i++) await new Promise(r => setTimeout(r, 40)); if (!el.isConnected) return; const v = m.sleeveView({ w, h: Math.round(w * 1.4), sleeve, frame: frameOf(shell, sleeve), small: true, tilt: -.1 }); el.append(v.el); }).catch(() => { /* its picture stays */ }); return el; }
-// What a deck's sleeves are made of, in a few words.
-export const madeOf = (shell, sleeve) => { const f = frameOf(shell, sleeve); return f ? `${frameNamed(f.id).name}, ${THICK[f.t - 1][1].toLowerCase()}` : 'Thin sleeve'; };
-// The choices: how thick, and which frame. now: what's chosen, sleeve: what's on the back, set: what to do with a new choice.
-export function frameChoice({ now, sleeve, set }) {
-  let cur = now, sl = sleeve; const box = h('div.frs'), pick = (k, t) => { const v = k === 'none' ? 'none.2' : `${k}.${t}`; cur = v; audio.sfx('tap2', { v: .6 }); draw(); set(cur); };
-  const draw = () => {
-    const { k, t } = splitShell(cur), own = ownFrame(sl), bare = !frameOf(cur, sl), tile = (id, name, say, pic, on) => h('button.frt', { type: 'button', class: on ? 'on' : '', 'aria-pressed': String(on), 'aria-label': `${name}${say ? `. ${say}` : ''}`, title: say, onclick: () => pick(id, t) }, h('i', { class: pic ? '' : 'bare' }, pic && h('img', { src: `assets/frames/${pic}.webp`, alt: '', draggable: false, loading: 'lazy' })), h('span', name));
-    const at = box.querySelector('.frl')?.scrollLeft || 0; box.replaceChildren(h('b.frh', 'Thickness'), h('div.seg.frk', THICK.map(([n, l]) => h('button', { type: 'button', 'aria-pressed': String(!bare && t === n), onclick: () => pick(bare ? (own ? 'own' : 'glass') : k, n) }, h('span', h('i', { style: { height: 2 + n * 3 + 'px' } }), l)))), h('b.frh', 'Frame'), h('div.frl', tile('own', own ? 'Made for it' : 'Automatic', own ? frameNamed(own).name : 'Your card backs with a frame of their own get it', own, k === 'own'), tile('none', 'No frame', 'Just the sleeve', '', k === 'none'), FRAMES.map(f => tile(f.id, f.name, f.say, f.id, k === f.id)))); box.querySelector('.frl').scrollLeft = at;
-  }; draw(); return { el: box, set(v, s) { cur = v ?? cur; sl = s ?? sl; draw(); } };
-}
+export function small(sleeve, w, pic) { const el = h('i.cusmall', { style: { width: w + 'px', height: Math.round(w * 1.4) + 'px' } }, pic || flat(sleeve)); if (prefs.quality === 'low') el.classList.add('flat'); else import('./sleeve3d.js').then(async m => { for (let i = 0; i < 20 && !el.isConnected; i++) await new Promise(r => setTimeout(r, 40)); if (!el.isConnected) return; const v = m.sleeveView({ w, h: Math.round(w * 1.4), sleeve, small: true, tilt: -.1 }); el.append(v.el); }).catch(() => { /* its picture stays */ }); return el; }
