@@ -6,6 +6,7 @@ import { prefs, savePrefs } from './store.js';
 import { faceUrl, backImg } from './art.js';
 import { makeDie, putAway } from './dice.js';
 import { soften, wipe } from './light.js';
+import { wrap } from './shine.js';
 import { dieOf, DICE } from '../shared/dice.js';
 import { solid, ready } from './pics.js';
 import { World, R, H, S } from '../shared/tumble.js';
@@ -40,7 +41,7 @@ function coinShape() {
 // What gold mirrors: warm light from straight above and a few candles, dark further out.
 function light(renderer, scene) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 128); for (const [k, v] of [[0, '#c79a63'], [.14, '#9a6c42'], [.32, '#4a2c22'], [.5, '#1c1016'], [1, '#120a10']]) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(0, 0, 256, 128); for (const [x, y, w, k, q] of [[40, 22, 34, 16, '#fff3d2'], [96, 30, 18, 12, '#ffd08a'], [170, 24, 26, 14, '#a994ff'], [222, 34, 16, 10, '#ffe0a8'], [10, 44, 12, 10, '#ffbf70']]) soften(g, 4, q, () => g.fillRect(x, y, w, k));
-  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const P = new THREE.PMREMGenerator(renderer); scene.environment = P.fromEquirectangular(t).texture; t.dispose(); P.dispose(); wipe(c);
+  scene.environment = wrap(renderer, c, [[-.5, 1, .35, 3.2, '#ffe2b0', 5], [.75, .8, -.3, 1.8, '#a994ff', 3.5], [.1, .7, -.9, 1.1, '#ffb45e', 6], [-.9, .35, -.4, .7, '#ff9a40', 8], [.9, .3, .5, .6, '#ffb060', 8]]).texture; wipe(c);
 }
 
 class Toys {

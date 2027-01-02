@@ -10,7 +10,7 @@ import { deckText, engineName, loadNames, unknownCards, RulesTable } from '../se
 import { kindOf } from '../server/rules/view.js';
 import { Mirror } from '../server/rules/mirror.js';
 import { friendly } from '../server/rooms.js';
-import { PREFS } from '../server/rules/engine.js';
+import { PREFS, Engine } from '../server/rules/engine.js';
 const def = (id, name, o = {}) => ({ id, name, layout: 'normal', faces: name.split(' // ').map(n => ({ name: n, type: 'Creature' })), ...o });
 
 test('decks go to the engine by the names it knows', () => {
@@ -52,4 +52,11 @@ test('a question whose buttons the engine switched off by mistake gets them back
   // Waiting for somebody else, and a choice among cards, are meant to have no buttons. Nor does a question bring back what an earlier one had.
   p(WAIT, ...coin); p(WAIT, ...off); await nap(260); assert.equal(got.length, 10); p('Choose a creature', ...off); p('Choose a creature', ...off, { selectable: [{ ref: 7 }] }); await nap(260); assert.equal(got.length, 12); assert.equal(s.prompt.ok.enabled, false);
   s.litAt -= 5000; p('Something else', ...off); await nap(260); assert.equal(got.length, 13);
+});
+test('the engine’s own mishaps: only one that ends the thread that plays the game ends the game', () => {
+  const e = new Engine({}), fell = []; e.onFall = why => fell.push(why); const say = t => t.split('\n').forEach(l => e.trip(l));
+  say('12:00:00 [ERROR] GameProtocolHandler: InvocationTargetException in selectCard\n\tat forge.game.Game.x(Game.java:1)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)'); assert.equal(fell.length, 0, 'a click that went wrong');
+  say('Game-1 > java.lang.IndexOutOfBoundsException: Index 3\n\tat forge.game.GameState.applyGameOnThread(GameState.java:646)\n\tat java.base/java.lang.Thread.run(Thread.java:1583)\nsomething else\n\tat forge.gamemodes.match.HostedMatch.lambda$startGame$4(HostedMatch.java:339)'); assert.equal(fell.length, 0, 'another thread');
+  say('Game-0 > java.lang.NullPointerException: “c” is null\n\tat forge.game.Game.x(Game.java:1)\nCaused by: java.lang.Error\n\t... 12 more\n\tat forge.gamemodes.match.HostedMatch.lambda$startGame$4(HostedMatch.java:339)'); assert.equal(fell.length, 1); assert.match(fell[0][0], /^Game-0 > /);
+  say('Game-0 > java.lang.StackOverflowError\n\tat forge.game.Game.x(Game.java:1)'); assert.equal(fell.length, 2, 'too deep for its own list of calls');
 });

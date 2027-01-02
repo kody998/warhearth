@@ -29,6 +29,10 @@ check('a creature that has to attack: told why, and free to send it', async () =
   const t = Date.now(); A.r({ do: 'reply', id: q.id, value: 0 }); await T.until(() => !A.ask.request, 3000); await T.until(() => !A.ask.busy, 9000); assert.ok(Date.now() - t < 2000, `the buttons were gone for ${Date.now() - t} ms`);
   await A.does({ do: 'card', iid: one(A, 'Juggernaut') }); await A.does({ do: 'ok' }); await T.fight(); assert.equal(T.seats.slice(1).reduce((n, s) => n + life(s), 0), 75);
 });
+check('and shown an attack that would be allowed, in plain words', async () => {
+  await T.board([{ battlefield: ['Juggernaut', 'Grizzly Bears'] }, {}, {}]); await T.toAttack(A); await refused(A); const q = A.ask.request; assert.equal(q.labels?.length, 2, JSON.stringify(q)); A.r({ do: 'reply', id: q.id, value: 1 }); await T.until(() => /^This would be allowed:/.test(A.notes.at(-1) || ''), 5000, () => JSON.stringify(A.notes.slice(-3))); assert.match(A.notes.at(-1), /\n• Juggernaut attacks (Ben|Cy)/);
+  await T.until(() => !A.ask.busy, 9000); await A.does({ do: 'card', iid: one(A, 'Juggernaut') }); await A.does({ do: 'ok' }); await T.fight();
+});
 check('what X is: the question says which card it’s for, and the highest X it offers can really be paid', async () => {
   const mana = (l, n) => Array(n).fill(l), ask = async (name, zone) => { await A.asks('priority'); A.r({ do: 'card', iid: A.all(name, zone, zone === 'graveyard' ? A : undefined)[0] }); await T.until(() => A.ask.request?.kind === 'number', 5000, () => `no X asked for ${name}`); return A.ask.request; };
   const most = u => mostX({ ...A.view, defs: A.defs }, A.pid, { ...u, owner: A.pid, ctrl: A.pid }, { face: u.face });

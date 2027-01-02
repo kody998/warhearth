@@ -1,7 +1,7 @@
 // The body of a sleeve: a frame with real thickness, back and front. Up close it's the whole model from Blender (blender/frames.py).
 // On the table every card gets a simple body with a picture of that model on it, so a hundred of them cost a phone next to nothing.
 import * as THREE from 'three';
-import { loadPic } from './ready.js';
+import { SHINE, CALM } from './shine.js';
 import { frameNamed } from '../shared/frames.js';
 // Everything is measured in the units of the worlds: a card is 7.16 wide and 10 high. TALL: how thick each choice is. OUT: how far a frame stands out. DEEP: how far down the card lies in it.
 export const CARDW = 7.16, CARDH = 10, TALL = { 1: .2, 2: .55, 3: 1 }, OUT = .46, SUNK = .07, EDGE = .62;
@@ -14,18 +14,20 @@ export function frameGeo(id) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aK', new THREE.BufferAttribute(kind, 4, false)); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 12); g.userData = { m: head.m, hubs: head.hubs || [], front: head.i }; return g;
   })().catch(e => { got.delete(id); throw e; })); return got.get(id);
 }
-export const finishPic = () => loadPic('assets/deep/finish.webp');
-const BALL = 'uniform sampler2D uFin;vec3 finish(float k,vec3 n,vec3 v){vec3 x=normalize(vec3(v.z,0.,-v.x)),y=cross(v,x);vec2 u=vec2(dot(x,n),dot(y,n))*.465+.5;k=floor(k+.5);vec2 c=vec2(mod(k,4.),3.-floor(k/4.));return texture2D(uFin,(c+u)*.25).rgb;}';
 const HUBS = 12;
-// uTh: how thick. uGo: how far its wheels have turned. uGl: how bright what glows is. uSh: a sheen that passes over it. Works for one of them, and for a pile of them in one drawing.
-export function frameLook(geo, id, fin, tall = TALL[2]) {
+// uTh: how thick. uGo: how far its wheels have turned. uGl: how bright what glows is. uSh: a sheen that passes over it. kit: the light, from shine.js. Works for one of them, and for a pile of them in one drawing.
+export function frameLook(geo, id, kit, tall = TALL[2]) {
   const f = frameNamed(id), clear = id === 'glass'; return new THREE.ShaderMaterial({
-    transparent: clear, defines: clear ? { CLEAR: 1 } : {}, uniforms: { uFin: { value: fin }, uTh: { value: tall }, uM: { value: geo.userData.m }, uHub: { value: [...Array(HUBS)].map((_, i) => new THREE.Vector3(...(geo.userData.hubs[i] || [0, 0, 0]))) }, uGo: { value: 0 }, uGl: { value: new THREE.Color(f?.glow || '#ffffff') }, uOn: { value: 1 }, uSh: { value: -9 }, uDim: { value: 1 } },
-    vertexShader: `attribute vec4 aC,aK;uniform float uTh,uM,uGo;uniform vec3 uHub[${HUBS}];varying vec3 vN,vV,vL;varying vec4 vC;varying float vK;void main(){vC=aC;vK=aK.x;float s=1.-2.*aK.z;vec3 p=position.xyz*uM,n=normal.xyz;int i=int(aK.w+.5);if(i>0){vec3 h=uHub[i-1];float a=uGo*h.z,c=cos(a),q=sin(a);mat2 r=mat2(c,q,-q,c);p.xz=h.xy+r*(p.xz-h.xy);n.xz=r*n.xz;}p.y+=s*aK.y/255.*uTh*.5;vL=p;
-mat4 m=modelViewMatrix;mat3 nm=normalMatrix;\n#ifdef USE_INSTANCING\nm=m*instanceMatrix;nm=mat3(m);\n#endif\nvec4 v=m*vec4(p,1.);vV=-v.xyz;vN=normalize(nm*n);gl_Position=projectionMatrix*v;}`,
-    fragmentShader: `varying vec3 vN,vV,vL;varying vec4 vC;varying float vK;uniform vec3 uGl;uniform float uOn,uSh,uDim;${BALL}void main(){vec3 n=normalize(vN),v=normalize(vV),c=finish(vK,normalize(n+vec3(-.06,.24,.14)),v)*vC.rgb*vC.rgb*2.2;c+=uGl*vC.a*uOn;float d=(vL.x*.6-vL.z*.8)*.16-uSh;c+=(c*1.3+.05)*exp(-d*d*26.);float a=1.;
+    transparent: clear, ...(clear ? { premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : {}), defines: clear ? { CLEAR: 1 } : {}, uniforms: { ...kit, uTh: { value: tall }, uM: { value: geo.userData.m }, uHub: { value: [...Array(HUBS)].map((_, i) => new THREE.Vector3(...(geo.userData.hubs[i] || [0, 0, 0]))) }, uGo: { value: 0 }, uGl: { value: new THREE.Color(f?.glow || '#ffffff') }, uOn: { value: 1 }, uSh: { value: -9 }, uDim: { value: 1 } },
+    vertexShader: `attribute vec4 aC,aK;uniform float uTh,uM,uGo;uniform vec3 uHub[${HUBS}];centroid varying vec3 vN,vV,vL,vP,vO;flat varying vec3 vA,vB;varying vec4 vC;varying float vK;void main(){vC=aC;vK=aK.x;float s=1.-2.*aK.z;vec3 p=position.xyz*uM,n=normal.xyz,a=vec3(1.,0.,0.),b=vec3(0.,1.,0.);vO=n;vP=p;int i=int(aK.w+.5);if(i>0){vec3 h=uHub[i-1];float t=uGo*h.z,c=cos(t),q=sin(t);mat2 r=mat2(c,q,-q,c);p.xz=h.xy+r*(p.xz-h.xy);n.xz=r*n.xz;a.xz=r*a.xz;}p.y+=s*aK.y/255.*uTh*.5;vL=p;
+mat4 m=modelViewMatrix;mat3 nm=normalMatrix;\n#ifdef USE_INSTANCING\nm=m*instanceMatrix;nm=mat3(m);\n#endif\nvec4 v=m*vec4(p,1.);vV=-v.xyz;vN=normalize(nm*n);vA=normalize(nm*a);vB=normalize(nm*b);gl_Position=projectionMatrix*v;}`,
+    fragmentShader: `centroid varying vec3 vN,vV,vL,vP,vO;flat varying vec3 vA,vB;varying vec4 vC;varying float vK;uniform vec3 uGl;uniform float uOn,uSh,uDim;${CALM}${SHINE}void main(){int k=int(vK+.5);vec3 g=normalize(vN),v=normalize(vV),t=vC.rgb*vC.rgb*2.2,c;float ao=clamp(max(t.r,max(t.g,t.b))*1.15,.2,1.);vec4 q=grain3(k,vP,normalize(vO));vec3 n=normalize(g+vA*q.x+vB*q.y+cross(vA,vB)*q.z);
+#ifndef CLEAR
+if(k==12)c=gem(g,v,t,vP);else
+#endif
+c=surf(k,n,g,v,t,ao,q.w);c+=uGl*vC.a*uOn;float d=(vL.x*.6-vL.z*.8)*.16-uSh;c+=(c*1.3+.05)*exp(-d*d*26.);float a=1.;
 #ifdef CLEAR
-if(vK>11.5&&vK<12.5){float e=1.-max(dot(n,v),0.);a=.16+.72*e*e;c=c*.55+vec3(.5,.56,.62)*e*e*.6;}
+if(k==12){float nv=clamp(dot(n,v),.02,1.),e=1.-nv,f=.05+.95*e*e*e*e*e;a=.10+.55*e*e*e;c=sky(refract(-v,n,.72),.30)*vec3(.80,.93,1.)*(.05+.30*e*e)+sky(reflect(-v,n),.04)*f*1.5+(c*0.);float d2=(vL.x*.6-vL.z*.8)*.16-uSh;c+=.10*exp(-d2*d2*26.);}
 #endif
 
 #ifdef BAKE
@@ -35,13 +37,13 @@ c=mix(c,vec3(.50,.55,.60),.55);
 #endif
 a=.2+.8*vC.a;
 #endif
-gl_FragColor=vec4(c*uDim,a);\n#include <colorspace_fragment>\n}` });
+gl_FragColor=vec4(calm(c,1.06)*uDim,a);\n#include <colorspace_fragment>\n}` });
 }
 // The simple body: the outline of a card, pulled round a few steps. t 0 is an ordinary thin sleeve: soft plastic that stands out a little.
 // uv: where on the card. aF: 0 the front, 1 the back, 2 the edge of a thin one, 3 and 4 the frame on the front and the back, 5 its side. s: how its measures are turned into yours.
 const bodies = new Map();
 export function bodyGeo(t, [sx, sy, sz] = [1, 1, 1], flat = false) {
-  const key = [t, sx, sy, sz, flat].join(); if (bodies.has(key)) return bodies.get(key); const T = (t ? TALL[t] : .16) / 2, r = .36, n = 5, a = CARDW / 2 - r, b = CARDH / 2 - r, O = [], P = [], U = [], N = [], F = [], I = []; for (const [x, y, q] of [[a, b, 0], [-a, b, 1], [-a, -b, 2], [a, -b, 3]]) for (let i = 0; i <= n; i++) { const w = (q + i / n) * Math.PI / 2; O.push([x, y, Math.cos(w), Math.sin(w)]); }
+  const key = [t, sx, sy, sz, flat].join(); if (bodies.has(key)) return bodies.get(key); const T = (t ? TALL[t] : .16) / 2, r = .36, n = 8, a = CARDW / 2 - r, b = CARDH / 2 - r, O = [], P = [], U = [], N = [], F = [], I = []; for (const [x, y, q] of [[a, b, 0], [-a, b, 1], [-a, -b, 2], [a, -b, 3]]) for (let i = 0; i <= n; i++) { const w = (q + i / n) * Math.PI / 2; O.push([x, y, Math.cos(w), Math.sin(w)]); }
   const at = (p, o) => [p[0] + p[2] * (r + o), p[1] + p[3] * (r + o)], put = (x, y, z, nx, ny, nz, f, u = x, v = y) => { P.push(x * sx, y * sy, z * sz); const k = Math.hypot(nx / sx, ny / sy, nz / sz) || 1; N.push(nx / sx / k, ny / sy / k, nz / sz / k); U.push(u / CARDW + .5, v / CARDH + .5); F.push(f); return F.length - 1; }, m = O.length;
   // On the page (flat false) the back looks up, along y. On the table it looks away from you, along -z, the way the cards there lie.
   const prof = t ? [[-.17, T - .07, 0, 1], [-.17, T + .03, -.6, .8], [-.02, T + .11, 0, 1], [.28, T + .11, 0, 1], [.43, T + .03, .8, .6], [OUT, T - .08, 1, 0]] : [[-.02, T, 0, 1], [.05, T, .3, .95], [.085, T - .05, 1, .2]];

@@ -6,11 +6,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { prefs, savePrefs } from './store.js';
+import { wrap } from './shine.js';
 import { NOISE, easeOut, easeIn, linear, inOut, back } from './ease.js';
 import { LOOK, PLAY, kitFlames, partOf } from './arena.js';
 import { ARENAS } from '../shared/arenas.js';
 import { sfx, air } from './audio.js';
-import { soften } from './light.js';
+import { wipe, soften } from './light.js';
 import { Ready } from './ready.js';
 import { still as lessMotion, frame } from './comfort.js';
 export { NOISE, easeOut, easeIn, linear, inOut, back };
@@ -62,7 +63,7 @@ export class Stage {
     el.style.transition = 'opacity .45s'; el.style.opacity = 0; await new Promise(r => setTimeout(r, 480)); if (off()) return; this.going = null; this.settle(id, top, got); await new Promise(r => setTimeout(r, 120)); if (this.going) return; el.style.opacity = 1; this.onplace?.(room ? id : null, top);
   }
   // Gold reflects the hall around it: a small copy of the picture, wrapped right round.
-  reflect(img) { try { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), y = d => (90 - d) / 180 * 256; const [p0, p1, p2, p3] = this.air.pool; g.fillStyle = p0; g.fillRect(0, 0, 512, 256); const f = g.createLinearGradient(0, 128, 0, 256); f.addColorStop(0, p1); f.addColorStop(1, p2); g.fillStyle = f; g.fillRect(0, 128, 512, 128); g.drawImage(img, 0, y(HALL[1]), 512, y(HALL[0]) - y(HALL[1])); g.globalCompositeOperation = 'lighter'; for (const [x, yy, r] of [[120, 34, 16], [330, 26, 12], [440, 52, 9]]) soften(g, 6, p3, () => { g.beginPath(); g.arc(x, yy, r, 0, 7); g.fill(); }); const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const P = new THREE.PMREMGenerator(this.renderer); const rt = P.fromEquirectangular(t); this.scene.environment = rt.texture; this.scene.environmentIntensity = 1.25; t.dispose(); P.dispose(); this.envRT?.dispose(); this.envRT = rt; } catch { /* plain lights will do */ } }
+  reflect(img) { try { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), y = d => (90 - d) / 180 * 256; const [p0, p1, p2, p3] = this.air.pool; g.fillStyle = p0; g.fillRect(0, 0, 512, 256); const f = g.createLinearGradient(0, 128, 0, 256); f.addColorStop(0, p1); f.addColorStop(1, p2); g.fillStyle = f; g.fillRect(0, 128, 512, 128); g.drawImage(img, 0, y(HALL[1]), 512, y(HALL[0]) - y(HALL[1])); g.globalCompositeOperation = 'lighter'; for (const [x, yy, r] of [[120, 34, 16], [330, 26, 12], [440, 52, 9]]) soften(g, 6, p3, () => { g.beginPath(); g.arc(x, yy, r, 0, 7); g.fill(); }); const rt = wrap(this.renderer, c, [[-.6, .8, .5, 2.6, p3, 5], [.8, .75, -.2, 1.7, '#9fb4ff', 2.6], [.15, .55, -1, 1.3, p3, 6], [-1, .25, -.3, .6, p3, 9], [1, .22, .45, .6, p3, 9]]); wipe(c); this.scene.environment = rt.texture; this.scene.environmentIntensity = 1.15; this.envRT?.dispose(); this.envRT = rt; } catch { /* plain lights will do */ } }
   night(k) { this.dark = k; const mix = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), k); this.sun.intensity = 2.4 - 1.3 * k; this.sun.color.copy(mix(this.air.sun, '#8fb0ff')); this.hemi.intensity = 1.5 - .5 * k; this.hemi.color.copy(mix(this.air.hemi[0], '#8c9be0')); this.dim.value = k; this.onnight?.(); }
   prop(n) { const o = this.props?.[n]?.clone(true); if (o) { o.position.set(0, 0, 0); o.traverse(m => { if (m.isMesh) worn(m.material); }); } return o; }
   // A wizard's treasure vault: the hall all round, the floor below, and the great table in the middle.
@@ -114,7 +115,7 @@ c*=1.+.035*sin(uT*7.)*sin(uT*4.3);${NIGHT}${OUT}` }), -2); this.table.visible = 
     if (t && a > t.a * .9) { settled = true; step(t.f); } else if (a > .0208 && fine > .65) { this.tried = { a, f: fine }; step(fine * .82); }
   }
   setQuality(q) { this.q = q; this.plain = false; this.buildComposer(); this.resize(); }
-  resize() { const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, cap = { high: 2, medium: 1.6, low: 1.15 }[this.q], pr = this.pr = Math.min(devicePixelRatio || 1, cap) * fine; this.w = w; this.h = h; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); if (this.composer) { this.composer.setPixelRatio(pr); this.composer.setSize(w, h); this.bloom.resolution.set(w * pr / 2, h * pr / 2); } this.camera.aspect = w / h; this.project(); this.onresize?.(); if (this.raf) this.draw(); }
+  resize() { const w = this.host.clientWidth || 1, h = this.host.clientHeight || 1, cap = { high: 2.5, medium: 2, low: 1.15 }[this.q], pr = this.pr = Math.min(devicePixelRatio || 1, cap) * fine; this.w = w; this.h = h; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h); if (this.composer) { this.composer.setPixelRatio(pr); this.composer.setSize(w, h); this.bloom.resolution.set(w * pr / 2, h * pr / 2); } this.camera.aspect = w / h; this.project(); this.onresize?.(); if (this.raf) this.draw(); }
   // A phone may take the graphics away, to save memory or while you're in another app. It usually gives them back; if it doesn't, the table is built again.
   gone() { this.lost = true; clearTimeout(this.wait4); const again = () => { if (!this.lost || !this.on) return; if (document.visibilityState !== 'visible') { this.wait4 = setTimeout(again, 1000); return; } this.onlost?.(); }; this.wait4 = setTimeout(again, 2500); }
   // Is there really a picture? Looks at one line of it now and then. A blank one twice running means this device can't manage the glow, so it goes.

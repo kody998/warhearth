@@ -3,7 +3,7 @@ const AN = n => (/^(8|11|18)(\D|$)/.test(String(n)) || /^8\d*$/.test(String(n)) 
 const list = t => { const l = [...t.matchAll(/\[([^\]]+)\]/g)].map(m => m[1]); return l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]; };
 // Why an attack or a block isn't allowed, in the words people use.
 export const refusal = t => String(t || '').replace(/^(.+) cannot be blocked with (\d+) creatures you've assigned\.?$/m, (x, n, k) => `${n} can’t be blocked by ${k === '1' ? 'just one creature' : `${k} creatures`}.`).replace(/^(.+) must block an attacker, but has not been assigned to block (any|the right ones)\.$/m, (x, n, w) => `${n} has to block${w === 'any' ? '' : ' something else'}.`)
-  .replace(/^(.+) must block each combat but was not assigned to block any attacker now\.$/m, '$1 has to block each combat if it can.').replace(/^(.+) must still block (.+)\.$/m, '$1 has to block $2.').replace(/^(.+) must attack if able because of \1: (?=.)/gm, '');
+  .replace(/^(.+) must block each combat but was not assigned to block any attacker now\.$/m, '$1 has to block each combat if it can.').replace(/^(.+) must still block (.+)\.$/m, '$1 has to block $2.').replace(/^(.+) must attack if able because of \1: (?=.)/gm, '').replace(/^Legal attacks close to the one you declared:\s*/m, 'This would be allowed:\n').replace(/^- (.+) attacking (.+)$/gm, '• $1 attacks $2');
 export function tidyLine(type, raw) {
   let t = String(raw || '').trim(); if (!t) return ''; let m;
   if ((m = /^Life: (.+) (-?\d+) > (-?\d+)$/.exec(t))) return `${m[1]} goes from ${m[2]} to ${m[3]} life`;

@@ -200,7 +200,7 @@ cloth(live) { const m = new THREE.MeshBasicMaterial({ color: '#241b22' }), W = t
   async sink(pid, s, set) {
     const id = set?.id || null; if (s.deep === id) return; s.deep = id; if (s.world) { s.world.dispose(); s.world = null; s.mat.visible = true; s.edge.material.uniforms.uIn.value = 0; this.s.moved = true; } if (!id) return;
     try {
-      const [{ World }, { WORLDS }] = await Promise.all([import('./deep.js'), import('./worlds.js')]), st = this.s; if (s.deep !== id) return; const w = new World({ renderer: st.renderer, get calm() { return st.calm; }, low: st.q === 'low', small: this.n > 3 || st.q !== 'high', give: t => st.ready.give(t) }, WORLDS[id], { w: this.W, d: this.D });
+      const [{ World }, { WORLDS }] = await Promise.all([import('./deep.js'), import('./worlds.js')]), st = this.s; if (s.deep !== id) return; const w = new World({ renderer: st.renderer, get calm() { return st.calm; }, low: st.q === 'low', small: this.n > (st.q === 'high' ? 4 : 2), give: t => st.ready.give(t) }, WORLDS[id], { w: this.W, d: this.D });
       const ok = await w.build(); w.tick(0); if (ok) await st.ready.prep(w.g); if (!ok || s.deep !== id || this.seats.get(pid) !== s || !st.on) return w.dispose();
       w.g.position.set(0, 0, this.r0 + this.D / 2); s.g.add(w.g); s.world = w; s.mat.visible = false; s.edge.material.uniforms.uIn.value = 1; const p = this.view?.players[pid]; if (p?.out) w.react('out'); else if (s.lit) w.react('turn', { on: true }); this.dirty = st.moved = true;
     } catch (e) { if (s.deep === id) console.warn('world:', e.message); }

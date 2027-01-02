@@ -114,13 +114,13 @@ def bumps(v, n, size, lift, seed, rough=.5):
     c = scatter(v, np.full(len(v), size), seed); d, i = cKDTree(v[c]).query(v); h = np.random.RandomState(seed).uniform(1-rough, 1, len(c))[i]; q = np.clip(1-d/size*1.5, 0, 1); q = q*q*(3-2*q); return v+n*(q*h*lift)[:, None], q*h
 def kraken():
     """What the ships met."""
-    parts, hinge = {}, {}; f = Field((-1.0, -1.7, -1.3), (1.9, 1.7, 1.4), .055)
+    parts, hinge = {}, {}; f = Field((-1.0, -1.7, -1.3), (1.9, 1.7, 1.4), .045)
     f.add(f.ball((.25, 0, -.05), (1.0, 1.02, .68)), 0); f.add(f.ball((1.0, 0, -.35), (.75, 1.1, .5)), .3); f.add(f.bone((-.3, 0, .1), (-1, 0, .1), .8, .7), .3)
     def side(q): f.add(f.ball((.25, .62*q, .45), (.5, .42, .42)), .16); f.cut(f.ball((.36, .82*q, .72), (.3, .24, .26)), .07); f.add(f.bone((-.25, .5*q, .78), (.72, .62*q, .8), .12, .1), .1); f.add(f.bone((.55, .9*q, .5), (1.05, .85*q, .1), .12, .1), .12)
-    both(side); v, t = f.mesh(); n = normals(v, t); v, h = bumps(v, n, .17, .05, 2, .8); tint = np.array([1, 1, 1])*(.7+.55*h)[:, None]; tint[:, 0] += .5*np.clip((v[:, 2]-.3), 0, 1)*h; parts['head'] = [less(Piece(v, t, FLESH, tint*np.array([1.75, .78, .88])), .45)]
-    g = Field((-3.6, -1.6, -1.2), (.2, 1.6, 1.4), .07); g.add(g.ball((-1.55, 0, .1), (1.55, 1.12, .85)), 0); g.add(g.bone((-.4, 0, .1), (-1.2, 0, .1), .8, .9), .3); g.add(g.ball((-2.7, 0, .1), (.7, .65, .55)), .3)
+    both(side); v, t = f.mesh(); n = normals(v, t); v, h = bumps(v, n, .17, .05, 2, .8); tint = np.array([1, 1, 1])*(.7+.55*h)[:, None]; tint[:, 0] += .5*np.clip((v[:, 2]-.3), 0, 1)*h; parts['head'] = [less(Piece(v, t, FLESH, tint*np.array([1.75, .78, .88])), .55)]
+    g = Field((-3.6, -1.6, -1.2), (.45, 1.6, 1.4), .055); g.add(g.ball((-1.55, 0, .1), (1.55, 1.12, .85)), 0); g.add(g.bone((-.4, 0, .1), (-1.2, 0, .1), .8, .9), .3); g.add(g.ball((-2.7, 0, .1), (.7, .65, .55)), .3)
     for q in (1, -1): g.add(g.ball((-2.7, .85*q, .05), (.55, .55, .12)), .2)
-    v, t = g.mesh(); n = normals(v, t); fold = np.sin(v[:, 1]*9+np.sin(v[:, 0]*3)*.8); v = v+n*(.035*fold)[:, None]; v, h = bumps(v, normals(v, t), .22, .07, 5, .9); tint = np.array([1, 1, 1])*(.6+.5*h+.18*fold)[:, None]; tint[:, 0] += .4*h; parts['mantle'] = [less(Piece(v, t, FLESH, tint*np.array([1.75, .78, .88])), .5)]; hinge['mantle'] = (-.4, 0, .1)
+    v, t = g.mesh(); n = normals(v, t); fold = np.sin(v[:, 1]*9+np.sin(v[:, 0]*3)*.8); b0 = v.copy(); v = v+n*(.035*fold)[:, None]; v, h = bumps(v, normals(v, t), .22, .07, 5, .9); q_ = np.clip((v[:, 0]+1.0)/.75, 0, 1); q_ = (q_*q_*(3-2*q_))[:, None]; v = v*(1-q_)+(b0+n*.05)*q_; tint = np.array([1, 1, 1])*(.6+.5*h+.18*fold)[:, None]; tint[:, 0] += .4*h; parts['mantle'] = [less(Piece(v, t, FLESH, tint*np.array([1.75, .78, .88])), .6)]; hinge['mantle'] = (-.4, 0, .1)
     for q, k in ((1, 'eyeL'), (-1, 'eyeR')): c = (.34, .74*q, .6); parts[k] = [Piece(*ball(c, .27, 22, 14), EYE, 1, 1)]; hinge[k] = c; v, t = ball((0, 0, 0), .3, 22, 14); parts['lid'+k[-1]] = [Piece(v+np.array(c), t[v[t][:, :, 2].mean(1) > -.02], FLESH, (1.4, .6, .68))]; hinge['lid'+k[-1]] = c
     # a few of those who live down there: fish, flat and quick
     def fish(): v = [(.5, 0, 0), (.2, .0, .2), (-.3, 0, .12), (.2, 0, -.16), (-.3, 0, -.1), (.15, .1, .02), (.15, -.1, .02), (-.35, 0, 0), (-.65, 0, .2), (-.65, 0, -.2)]; t = [(0, 1, 5), (1, 2, 5), (2, 7, 5), (0, 5, 3), (3, 5, 4), (4, 5, 7), (0, 6, 1), (1, 6, 2), (2, 6, 7), (0, 3, 6), (3, 4, 6), (4, 7, 6), (7, 8, 9), (7, 9, 8)]; return np.array(v, float), np.array(t)

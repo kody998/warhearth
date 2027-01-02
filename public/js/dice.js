@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CORNERS, FACES, NORMALS, NUMBERS, INNER, SIZE, GLOW, TRIM, BARE, GILT, TINY, HUGE, dieOf, readDie, headOf, between, turn } from '../shared/dice.js';
 import { solid } from './pics.js';
+import { room } from './shine.js';
 import { soften, wipe } from './light.js';
 import { ALIVE, enliven } from './livedice.js';
 import { ROOMS, inhabit, stir } from './deepdice.js';
@@ -194,8 +195,6 @@ export function makeShade(tray) { const s = new THREE.Mesh(new THREE.PlaneGeomet
 export function shade(s, p, k = 1) { const h = Math.max(0, p.y - SIZE * INNER); s.position.set(p.x + h * .1, .035, p.z + h * .06); s.scale.setScalar((2.5 + h * .34) * k); s.material.opacity = .92 / (1 + h * .42); s.visible = Math.hypot(p.x, p.z) < 5.6; }
 // Light for a die shown on its own, away from the table: candles on one side, a cooler window behind.
 export function studio(renderer, scene) {
-  const reflect = () => { const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 256); for (const [k, v] of [[0, '#2a1a2c'], [.45, '#3b2430'], [.55, '#1a0f12'], [1, '#4a2a1a']]) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(0, 0, 512, 256);
-  for (const [x, y, w, h, q] of [[120, 40, 60, 46, '#fff0d0'], [330, 34, 34, 60, '#b9a8ff'], [430, 70, 22, 40, '#ffcf90'], [250, 90, 14, 30, '#ffb060'], [30, 80, 16, 44, '#ffd9a0']]) soften(g, 7, q, () => g.fillRect(x, y, w, h));
-  const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; const P = new THREE.PMREMGenerator(renderer); scene.environment = P.fromEquirectangular(t).texture; scene.environmentIntensity = 1.5; t.dispose(); P.dispose(); wipe(c); }; reflect(); renderer.domElement.addEventListener('webglcontextrestored', reflect); // a phone that took the graphics away gives them back without the reflections
+  const reflect = () => { room(renderer).userData.end(); scene.environment = room(renderer); scene.environmentIntensity = 1.15; }; reflect(); renderer.domElement.addEventListener('webglcontextrestored', reflect); // a phone that took the graphics away gives them back without the reflections
   scene.add(new THREE.HemisphereLight('#efe0d2', '#3a2430', 1.3)); const a = new THREE.DirectionalLight('#ffdcae', 2.6), b = new THREE.DirectionalLight('#9d8cff', 1.1); a.position.set(-5, 9, 7); b.position.set(7, 3, -4); scene.add(a, b);
 }

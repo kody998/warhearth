@@ -33,7 +33,7 @@ parts = {'f': []}; F = parts['f']; rs = np.random.RandomState(7)
 def put(p, w=1.): p.w = np.broadcast_to(np.asarray(w, float), (len(p.v),)).copy(); F.append(p); return p
 def ring(prof, cell, tint=1, straight=.5, corner=5, bend=None, glow=0, k=None, sharp=30):
     """A profile pulled all the way round. prof: (how far out, how high, how much it goes along with the thickness)."""
-    us = steps(straight, corner); m = len(prof); v, w, t, uu = [], [], [], []
+    us = steps(straight, max(10, corner)); m = len(prof); v, w, t, uu = [], [], [], []
     for u in us:
         for j, (o, z, ww) in enumerate(prof):
             if bend: do, dz = bend(u, o, z, ww); o += do; z += dz
@@ -112,7 +112,7 @@ def tide():
     body(BRASS, lambda u, v: np.array([.42, .95, .78])*(.75+.5*np.array([noise(a, 0, 0, 16, 5) for a in u]))[:, None], high=.05, out=.38)
     for k in range(3): p = strand(lambda u: (.18+.105*math.cos(u*T*30+k*T/3), .10+.08*math.sin(u*T*30+k*T/3), .1), CLAY, (1.25, .92, .55), 300, 6); p.tint *= (.75+.45*rs.rand(len(p.v)))[:, None]
     for c, q in zip(CORNERS, (1, -1, 1, -1)): # an arm round every corner
-        pts = [(-.95*q, -.02, .12), (-.66*q, .30, .30), (-.28*q, .24, .44), (.06*q, -.10, .42), (.42*q, .06, .36), (.70*q, .36, .30), (.98*q, .32, .30), (1.06*q, .10, .32), (.90*q, .02, .33)]; r = lambda u: .145*(1-u)**.75+.022; v, t = sweep(pts, r, 9, 0, 0, 5); set_(c, Piece(v, t, FLESH, (1.9, .72, .85)), .13, 0); P = arc(pts, 6)
+        pts = [(-.95*q, -.02, .12), (-.66*q, .30, .30), (-.28*q, .24, .44), (.06*q, -.10, .42), (.42*q, .06, .36), (.70*q, .36, .30), (.98*q, .32, .30), (1.06*q, .10, .32), (.90*q, .02, .33)]; r = lambda u: (.145*(1-u)**.75+.022)*min(1, .03+u/.07)**.5; v, t = sweep(pts, r, 12, 0, 0, 6); set_(c, Piece(v, t, FLESH, (1.9, .72, .85)), .13, 0); P = arc(pts, 6)
         for i in range(3, len(P)-6, 2): a = np.array(P[i]); d = np.array(P[i+1])-np.array(P[i-1]); d /= np.linalg.norm(d); s = np.cross(d, (0, 0, 1)); s /= np.linalg.norm(s); rr = r(i/(len(P)-1)); v, t = ball(a+s*rr*.72*q+np.array((0, 0, rr*.66)), rr*.36, 7, 5); set_(c, Piece(v, t, SKIN, (1.5, 1.0, .9)), .13, 0)
     for k in range(34): # barnacles
         u = rs.rand(); r = rs.uniform(.05, .10)
@@ -234,7 +234,7 @@ def hide():
     for s, l in zip(SIDES, LENS):
         for i in (-1, 0, 1): rivet(s+i*l*.2/L0, .125, .125, .10, BRASS, 1.25, .8, False, 12)
 def glass():
-    ring([(IN, -.10, 1), (IN, 0, 1), (IN+.06, .05, 1), (.20, .05, 1), (.33, .03, 1), (.46, -.10, 1), (.46, 0, 0)], GLASS, 1, 3, 8, sharp=14); strand(lambda u: (.315, .03, .016), PEARL, 1.3, 90, 4); strand(lambda u: (.455, -.10, .012), PEARL, 1.0, 90, 4) # a clear case, held together by four screws
+    ring([(IN, -.10, 1), (IN, 0, 1), (IN+.03, .035, 1), (IN+.07, .05, 1), (.24, .05, 1), (.30, .04, 1), (.40, -.02, 1), (.44, -.06, 1), (.46, -.12, 1), (.46, 0, 0)], GLASS, 1, 3, 14, sharp=24); strand(lambda u: (.325, .028, .014), GLASS, 1, 320, 5) # a clear case, held together by four screws
     for c in CORNERS: rivet(c, .09, .04, .105, STEEL, 1.1, .55, True, 14); v, t = spun([(.12, .0), (.155, .03), (.155, .05), (.12, .055)], 18); set_(c, Piece(v, t, GOLD, 1.0, sharp=30), .09, .03)
 
 globals()[ID]()

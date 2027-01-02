@@ -1,11 +1,12 @@
-// Runs the Forge rules engine (github.com/Card-Forge/forge, GPL-3) as a program of its own, unchanged, one per table.
+// Runs the Forge rules engine (github.com/Card-Forge/forge, GPL-3) as a program of its own, one per table. Its rules are untouched; rules/steady.jar
+// stands in for five of its classes, so that its threads take turns (see rules/steady/README.md).
 // Warhearth talks to it over a local socket: every seat at the table is one connection.
 import { safely } from '../mishap.js';
 import { spawn, execFile } from 'node:child_process';
 import { mkdir, writeFile, rm, access } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { join, delimiter } from 'node:path';
 import { totalmem, setPriority } from 'node:os';
 import WebSocket from 'ws';
 
@@ -37,12 +38,13 @@ export async function findEngine(home) {
   if (!await exists(jar) || !await exists(join(home, 'res'))) return null;
   // A Mac without Java has a stand-in "java" that only opens a dialog, so ask the system where the real one is.
   const real = process.platform === 'darwin' ? (await run('/usr/libexec/java_home', ['-v', '17+']))?.trim() : null; java.push(process.platform === 'darwin' ? real && join(real, 'bin/java') : 'java');
-  for (const j of java) if (j && Number(/version "(\d+)/.exec(await run(j, ['-version']))?.[1]) >= 17) return { home, jar, java: j };
+  const steady = process.env.RULES_STEADY !== '0' && await exists(join(home, 'steady.jar')) ? join(home, 'steady.jar') : null;
+  for (const j of java) if (j && Number(/version "(\d+)/.exec(await run(j, ['-version']))?.[1]) >= 17) return { home, jar, java: j, steady };
   return null;
 }
 
 export class Engine {
-  constructor({ home, jar, java, dir, memory = 900, lean = memory < 400, log = process.env.RULES_LOG ? l => console.log('[rules]', l) : () => {}, pick = freePort }) { Object.assign(this, { home, jar, java, dir, memory, lean, log, pick, tail: [], dead: false, token: randomBytes(16).toString('hex') }); }
+  constructor({ home, jar, java, steady, dir, memory = 900, lean = memory < 400, log = process.env.RULES_LOG ? l => console.log('[rules]', l) : () => {}, pick = freePort }) { Object.assign(this, { home, jar, java, steady, dir, memory, lean, log, pick, tail: [], dead: false, token: randomBytes(16).toString('hex') }); }
   // Another program can take the port in the moment between choosing it and using it. Then the engine is started again on a new one.
   async start(timeout = 120000) {
     for (let go = 1; ; go++) try { return await this.launch(timeout); } catch (e) { const p = this.proc; if (go === 3 || this.stopped || !this.taken()) { this.stop(); throw e; } this.proc = null; this.dead = false; this.tail = []; if (p && p.exitCode === null && p.signalCode === null) await new Promise(ok => { p.once('exit', ok); p.kill('SIGKILL'); }); }
@@ -51,6 +53,11 @@ export class Engine {
   breath(l) { const x = /Pause Full .*?\b(\d+)M->(\d+)M\(/.exec(l); if (!x) return; this.full = x[2] / this.memory; if (process.env.RULES_BREATH) console.log('full', l, this.full.toFixed(2)); this.onFull?.(this.full); }
   // The game had more on the table than its memory could hold.
   get burst() { return this.tail.some(l => /OutOfMemoryError|GC overhead/.test(l)); }
+  // The thread that plays the game can trip over a mistake while the program around it lives on. Then nothing would ever be heard from it again.
+  trip(l) {
+    if (/^Game-\d+ > /.test(l)) { this.fell = [l]; if (/StackOverflowError/.test(l)) this.fall(); } else if (this.fell && /^\s+at /.test(l)) { this.fell.push(l); if (/HostedMatch\.(lambda\$)?startGame/.test(l)) this.fall(); } else if (this.fell && !/^\s*(Caused by|\.\.\. \d+ more)/.test(l)) this.fell = null;
+  }
+  fall() { const why = this.fell; this.fell = null; this.onFall?.(why); }
   taken() { return this.tail.some(l => /Address already in use|BindException/.test(l)); }
   async launch(timeout) {
     const prefs = join(this.dir, { darwin: 'Library/Application Support/Forge', win32: 'Forge' }[process.platform] || '.forge', 'preferences'); this.port = await this.pick();
@@ -59,11 +66,12 @@ export class Engine {
     await writeFile(join(prefs, 'server.preferences'), `WEB_JOIN_TOKEN=${this.token}\nUPnP=NEVER\nWEB_OPEN_BROWSER=false\nWEB_QUIT_WHEN_EMPTY=false\n`);
     const opts = { 'java.awt.headless': true, 'file.encoding': 'UTF-8', 'io.netty.tryReflectionSetAccessible': true, 'forge.web.port': this.port, 'forge.web.noBrowser': true, 'forge.web.noConsole': true, 'forge.web.keepOpen': true, 'user.home': this.dir };
     // A game that outgrows its memory stops at once, instead of grinding on and slowing the others.
-    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Xlog:gc:stdout:uptime', ...(this.lean ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), '-jar', this.jar], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
+    const p = this.proc = spawn(this.java, [`-Xmx${this.memory}m`, '-Xss2m', '-XX:+UseSerialGC', '-XX:+ExitOnOutOfMemoryError', '-Xlog:gc:stdout:uptime', ...(this.lean ? LEAN : []), ...OPEN, ...Object.entries(opts).map(([k, v]) => `-D${k}=${v}`), ...(this.steady ? ['-cp', [this.steady, this.jar].join(delimiter), 'forge.web.WebMain'] : ['-jar', this.jar])], { cwd: this.home, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, APPDATA: this.dir, LOCALAPPDATA: this.dir } });
     // If the machine ever runs short, one game's engine goes before the server that runs them all, and the server always gets its turn first.
     awake.add(this); if (p.pid) { try { setPriority(p.pid, 5); } catch { /* not allowed here */ } if (process.platform === 'linux') writeFile(`/proc/${p.pid}/oom_score_adj`, '700').catch(() => {}); }
-    const hear = b => { for (const l of String(b).split('\n')) if (/^\[[\d.]+s\] /.test(l)) this.breath(l); else if (l.trim()) { this.tail.push(l); if (this.tail.length > 400) this.tail.shift(); this.log(l); } };
-    this.proc.stdout.on('data', hear); this.proc.stderr.on('data', hear);
+    const line = l => { if (/^\[[\d.]+s\] /.test(l)) this.breath(l); else if (l.trim()) { this.tail.push(l); if (this.tail.length > 400) this.tail.shift(); this.log(l); this.trip(l); } }, hear = b => { for (const l of String(b).split('\n')) line(l); };
+    // A line can arrive in two halves, so the unfinished end of each piece waits for the next one.
+    for (const from of [p.stdout, p.stderr]) { let rest = ''; from.setEncoding('utf8').on('data', b => { const ls = (rest + b).split('\n'); rest = ls.pop(); ls.forEach(line); }).on('end', () => { if (rest) line(rest); }); }
     p.on('error', e => { if (this.proc !== p) return; this.dead = true; awake.delete(this); hear(e.message); }); p.on('exit', code => { if (this.proc !== p) return; this.dead = true; awake.delete(this); rm(this.dir, { recursive: true, force: true }).catch(() => {}); this.onExit?.(code); });
     for (const end = Date.now() + timeout; Date.now() < end; await new Promise(r => setTimeout(r, 250))) {
       if (this.taken()) throw new Error('The rules engine’s port was taken.'); if (this.dead) throw new Error('The rules engine stopped while starting. ' + this.tail.slice(-3).join(' '));

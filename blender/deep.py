@@ -41,18 +41,24 @@ def copies(o, M, P):
 def gemmy(c, e): m = mat('gem'+c, c, .04, .55); p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); p.inputs['Coat Weight'].default_value = 1; p.inputs['Emission Color'].default_value = rgb(e); p.inputs['Emission Strength'].default_value = .06; return m
 def hoard():
     """A mountain of gold somebody is lying on."""
-    gold = soft(metal('g1', '#ffd27a', '#c98a30', .28), .55); old = soft(metal('g2', '#d99a44', '#7a4a1c', .36), .5); sil = soft(metal('g3', '#d8dde8', '#7f8796', .3), .55); iron = soft(metal('ir', '#9a98a0', '#4a4850', .34), .5)
+    gold = soft(metal('g1', '#ffd27a', '#c98a30', .25), .7); old = soft(metal('g2', '#d99a44', '#7a4a1c', .36), .5); sil = soft(metal('g3', '#d8dde8', '#7f8796', .3), .55); iron = soft(metal('ir', '#9a98a0', '#4a4850', .34), .5)
     def body(x, y): # a trench where the body lies
         return cKDTree(np.array(COIL)).query(np.stack([x.ravel(), y.ravel()], 1))[0].reshape(x.shape)
     def mask(x, y, z): d = body(np.asarray(x, float), np.asarray(y, float)); return z*np.clip((d-.2)/1.5, 0, 1)+(-2.5)*(1-np.clip((d-.2)/1.5, 0, 1))
-    fn = Ground(heaps(3, -2.3, -.62, .62, mask)); g, _ = grid('ground', W+2, D+2, 200, 140, fn, old)
-    coins = [hide(smooth(lathe('co', [(0, .05), (.66, .05), (.72, .1), (.93, .1), (1, .05), (1, -.05), (.93, -.1), (0, -.1)], 18, m, False), 40)) for m in (gold, gold, old, gold, sil)]
-    spill(coins, 15000, fn, (.18, .26), .13, .03, seed=3); spill(coins, 2400, fn, (.27, .36), .15, .09, seed=8)
+    fn = Ground(heaps(3, -2.75, -1.1, .62, mask)); g, _ = grid('ground', W+2, D+2, 200, 140, fn, old)
+    rimmed = [(0, .085), (.16, .075), (.2, .045), (.5, .045), (.53, .07), (.58, .07), (.61, .045), (.78, .045), (.82, .085), (.95, .085), (1, .06), (1, -.06), (.95, -.085), (.82, -.085), (.78, -.045), (0, -.045)]
+    def coin(m, k): # struck: a raised edge, a ring, and a star or a crown in the middle
+        o = lathe('co', rimmed, 30, m, False); q = [(math.cos(i*T/(2*k)+.3)*(.46 if i % 2 == 0 else .2), math.sin(i*T/(2*k)+.3)*(.46 if i % 2 == 0 else .2)) for i in range(2*k)]
+        st = mesh('st', [(x, y, .04) for x, y in q]+[(0, 0, .13)], [(i, (i+1) % (2*k), 2*k) for i in range(2*k)], m); bpy.ops.object.select_all(action='DESELECT'); st.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.join(); return hide(smooth(o, 28))
+    coins = [coin(m, k) for m, k in ((gold, 5), (gold, 4), (old, 6), (gold, 8), (sil, 5))]
+    # Later ones lie on top of earlier ones. So every coin you see is a whole coin, not one stuck halfway through its neighbors.
+    spill(coins, 9500, fn, (.17, .25), .12, np.linspace(0, .5, 9500), seed=3); spill(coins, 420, fn, (.25, .33), .16, np.linspace(.42, .56, 420), seed=8)
     gems = []
     for c, e in (('#c0102c', '#ff2040'), ('#0c6ad0', '#2a90ff'), ('#0f9a4a', '#20ff80'), ('#7a24c8', '#b050ff')):
         o = prim('ico_sphere', gemmy(c, e), subdivisions=1, radius=1); o.scale = (1, 1, .7); bpy.ops.object.transform_apply(location=False, rotation=False, scale=True); gems.append(hide(o))
-    spill(gems, 90, fn, (.14, .28), .5, .1, seed=5)
+    spill(gems, 110, fn, (.14, .28), .5, .56, seed=5)
     cup = hide(smooth(lathe('cup', [(0, 0), (.5, 0), (.5, .08), (.12, .2), (.1, .6), (.2, .72), (.55, .95), (.66, 1.5), (.6, 1.5), (.48, 1.0), (0, .86)], 24, gold, False), 40)); cup2 = hide(smooth(lathe('cup', [(0, 0), (.5, 0), (.5, .08), (.12, .2), (.1, .6), (.2, .72), (.55, .95), (.66, 1.5), (.6, 1.5), (.48, 1.0), (0, .86)], 24, sil, False), 40))
+    low = fn; fn = Ground(lambda x, y: low(x, y)+.5) # the top of the pile
     for i, (x, y) in enumerate(((-1.2, 1.9), (3.6, 1.2), (1.6, -1.5), (-2.6, -2.1), (5.0, -1.7), (.4, .4), (-6.9, 4.4), (2.4, 2.9))): z, *_ = slope(fn, x, y); lay(cup if i % 3 else cup2, x, y, z+.1, .62, (1.25+.3*(i % 2), .2*i, i*1.3))
     plate = hide(smooth(lathe('pl', [(0, .0), (.7, .02), (.8, .1), (1, .14), (1, .1), (.82, .05), (.7, -.03), (0, -.04)], 36, gold, False), 40)); [lay(plate, x, y, slope(fn, x, y)[0]+.13, k, (r, r2, 0)) for x, y, k, r, r2 in ((2.9, -.3, .8, .25, .1), (-2.9, .9, .7, -.3, .2), (.6, 2.6, .62, .1, -.3), (6.6, 4.6, .8, .2, .2))]
     crown = []
