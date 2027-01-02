@@ -174,7 +174,7 @@ export class Game {
   // Every player is their own photo, if they brought one, or else their commander, in a round frame of their color. The hooded wizard stands in until it's known.
   hero(id, key = 'chip') {
     const all = this.heroes ||= new Map(), k = key + id, p = this.view.players[id]; let e = all.get(k); if (!e || e.face !== (p.face || '')) { e = h('i.pface', { 'aria-hidden': 'true' }); e.face = p.face || ''; e.append(portrait(p, () => { e.set = false; e.classList.remove('own'); })); e.set = !!p.face; e.classList.toggle('own', e.set); all.set(k, e); }
-    if (!e.set) { const c = Object.values(this.view.cards).find(x => x.commander && x.owner === id && !x.hidden), d = this.def(c); if (d) { e.set = true; const i = cardImg(d, 0, { eager: true }); i.alt = ''; i.onload = () => { e.replaceChildren(i); e.classList.add('art'); }; } } return e;
+    if (!e.set) { const c = Object.values(this.view.cards).find(x => x.commander && x.owner === id && !x.hidden), d = this.def(c); if (d) { e.set = true; const i = cardImg(d, 0, { eager: true }); i.alt = ''; i.onload = () => { e.replaceChildren(i); e.classList.add('art'); if (/^(vs|over|fell)$/.test(key)) { const b = cardImg(d, 0, { eager: true, big: true }); b.alt = ''; b.onload = () => e.replaceChildren(b); } /* shown large: the sharper picture, once it's here */ }; } } return e;
   }
   // One crystal for each of your lands, lit while it can still make mana.
   gems() {

@@ -81,8 +81,8 @@ def ringp():     # portrait ring, 3.2 across, hole .98 of radius 1.2
         a = i*T/24; bead(1.44*math.cos(a), 1.44*math.sin(a), .04, AG, .1)
     for a in (0, math.pi): cab(1.36*math.cos(a), 0, .12, VI, .2); leaf(1.36*math.cos(a), .12, .5, .2, math.pi/2+(.5 if a == 0 else -.5), AG, .14, .6 if a == 0 else -.6); leaf(1.36*math.cos(a), -.12, .5, .2, -math.pi/2-(.5 if a == 0 else -.5), AG, .14, -.6 if a == 0 else .6)
     c = [(-.42, 1.32), (-.5, 1.72), (-.24, 1.52), (0, 1.86), (.24, 1.52), (.5, 1.72), (.42, 1.32), (0, 1.42)]; 
-    shape([[(x*.8, 1.18+(y-1.32)*.75) for x, y in c]], .16, AG, .04, .1); cab(0, 1.36, .085, RU, .26)
-    for x in (-.4, 0, .4): bead(x, 1.18+((.4 if x else .54))*.75+.02, .05, AG, .22)
+    shape([[(x*.8, 1.11+(y-1.32)*.75) for x, y in c]], .16, AG, .04, .1); cab(0, 1.29, .085, RU, .26)
+    for x in (-.4, 0, .4): bead(x, 1.11+((.4 if x else .54))*.75+.02, .05, AG, .22)
     shoot('ring', 320, 320)
 def orb():       # round icon button
     shape([circ(.97), circ(.8)], .13, AU, .05); rail(circ(.885), .035, AG, .1); shape([circ(.82), circ(.74)], .05, DK, .015, -.02)

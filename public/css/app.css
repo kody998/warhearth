@@ -456,7 +456,11 @@ html,.loading{background:#170e08}.loading .bar i{background:linear-gradient(#ffd
 .gates{position:fixed;inset:0;z-index:300;overflow:hidden;color:var(--ink);background:#050304;transition:background .5s .3s}
 .gates .gd{position:absolute;top:0;bottom:0;width:50.05%;overflow:hidden;transition:transform 1.5s cubic-bezier(.62,.02,.24,1)}
 .gates .gd.l{left:0}.gates .gd.r{right:0}
-.gates .gd i{position:absolute;top:50%;height:max(100dvh,120vw);height:max(100dvh,calc(100vw*1.2));aspect-ratio:1300/1560;background:url(../assets/ui/gates.webp) 50%/100% 100%;transform:translateY(-50%)}
+/* four cuts of the same doors: for a wide screen, for one about as tall as wide, for a phone held upright, and a tiny one to look at while those come in */
+.gates{--gk:1;--ga:10/12;--gu:url(../assets/ui/gates-m.webp);--gs:100% 100%}
+@media(min-aspect-ratio:3/2){.gates{--gk:.56;--ga:10/6.72;--gu:url(../assets/ui/gates.webp);--gs:100% 178.57%}}
+@media(max-aspect-ratio:14/25){.gates{--ga:6.8/12;--gu:url(../assets/ui/gates-p.webp);--gs:147.06% 100%}}
+.gates .gd i{position:absolute;top:50%;height:max(100vh,120vw);height:calc(max(100dvh,120vw)*var(--gk));aspect-ratio:var(--ga);background:var(--gu) 50%/100% 100%,url(../assets/ui/gates-s.webp) 50%/var(--gs);transform:translateY(-50%)}
 .gates .gd.l i{left:100%;transform:translate(-50%,-50%)}.gates .gd.r i{right:100%;transform:translate(50%,-50%)}
 .gates .gd::after{content:"";position:absolute;inset:0;background:radial-gradient(90% 70% at var(--gx) 46%,#0000 20%,#050304d9 100%)}
 .gates .gd.l::after{--gx:100%;box-shadow:inset -3px 0 6px #000}.gates .gd.r::after{--gx:0%;box-shadow:inset 3px 0 6px #000}

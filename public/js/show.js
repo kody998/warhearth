@@ -10,7 +10,10 @@ import { still as lessMotion } from './comfort.js';
 export const still = () => lessMotion();
 const speak = (n, s = 0) => { if (spoken()) setTimeout(() => audio.voice(n, true), s * 1000); };
 const wait = s => new Promise(r => setTimeout(r, s * 1000)), ART = 'assets/ui/';
-export const warm = () => { for (const f of ['gates', 'banner', 'laurel', 'ring', 'frame', 'great']) new Image().src = `${ART}${f}.webp`; };
+// The doors come in three cuts (see .gates in app.css): only the one this screen shows is fetched.
+const doors = () => 'gates' + (matchMedia('(min-aspect-ratio:3/2)').matches ? '' : matchMedia('(max-aspect-ratio:14/25)').matches ? '-p' : '-m');
+const kept = []; // held on to, so that the page has them at once instead of asking the server again
+export const warm = () => { for (const f of ['gates-s', doors(), 'banner', 'laurel', 'ring', 'frame', 'great']) { const i = new Image(); i.src = `${ART}${f}.webp`; kept.push(i); } };
 
 // ---- the vault doors
 export class Gates {
