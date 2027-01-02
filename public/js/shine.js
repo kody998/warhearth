@@ -24,8 +24,12 @@ export function room(r) {
 // The same room as six pictures of its walls, sharp on top and softer further down, so that a look at it costs next to nothing. That's what the sleeves and the worlds mirror.
 const WALL = 128, SOFTER = 5, domes = new WeakMap();
 export function dome(r) {
-  let c = domes.get(r); if (c) return c; const t = room(r), rt = new THREE.WebGLCubeRenderTarget(WALL, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); const all = Math.log2(WALL) + 1; rt.texture.mipmaps = Array.from({ length: all }, () => ({})); /* down to a single dot, or it can't be drawn into */
-  const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uEnv: { value: t }, uF: { value: 0 }, uR: { value: 0 } }, vertexShader: 'in vec3 position;out vec2 vP;void main(){vP=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
+  if (domes.has(r)) return domes.get(r).texture; const rt = new THREE.WebGLCubeRenderTarget(WALL, { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }); const all = Math.log2(WALL) + 1; rt.texture.mipmaps = Array.from({ length: all }, () => ({})); /* down to a single dot, or it can't be drawn into */ paint(r, rt); domes.set(r, rt); return rt.texture;
+}
+// A device that took its graphics back and gave them again has forgotten the room.
+export function relight(r) { rooms.get(r)?.userData.end(); const rt = domes.get(r); if (rt) paint(r, rt); }
+function paint(r, rt) {
+  const t = room(r), all = rt.texture.mipmaps.length, m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uEnv: { value: t }, uF: { value: 0 }, uR: { value: 0 } }, vertexShader: 'in vec3 position;out vec2 vP;void main(){vP=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: `precision highp float;precision highp int;#define saturate(a) clamp(a,0.,1.)
 #define texture2D texture
 #define ENVMAP_TYPE_CUBE_UV
@@ -36,7 +40,7 @@ ${THREE.ShaderChunk.cube_uv_reflection_fragment}
 in vec2 vP;out vec4 o;uniform sampler2D uEnv;uniform int uF;uniform float uR;void main(){float s=vP.x,t=vP.y;vec3 d=uF==0?vec3(1.,-t,-s):uF==1?vec3(-1.,-t,s):uF==2?vec3(s,1.,t):uF==3?vec3(s,-1.,-t):uF==4?vec3(s,-t,1.):vec3(-s,-t,-1.);o=vec4(textureCubeUV(uEnv,normalize(d),uR).rgb,1.);}`.replace('int;#define', 'int;\n#define') });
   const s = new THREE.Scene(), g = new THREE.PlaneGeometry(2, 2), q = new THREE.Mesh(g, m), cam = new THREE.Camera(), was = [r.getRenderTarget(), r.getActiveCubeFace(), r.getActiveMipmapLevel(), r.autoClear, r.xr.enabled]; q.frustumCulled = false; s.add(q); r.autoClear = false;
   for (let l = 0; l < all; l++) for (let f = 0; f < 6; f++) { m.uniforms.uF.value = f; m.uniforms.uR.value = Math.min(1, l / SOFTER) ** 2; rt.viewport.set(0, 0, WALL >> l, WALL >> l); rt.scissor.set(0, 0, WALL >> l, WALL >> l); r.setRenderTarget(rt, f, l); r.render(s, cam); }
-  r.autoClear = was[3]; r.setRenderTarget(was[0], was[1], was[2]); g.dispose(); m.dispose(); c = rt.texture; domes.set(r, c); return c;
+  r.autoClear = was[3]; r.setRenderTarget(was[0], was[1], was[2]); g.dispose(); m.dispose();
 }
 // The same idea for a place with a picture of its own: wrapped round once, and lit by lamps that are really brighter than white, so that gold and glass glint. lamps: [x, y, z, width, color, how bright]
 export function wrap(r, pic, lamps) {
@@ -61,6 +65,8 @@ const KINDS = [['#ffc45c', .20, 1, 0, 0, /**/ 0, .62, .30, .22, '#000000'], ['#d
   ['#d9c49a', .48, 0, .25, .5, /**/ 2, .40, .80, .20, '#1a0c04'], ['#9a1c12', .34, .15, .75, .15, /**/ 4, .55, .34, .18, '#5a1206'], ['#34231a', .30, 0, .8, .1, /**/ 2, .55, .60, .15, '#2a1608'], ['#31566c', .52, 0, .28, .45, /**/ 4, .42, .62, .2, '#0e4038'],
   ['#c98a90', .42, 0, .5, .7, /**/ 4, .50, .55, .2, '#4a1a14'], ['#7d8186', .74, 0, 0, 0, /**/ 5, .30, .95, .2, '#000000'], ['#5f4024', .70, 0, .08, .1, /**/ 6, .34, .95, .2, '#120a02'], ['#558a28', .46, 0, .35, .8, /**/ 7, .80, .55, .2, '#2a3a08'],
   ['#a8d8f0', .05, 0, 1, 1, /**/ 0, .50, .06, .04, '#0a1418'], ['#0a0a10', .07, 0, 1, 0, /**/ 0, .50, .10, .08, '#0c0828'], ['#ece6f2', .22, 0, .9, .8, /**/ 4, .30, .12, .05, '#1c2438'], ['#b8b4ae', .58, 0, .15, .2, /**/ 5, .45, .60, .15, '#000000']];
+// The grain of each kind: which picture, its size, how much, how it changes the shine.
+export const GRAIN = KINDS.map(k => k.slice(5, 9)), ofKind = k => v4(GRAIN[k]);
 // Bright things keep their color instead of turning white all at once.
 export const CALM = `vec3 calm(vec3 c,float top){float m=max(c.r,max(c.g,c.b)),a=.62;if(m<=a)return c;float n=a+(top-a)*(1.-exp(-(m-a)/(top-a))),w=clamp((m-n)*.09,0.,.34);return mix(c*(n/m),vec3(n),w);}`;
 export const SHINE = `
@@ -79,6 +85,6 @@ vec3 R=reflect(-v,n);float hz=clamp(1.+1.6*dot(R,g),0.,1.);vec3 c=sky(R,ro)*(f0*
 else{vec3 N=normalize(mix(n,g,m.w*.45)),e=sky(N,1.)*.80;float l=dot(uTurn*N,KEY);e+=vec3(1.,.93,.82)*1.15*mix(max(l,0.),pow(l*.5+.5,2.2),m.w*.45)*mix(.25,1.,ao);c+=a*(1.-m.y)*e*ao*mix(.35,1.,dd);c+=RI[k]*pow(1.-nv,2.2)*(ao*1.3);}
 if(m.z>.01){vec3 M=normalize(mix(g,n,.45)),Q=reflect(-v,M);float gv=clamp(dot(M,v),.05,1.),f=(.045+.75*pow(1.-gv,5.))*m.z,hq=clamp(1.+1.6*dot(Q,g),0.,1.);c=c*(1.-f)+sky(Q,clamp(.08+m.x*.55+dot(fx,fx)*.5+dot(fy,fy)*.5,.1,.5))*f*hq*hq*(.25+.75*ao);}return c;}
 // A cut stone. What you see in it is the room, turned round by the facets at its back.
-vec3 gem(vec3 n,vec3 v,vec3 tint,vec3 p){vec3 a=clamp(tint,0.,1.5),q=refract(-v,n,.60);vec2 u=q.xy*1.9+.37;float fq=clamp(1.3-length(fwidth(u))*5.,0.,1.);vec3 s=vec3(0.);for(int i=0;i<3;i++){float t=float(i)*2.0944+.4;vec2 d=vec2(cos(t),sin(t));float w=dot(u,d)*(1.+.35*float(i)),f=abs(fract(w)-.5)*2.-.5;vec3 b=normalize(vec3(d*f*1.7*fq,.75));s+=sky(reflect(q,-b),mix(.5,.14,fq));}
+vec3 gem(vec3 n,vec3 v,vec3 tint,vec3 p){vec3 a=clamp(tint,0.,1.5),q=refract(-v,n,.60);vec2 u=q.xy*1.9+.37;float fq=clamp(1.3-length(fwidth(u))*13.,0.,1.);vec3 s=vec3(0.);for(int i=0;i<3;i++){float t=float(i)*2.0944+.4;vec2 d=vec2(cos(t),sin(t));float w=dot(u,d)*(1.+.35*float(i)),f=abs(fract(w)-.5)*2.-.5;vec3 b=normalize(vec3(d*f*1.7*fq,.75));s+=sky(reflect(q,-b),mix(.5,.14,fq));}
 float nv=clamp(dot(n,v),0.,1.),l=dot(s,vec3(.34));vec3 in_=pow(max(s*.42,0.),vec3(1.25)),c=a*(.035+in_)*.9+a*a*.16*(1.-nv)+smoothstep(2.2,5.,l)*.5;return c+max(sky(reflect(-v,n),.06)-.05,0.)*(.05+.95*pow(1.-nv,5.));}
 `;

@@ -41,3 +41,10 @@ test('quick hands lose no cards', () => {
   card('c1', 5); card('c1', 5); card('c2', 5); assert.deepEqual(sent, [['selectCard', 1]]); assert.equal(next({ playable: ['c2'] }), true); assert.deepEqual(sent.at(-1), ['selectCard', 2]); assert.equal(next({ playable: ['c1'] }), false); assert.equal(sent.length, 2);
   card('c3', seat.promptN); card('c1', seat.promptN); assert.equal(next({ kind: 'pay', cards: [], playable: ['c1'] }), false, 'a new question is never answered by an old click'); assert.equal(sent.length, 3); assert.equal(seat.wishes.length, 0);
 });
+// A spell that finds nothing to aim at goes back to the hand. Its owner hears why; nobody else hears its name.
+test('a spell that never left the hand is only named to its owner', () => {
+  const g = Object.create(RulesGame.prototype); g.pids = { Ana: 'a', Bo: 'b' }; g.names = { defs: { d1: { name: "Heliod's Intervention" } } }; const seat = (id, cards) => ({ p: { id }, log: [], view: { cards } });
+  const mine = seat('b', { x: { iid: 'x', def: 'd1', zone: 'hand', owner: 'b', ctrl: 'b' } }), other = seat('a', { x: { iid: 'x', zone: 'hand', owner: 'b', ctrl: 'b', hidden: true } }), e = { type: 'STACK_ADD', message: "Heliod's Intervention - [Couldn't add to stack, failed to target] - Destroy X target artifacts and/or enchantments." };
+  g.write(mine, e); g.write(other, e); assert.equal(other.log.length, 0); assert.equal(mine.log.length, 1); assert.equal(mine.log[0].pid, 'b'); assert.match(mine.log[0].text, /had nothing to aim Heliod's Intervention at/);
+  g.write(other, { type: 'LIFE', message: 'Ana loses 2 life.' }); assert.equal(other.log.length, 1, 'everything else is still written');
+});

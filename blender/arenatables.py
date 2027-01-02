@@ -2,7 +2,12 @@
 ember: basalt over live fire    tide: a mosaic of waves    crypt: slate, silver and bone    grove: one slice of a giant tree    dawn: a sun of marble and gold
 Usage: python arenatables.py OUT_DIR ID [scale] [samples]"""
 import sys, os
-HERE = os.path.dirname(os.path.abspath(__file__)); A0 = sys.argv[1:]; sys.argv = [sys.argv[0], A0[0], A0[1], 'none']+A0[2:]; __name__ = 'part'
+HERE = os.path.dirname(os.path.abspath(__file__)); A0 = sys.argv[1:]; HEAD = None
+if A0[1] == 'crypt': # the sculpted skull from creatures.py
+    K = {'__file__': os.path.join(HERE, 'creatures.py'), '__name__': 'kit'}; sys.argv = ['creatures.py', A0[0], 'none']; exec(open(K['__file__']).read(), K); got = {}; K['shade'] = lambda *a, **k: None; K['save'] = lambda n, parts, hinge: got.update(parts); K['boneyard'](); np_ = K['np']; v, t, n = [], [], 0
+    for q in got['skull']+got['jaw']: v.append(q.v@np_.array([[.38, 0, 0], [0, 0, .38], [0, -.38, 0]])+[0, 0, .665]); t.append(q.t+n); n += len(q.v)
+    HEAD = np_.concatenate(v).tolist(), np_.concatenate(t).tolist()
+sys.argv = [sys.argv[0], A0[0], A0[1], 'none']+A0[2:]; __name__ = 'part'
 exec(open(os.path.join(HERE, 'arenas.py')).read())
 from mathutils import Matrix
 R.seed(11); METAL = set(); lit = {}
@@ -93,7 +98,7 @@ def tide():
     def corner(): block(ver, dk, '#1fa8c0', '#4fe0ff')
     around(12, 16.55, lambda: [ring('pz', [(.3, .0), (.34, .1), (.46, .1), (.52, 0)], 32, ver, False), fit(smooth(prim('uv_sphere', prl, radius=.31, segments=20, ring_count=12), 180), (0, 0, .12))], .5); rail(stone, dk, ver, lambda: [linked('pr', lambda: smooth(prim('uv_sphere', prl, radius=1, segments=14, ring_count=9), 180), (*at((i+.5)*T/132, 19)[:2], .64), .12) for i in range(132) if abs(((i+.5)*12/132) % 1-.5) > .14], corner); return ('#e0fff4', '#a8f0e0', '#5a8aff', '#2a5a66', .5)
 def crypt():
-    sl = [stoneb('sl'+str(i), a, b, 1.4) for i, (a, b) in enumerate((('#14191b', '#3c4644'), ('#101416', '#2f3836'), ('#181c20', '#434a4e')))]; sil = asmetal(metal('sil', '#d6ded6', '#66726a', .3)); bone = stoneb('bone', '#8d8468', '#ded3b2', 3); dk = plain('dk', '#060809', .9); blk = stoneb('blk', '#0a0d0e', '#1d2322', 2); g_ = plain('soul', '#6affa8', 1, 0, 2.6, '#38f08c')
+    sl = [slate('sl'+str(i), *a) for i, a in enumerate((('#2b3536', '#3c4847', '#4a5755'), ('#232c2d', '#323d3c', '#404b49'), ('#2e373d', '#414b52', '#515c62')))]; sil = asmetal(metal('sil', '#d6ded6', '#66726a', .3)); bone = stoneb('bone', '#8d8468', '#ded3b2', 3); dk = plain('dk', '#060809', .9); blk = stoneb('blk', '#0a0d0e', '#1d2322', 2); g_ = plain('soul', '#6affa8', 1, 0, 2.6, '#38f08c')
     ring('base', [(0, -.18), (17.4, -.18)], 96, g_, False); ring('gr', [(0, -.1), (17.4, -.1)], 96, blk, False); ring('mid', [(0, 0), (6.3, 0), (6.3, -.3)], 96, blk, False)
     boards(7.35, 11.4, 12, sl, .03, up=.01, bv=.05); boards(11.4, 15.7, 24, sl[::-1], .03, .13, .01, .05)
     for r, w_ in ((7.3, .07), (11.4, .06), (15.75, .07), (3.1, .05), (5.9, .05)): line(r, w_, sil)
@@ -108,13 +113,43 @@ def crypt():
     ring('band', [(6.36, 0), (7.24, 0)], 128, blk, False); strokes(6.8, 48, .5, sil, 9, .04); ring('band2', [(15.8, 0), (17.35, 0)], 160, blk, False)
     for i in range(168): a = i*T/168; o = linked('tooth', lambda: smooth(prim('cone', bone, radius1=.13, radius2=.02, depth=1, vertices=8), 60), (*at(a, 16.55+(.36 if i % 2 else -.36))[:2], .05), (1, 1, R.uniform(.62, .8)), (0, math.pi/2*(-1 if i % 2 else 1), a))
     for r in (15.98, 17.18): line(r, .05, sil)
-    sk = lambda: skull(bone, dk, bone)
+    sk = lambda: smooth(mesh('skull', [(x, y, z-.6) for x, y, z in HEAD[0]], HEAD[1], bone), 180)
     def corner():
-        o = sector(18.05, 20.0, -.052, .052, .62, .6, sil, 6, .07); o.location.x = -19; o = sector(18.25, 19.8, -.04, .04, .68, .3, blk, 6, .04); o.location.x = -19; o = sk(); fit(o, (.05, 0, .72), (1.12,)*3, (-1.1, 0, math.pi/2)); [gem('#2fe07c', '#4dff96', .1, -.18, y, 1.4, k=3) for y in (-.22, .22)]
+        o = sector(18.05, 20.0, -.052, .052, .62, .6, sil, 6, .07); o.location.x = -19; o = sector(18.25, 19.8, -.04, .04, .68, .3, blk, 6, .04); o.location.x = -19; o = sk(); fit(o, (.0, 0, .80), (.92,)*3, (-1.25, 0, math.pi/2)); [gem('#2fe07c', '#4dff96', .1, -.18, y, 1.4, k=3) for y in (-.22, .22)]
     around(12, 16.55, lambda: [bevel(prim('cylinder', sil, radius=.62, depth=.09, vertices=4), .03), gem('#1fae5e', '#4dff96', .3, sc=(1, 1, .5), k=.9)], .5); rail(blk, blk, sil, lambda: rivets(bone, 72, .1), corner); return ('#d8ffe8', '#9ff0c4', '#7a90ff', '#24403c', .5)
+def lab(name):
+    """An empty material with short words for mixing one."""
+    m, N, L, p, _ = nodes(name); c = N.new('ShaderNodeTexCoord')
+    def do(op, *a): q = N.new('ShaderNodeMath'); q.operation = op; [L.new(x, q.inputs[i]) if hasattr(x, 'links') else setattr(q.inputs[i], 'default_value', x) for i, x in enumerate(a)]; return q.outputs[0]
+    def noise(v, scale, detail=4, rough=.55, out='Fac'): q = N.new('ShaderNodeTexNoise'); q.inputs['Scale'].default_value = scale; q.inputs['Detail'].default_value = detail; q.inputs['Roughness'].default_value = rough; L.new(v, q.inputs['Vector']); return q.outputs[out]
+    def at_(x, y): q = N.new('ShaderNodeCombineXYZ'); L.new(x, q.inputs[0]); L.new(y, q.inputs[1]); return q.outputs[0]
+    def mul(a, b, k): q = N.new('ShaderNodeMix'); q.data_type = 'RGBA'; q.blend_type = 'MULTIPLY'; q.inputs[0].default_value = k; L.new(a, q.inputs[6]); L.new(b, q.inputs[7]); return q.outputs[2]
+    def ink(x, *stops): r = ramp(N, *stops); L.new(x, r.inputs[0]); return r.outputs[0]
+    return m, N, L, p, c, do, noise, at_, mul, ink
+def own(N, L, c): # no two slabs are cut from the same spot
+    i = N.new('ShaderNodeObjectInfo'); k = N.new('ShaderNodeVectorMath'); k.operation = 'SCALE'; k.inputs[0].default_value = (61, 37, 0); L.new(i.outputs['Random'], k.inputs['Scale']); a = N.new('ShaderNodeVectorMath'); a.operation = 'ADD'; L.new(c.outputs['Object'], a.inputs[0]); L.new(k.outputs[0], a.inputs[1]); return a.outputs[0]
+def bent(N, L, v, n, k): q = N.new('ShaderNodeVectorMath'); q.operation = 'MULTIPLY_ADD'; L.new(n, q.inputs[0]); q.inputs[1].default_value = (k, k, 0); L.new(v, q.inputs[2]); return q.outputs[0]
+def marble(name, deep, light, vein, gilt=None, scale=1., rough=.42):
+    """Polished marble: clouds deep in the stone, a few bold veins and a web of hair-thin ones."""
+    m, N, L, p, c, do, noise, at_, mul, ink = lab(name); v = own(N, L, c); w = bent(N, L, v, noise(v, .42*scale, 5, .6, 'Color'), 1.7); cloud = noise(w, .5*scale, 9, .62); line = lambda s_, wide, det: do('SUBTRACT', 1., do('SMOOTH_MIN', do('DIVIDE', do('ABSOLUTE', do('SUBTRACT', noise(w, s_*scale, det, .55), .5)), wide), 1., .25)); hold = noise(v, .5*scale, 2)
+    big = do('MULTIPLY', line(.34, .020, 4), do('MULTIPLY', hold, 1.7)); web = do('MULTIPLY', line(1.5, .010, 6), do('MULTIPLY', hold, .5)); base = ink(cloud, (.28, deep), (.5, light), (.74, light)); k = N.new('ShaderNodeMix'); k.data_type = 'RGBA'; L.new(do('MINIMUM', do('MAXIMUM', big, web), 1.), k.inputs[0]); L.new(base, k.inputs[6]); k.inputs[7].default_value = rgb(vein); col = k.outputs[2]
+    if gilt: g = N.new('ShaderNodeMix'); g.data_type = 'RGBA'; thin = do('MULTIPLY', line(.34, .006, 4), do('MULTIPLY', hold, 1.5)); L.new(do('MINIMUM', thin, 1.), g.inputs[0]); L.new(col, g.inputs[6]); g.inputs[7].default_value = rgb(gilt); col = g.outputs[2]
+    i = N.new('ShaderNodeObjectInfo'); col = mul(col, ink(i.outputs['Random'], (0, '#cfcac4'), (1, '#ffffff')), .6); L.new(col, p.inputs['Base Color']); p.inputs['Roughness'].default_value = rough; return m
+def slate(name, a, b, c_):
+    """Split slate: thin layers broken off in steps, with fine scratches and a little rust."""
+    m, N, L, p, c, do, noise, at_, mul, ink = lab(name); v = own(N, L, c); w = bent(N, L, v, noise(v, 1.1, 5, .6, 'Color'), .55); h = do('MULTIPLY', noise(w, .55, 7, .58), 11.); fl = do('FLOOR', h); fr = do('FRACT', h); step = do('ADD', fl, do('POWER', fr, 9.)); edge = do('POWER', fr, 14.); one = noise(at_(fl, N.new('ShaderNodeObjectInfo').outputs['Random']), 5.3, 0); sp = N.new('ShaderNodeSeparateXYZ'); L.new(v, sp.inputs[0]); grit = noise(v, 13, 5, .7); hair = noise(at_(do('ADD', do('MULTIPLY', sp.outputs[0], 1.1), do('MULTIPLY', sp.outputs[1], .6)), do('SUBTRACT', do('MULTIPLY', sp.outputs[1], 24.), do('MULTIPLY', sp.outputs[0], 15.))), 1., 3, .6)
+    col = ink(one, (.3, a), (.5, b), (.7, c_)); col = mul(col, ink(grit, (.3, '#7a7a7a'), (.62, '#ffffff')), .8); col = mul(col, ink(hair, (.34, '#80868a'), (.6, '#ffffff')), .5); k = N.new('ShaderNodeMix'); k.data_type = 'RGBA'; k.blend_type = 'ADD'; L.new(do('MULTIPLY', edge, .22), k.inputs[0]); L.new(col, k.inputs[6]); k.inputs[7].default_value = rgb('#a8bcb8'); L.new(k.outputs[2], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .46; bump(N, L, p, do('ADD', do('MULTIPLY', step, .5), do('ADD', do('MULTIPLY', grit, .28), do('MULTIPLY', hair, .2))), .55, .05); return m
+def slice_():
+    """One slice of a very old tree: some sixty years in rings, each light in spring and dark in autumn, no two as wide, with fine rays running out from the heart."""
+    m, N, L, p, c, do, noise, at_, mul, ink = lab('slice')
+    o = c.outputs['Object']; x = N.new('ShaderNodeSeparateXYZ'); L.new(o, x.inputs[0]); r0 = do('SQRT', do('ADD', do('MULTIPLY', x.outputs[0], x.outputs[0]), do('MULTIPLY', x.outputs[1], x.outputs[1]))); an = do('ARCTAN2', x.outputs[1], x.outputs[0])
+    d = do('ADD', do('ADD', r0, do('MULTIPLY', noise(o, .11, 2), 2.6)), do('MULTIPLY', noise(o, .9, 3), .16)) # the years follow the shape the tree once had
+    zero = N.new('ShaderNodeValue'); zero.outputs[0].default_value = 3.; y = do('ADD', do('MULTIPLY', d, 3.3), do('MULTIPLY', noise(at_(d, zero.outputs[0]), 1.1, 3), 3.4)); t = do('FRACT', y); year = do('FLOOR', y); one = noise(at_(year, zero.outputs[0]), 3.7, 0)
+    rings = ink(t, (0, '#b3824a'), (.10, '#c0905a'), (.55, '#9a6a36'), (.84, '#5c3517'), (.95, '#3a1e0b'), (1, '#8a5c30')); ray = noise(at_(do('MULTIPLY', an, 46.), do('MULTIPLY', r0, .55)), 1.5, 4, .7); hair = noise(at_(do('MULTIPLY', an, 150.), do('MULTIPLY', r0, 2.2)), 1.5, 2)
+    col = mul(rings, ink(one, (.3, '#8a7666'), (.66, '#ffffff')), .75); col = mul(col, ink(ray, (.30, '#5a4432'), (.5, '#e6d8c8'), (.7, '#ffffff')), .55); col = mul(col, ink(hair, (.3, '#9a8674'), (.62, '#ffffff')), .5); col = mul(col, ink(noise(o, .16, 4), (.32, '#6a5040'), (.68, '#ffffff')), .6)
+    L.new(col, p.inputs['Base Color']); ro = N.new('ShaderNodeMapRange'); L.new(t, ro.inputs[0]); ro.inputs[3].default_value = .36; ro.inputs[4].default_value = .52; L.new(ro.outputs[0], p.inputs['Roughness']); bump(N, L, p, do('ADD', do('MULTIPLY', t, -.5), do('ADD', do('MULTIPLY', ray, .5), do('MULTIPLY', hair, .35))), .35, .03); return m
 def grove():
-    m, N, L, p, _ = nodes('slice'); c = N.new('ShaderNodeTexCoord'); ns = tex(N, L, 'Noise', .22, Scale=1, Detail=4); ad = N.new('ShaderNodeMix'); ad.data_type = 'RGBA'; ad.blend_type = 'ADD'; ad.inputs[0].default_value = 1; L.new(c.outputs['Object'], ad.inputs[6]); sc = N.new('ShaderNodeMix'); sc.data_type = 'RGBA'; sc.blend_type = 'MULTIPLY'; sc.inputs[0].default_value = 1; L.new(ns.outputs['Color'], sc.inputs[6]); sc.inputs[7].default_value = (1.5, 1.5, 0, 1); L.new(sc.outputs[2], ad.inputs[7])
-    w = N.new('ShaderNodeTexWave'); w.wave_type = 'RINGS'; w.rings_direction = 'Z'; w.inputs['Scale'].default_value = .72; w.inputs['Distortion'].default_value = .9; w.inputs['Detail'].default_value = 2; w.inputs['Detail Scale'].default_value = .35; L.new(ad.outputs[2], w.inputs['Vector']); r = ramp(N, (0, '#2a1608'), (.35, '#5f3a1a'), (.75, '#96673a'), (1, '#b98a52')); L.new(w.outputs['Fac'], r.inputs[0]); g = tex(N, L, 'Noise', .3, Scale=.6, Detail=5); r2 = ramp(N, (.3, '#5a4a3a'), (.7, '#ffffff')); L.new(g.outputs['Fac'], r2.inputs[0]); mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = .7; L.new(r.outputs[0], mx.inputs[6]); L.new(r2.outputs[0], mx.inputs[7]); L.new(mx.outputs[2], p.inputs['Base Color']); p.inputs['Roughness'].default_value = .42; bump(N, L, p, w.outputs['Fac'], .3, .05)
+    m = slice_()
     bark = stoneb('bark', '#1a120c', '#5a4430', (2.4, 2.4, 1)); moss = stoneb('moss', '#1c2e10', '#5a7f2a', 5); br = asmetal(metal('brz', '#e0b060', '#7a5a24', .3)); dk = stoneb('dkw', '#100c08', '#2a2016', 2); glow_ = plain('shr', '#8affe4', .5, 0, 2.6, '#3fffd0'); leaf = [plain('lv'+str(i), c, .5, 0, .03, c) for i, c in enumerate(('#2d6a24', '#4a8a2a', '#1f5230'))]
     ring('sl', [(0, 0), (15.72, 0)], 128, m, False); ring('mid', [(0, .012), (6.3, .012)], 96, dk, False)
     for i in range(15): # cracks that ran out from the heart, filled with moss
@@ -135,7 +170,7 @@ def grove():
         for i in range(44): a = R.uniform(0, T); w_ = R.uniform(.08, .19); linked('cp', lambda: 0, (*at(a, R.uniform(18.2, 19.8))[:2], .6), w_)
     around(12, 16.55, lambda: [ring('pz', [(.3, .0), (.34, .1), (.46, .1), (.52, 0)], 32, br, False), gem('#ff9a1c', '#ffb040', .33, sc=(1, 1, .5), k=.5)], .5); rail(bark, bark, br, studs, corner); return ('#fff0c8', '#c8ffb8', '#6ab0ff', '#2c4a3a', .55)
 def dawn():
-    ma = stoneb('ma', '#8d8374', '#e6dccb', .9); mb = stoneb('mb', '#24324e', '#54688e', .9); mc = stoneb('mc', '#6e6357', '#b9ab97', .9); au = asmetal(metal('au', '#ffd884', '#c08a30', .2)); lea = stoneb('lea', '#14264a', '#2a4478', 9); sun = plain('sunc', '#ffe0a0', .3, 0, .5, '#ffc060')
+    ma = marble('ma', '#b9ac98', '#efe6d6', '#7d7266', '#c99a44', 1.); mb = marble('mb', '#1a2a4c', '#3f5a8c', '#a9bde0', '#d2a552', 1.); mc = marble('mc', '#8f8272', '#c4b6a2', '#5f554b', '#b98c3e', 1.); au = asmetal(metal('au', '#ffd884', '#c08a30', .2)); lea = stoneb('lea', '#14264a', '#2a4478', 9); sun = plain('sunc', '#ffe0a0', .3, 0, .5, '#ffc060')
     ring('base', [(0, -.05), (17.4, -.05)], 96, au, False); ring('mid', [(0, 0), (6.3, 0), (6.3, -.3)], 96, mb, False); n = 24
     for i in range(n): # a sun that fills the table: long rays of white marble on blue
         a = i*T/n; big = i % 2 == 0; tip = 15.35 if big else 12.4; w0 = T/n*.5; f = lambda r, d: at(a+d, r); k = 8; L_ = [(7.4+(tip-7.4)*j/k) for j in range(k+1)]; hw = lambda r: w0*(1-(r-7.4)/(tip-7.4))**.8*.98; v = [tuple(f(r, hw(r))) for r in L_]+[tuple(f(r, -hw(r))) for r in L_[::-1][1:]]; o = mesh('ray', [(x, y, .02) for x, y, _ in v], [tuple(range(len(v)))[::-1]], ma if big else mc); so = o.modifiers.new('s', 'SOLIDIFY'); so.thickness = .2; bevel(o, .02, 1); curve([Vector((x, y, .02)) for x, y, _ in v], .035, au, 1)
@@ -149,9 +184,17 @@ def dawn():
 c0, c1, c2, wc, wk = {'ember': ember, 'tide': tide, 'crypt': crypt, 'grove': grove, 'dawn': dawn}[ID]()
 for x, y, z, c, e, r in ((4, 5, 17, c0, 5200, 1.6), (-9, -6, 15, c1, 2800, 1.4), (0, 0, 26, c0, 5600, 7)): point((x, y, z), c, e, r)
 for a in (.8, 2.9, 5.0): area((34*math.cos(a), 34*math.sin(a), 13), (0, 0, 0), c2, 2400, 9)
-world(wc, wk); ortho(20, 20.6); cycles(3072, 3072, SPP, os.path.join(OUT, ID+'-table.exr'))
-glow = plain('white', '#000000', 1, 0, 1, '#ffffff'); black = plain('black', '#000000', 1)
+world(wc, wk); ortho(20, 20.6)
+if not os.environ.get('LEAN'): cycles(3072, 3072, SPP, os.path.join(OUT, ID+'-table.exr'))
+# The second picture: what is metal (red), and which way the surface leans (green to the right, blue up), so that the game can light it for real.
+def lean(k):
+    m, N, L, p_, out = nodes('lean%d' % k); e = N.new('ShaderNodeEmission'); g_ = N.new('ShaderNodeNewGeometry'); x = N.new('ShaderNodeSeparateXYZ'); c = N.new('ShaderNodeCombineColor'); L.new(g_.outputs['Normal'], x.inputs[0]); c.inputs[0].default_value = k
+    for i in (0, 1): q = N.new('ShaderNodeMath'); q.operation = 'MULTIPLY_ADD'; q.inputs[1].default_value = .5; q.inputs[2].default_value = .5; L.new(x.outputs[i], q.inputs[0]); L.new(q.outputs[0], c.inputs[1+i])
+    L.new(c.outputs[0], e.inputs[0]); L.new(e.outputs[0], out.inputs[0]); return m
+glow, black = lean(1), lean(0)
 for o in bpy.data.objects:
     if o.type in ('MESH', 'CURVE') and o.data.materials: o.data.materials[0] = glow if o.data.materials[0].name.split('.')[0] in METAL else (o.data.materials[0] if o.data.materials[0] in (glow, black) else black)
     elif o.type == 'LIGHT': o.data.energy = 0
-s.world.node_tree.nodes['Background'].inputs[1].default_value = 0; s.view_settings.view_transform = 'Raw'; s.cycles.use_denoising = False; cycles(1536, 1536, 8, os.path.join(OUT, ID+'-shine.exr'))
+s.world.node_tree.nodes['Background'].inputs[1].default_value = 0; s.view_settings.view_transform = 'Raw'; s.cycles.use_denoising = False; s.render.film_transparent = False
+def plainly(w, h, spp, path): s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.render.resolution_percentage = 100; s.render.resolution_x, s.render.resolution_y = int(w*K), int(h*K); s.cycles.samples = spp; s.cycles.use_denoising = False; s.cycles.use_adaptive_sampling = False; s.render.filepath = path; bpy.ops.render.render(write_still=True); print('WROTE', path, flush=True)
+plainly(3072, 3072, 12, os.path.join(OUT, ID+'-shine.exr'))

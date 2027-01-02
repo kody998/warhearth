@@ -223,9 +223,17 @@ if WHAT == 'table':
     for x, y, z, c, e, r in ((4, 5, 17, '#ffc489', 5200, 1.6), (-9, -6, 15, '#ffb878', 2600, 1.4), (0, 0, 26, '#ffdcb0', 5200, 7)): point((x, y, z), c, e, r)
     for a in (.8, 2.9, 5.0): l = bpy.data.lights.new('w', 'AREA'); l.energy = 2400; l.color = rgb('#8a72ff')[:3]; l.size = 9; o = bpy.data.objects.new('w', l); o.location = (34*math.cos(a), 34*math.sin(a), 13); o.rotation_euler = (-Vector(o.location)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; b = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND'); b.inputs[0].default_value = rgb('#5a4866'); b.inputs[1].default_value = .35
-    ortho(20, 20.6); cycles(3072, 3072, 72, os.path.join(OUT, 'table.exr'))
-    glow = plain('white', '#000000', 1, 0, 1, '#ffffff'); black = plain('black', '#000000', 1)
+    ortho(20, 20.6)
+    if not os.environ.get('LEAN'): cycles(3072, 3072, 72, os.path.join(OUT, 'table.exr'))
+    # The second picture: what is metal (red), and which way the surface leans (green to the right, blue up), so that the game can light it for real.
+    def lean(k):
+        m, N, L, p_, out = nodes('lean%d' % k); e = N.new('ShaderNodeEmission'); g_ = N.new('ShaderNodeNewGeometry'); x = N.new('ShaderNodeSeparateXYZ'); c = N.new('ShaderNodeCombineColor'); L.new(g_.outputs['Normal'], x.inputs[0]); c.inputs[0].default_value = k
+        for i in (0, 1): q = N.new('ShaderNodeMath'); q.operation = 'MULTIPLY_ADD'; q.inputs[1].default_value = .5; q.inputs[2].default_value = .5; L.new(x.outputs[i], q.inputs[0]); L.new(q.outputs[0], c.inputs[1+i])
+        L.new(c.outputs[0], e.inputs[0]); L.new(e.outputs[0], out.inputs[0]); return m
+    glow, black = lean(1), lean(0)
     for o in bpy.data.objects:
         if o.type == 'MESH': m = o.data.materials[0].name.split('.')[0]; o.data.materials[0] = glow if m in ('gold', 'brass') else black
         elif o.type == 'LIGHT': o.data.energy = 0
-    s.world.node_tree.nodes['Background'].inputs[1].default_value = 0; s.view_settings.view_transform = 'Raw'; s.cycles.use_denoising = False; cycles(1536, 1536, 8, os.path.join(OUT, 'shine.exr'))
+    s.world.node_tree.nodes['Background'].inputs[1].default_value = 0; s.view_settings.view_transform = 'Raw'; s.render.film_transparent = False
+    def plainly(w, h, spp, path): s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.render.resolution_percentage = 100; s.render.resolution_x, s.render.resolution_y = int(w*K), int(h*K); s.cycles.samples = spp; s.cycles.use_denoising = False; s.cycles.use_adaptive_sampling = False; s.render.filepath = path; bpy.ops.render.render(write_still=True); print('WROTE', path, flush=True)
+    plainly(3072, 3072, 12, os.path.join(OUT, 'shine.exr'))

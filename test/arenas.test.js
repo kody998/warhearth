@@ -6,10 +6,10 @@ const at = p => new URL('../public/' + p, import.meta.url), json = p => JSON.par
 
 test('every arena has everything it is made of', () => {
   assert.equal(PLACES.length, 6); const every = PLACES.flatMap(k => ARENAS[k].kit); assert.equal(new Set(every).size, 18, 'no two arenas share a thing');
-  for (const k of PLACES) { assert.ok(ARENAS[k].name && ARENAS[k].say && ARENAS[k].play); assert.ok(existsSync(at(`assets/arena/${k}/pic.webp`)), k + ' has a picture to choose it by'); if (k === 'vault') continue;
-    const need = [...['table', 'shine', 'hall', 'floor'].flatMap(x => [x + '.webp', x + '-s.webp']), ...ARENAS[k].kit.map(x => x + '.webp'), 'toys.glb', 'toys.json', 'air.mp3']; for (const f of need) assert.ok(existsSync(at(`assets/arena/${k}/${f}`)), `${k}/${f}`);
-    const glb = readFileSync(at(`assets/arena/${k}/toys.glb`)), names = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString()).nodes.map(n => n.name), info = json(`assets/arena/${k}/toys.json`);
-    for (const t of ARENAS[k].kit) { assert.ok(names.includes(t), `${k} has its ${t}`); for (const p of Object.keys(info[t].hinge)) if (!['clam_pearl', 'skulls_eyes', 'lantern_core', 'bloom_heart'].includes(`${t}_${p}`)) assert.ok(names.includes(`${t}_${p}`), `${t} has its ${p}`); } }
+  for (const k of PLACES) { assert.ok(ARENAS[k].name && ARENAS[k].say && ARENAS[k].play); assert.ok(existsSync(at(`assets/arena/${k}/pic.webp`)), k + ' has a picture to choose it by'); 
+    const need = [...['table', 'shine', 'hall', 'floor'].flatMap(x => [x + '.webp', x + '-s.webp']), 'things.bin', ...(k === 'vault' ? [] : ['air.mp3'])], dir = k === 'vault' ? 'assets/vault/' : `assets/arena/${k}/`; for (const f of need) assert.ok(existsSync(at(dir + f)), `${k}/${f}`);
+    const b = readFileSync(at(dir + 'things.bin')), n = b.readUInt32LE(0), { kinds, n: pts, i: ix } = JSON.parse(b.subarray(4, 4 + n).toString()); assert.equal(b.length, 4 + n + pts * 24 + ix * 2, k + ' is whole'); assert.ok(ix / 3 < 64000, `${k}: ${ix / 3} triangles are few enough for a phone`);
+    for (const t of ARENAS[k].kit) { const x = kinds[t]; assert.ok(x?.parts[''], `${k} has its ${t}`); for (const p of Object.keys(x.hinge)) if (p && !['clam_pearl', 'skulls_eyes', 'lantern_core', 'bloom_heart'].includes(`${t}_${p}`)) assert.ok(x.parts[p], `${t} has its ${p}`); } }
 });
 test('every sound the things on the table make is really there', () => {
   const src = readFileSync(at('js/arena.js'), 'utf8'), have = new Set([...Object.keys(json('assets/sfx/sfx.json')), ...Object.keys(json('assets/sfx/arena.json'))]), used = new Set([...src.matchAll(/snd\((?:[^'()]*\? *)?'([a-z]+)'(?: *: *'([a-z]+)')?/g)].flatMap(m => [m[1], m[2]].filter(Boolean)));
